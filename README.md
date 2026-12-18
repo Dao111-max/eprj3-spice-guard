@@ -4,7 +4,11 @@
 
 > **面向嘉立创 EDA 专业版 `.eprj3` 工程的电路极限边界搜寻、蒙特卡洛良率分析与 CLI 参数修正闭环工具。**  
 > 参赛赛道：**工具生态赛道（插件 / CLI / SDK / 脚本）** ｜ 对标官方选题：**AI 辅助电路仿真** ｜ 报名状态：**已完成官网项目报名（`2026-12-18`）**  
-> `v0.1.0`（W1 基线已于 `2026-12-18` 完成）已落地独立 `worker_threads` 隔离的 WASM SPICE 求解核（`doctor` / `sim`，支持硬超时强杀与 `AbortSignal` 取消且主线程 `fetch` 零污染）、`netlist.ts` 参考地 `0` 与外部指令注入校验、Node 20/24 兼容构建链（`tsup@8` + `typescript@5.x`）、GitHub Actions 跨平台 CI 工作流，以及 RC 低通/分压器/温漂黄金解析解校准基线（**22/22 测试通过**）。后续按双层测试演进，逐步落地立项承诺的 **555 呼吸灯**、**二阶有源滤波+稳压基准** 与 **异常安全拦截** 三大 `.eprj3` 案例，详见 [开发规划与目录结构](docs/project-plan.md)。
+> `v0.1.0`（W1–W3 已于 `2026-12-18` 完成，全量自动化测试 **100/100 通过**）：
+> - **W1 基线**：独立 `worker_threads` 隔离的 WASM SPICE 求解核（`doctor` / `sim`，支持硬超时强杀与 `AbortSignal` 取消且主线程 `fetch` 零污染）、`netlist.ts` 参考地 `0` 与外部指令注入校验、Node 20/24 兼容构建链（`tsup@8` + `typescript@5.x`）、GitHub Actions 跨平台 CI，以及 RC 低通/分压器/温漂黄金解析解校准基线；
+> - **W2 静态解析与预检**：`.eprj3` 静态解析器（`CircuitIR`）、`SimSpec` v1 Schema、工程级预检与 Case 3 异常安全拦截（`validate` CLI，退出码 `2`、求解器调用 `0` 次）以及电阻 `tc1`/MLCC 温漂编译器；
+> - **W3 离线批量分析引擎**：Corner 笛卡尔扫描与预算保护、固定种子确定性蒙特卡洛（`uniform` / `gaussian`）及 Yield/P95/`Cpk` 统计、粗扫+二分临界边界搜寻（`<= 1%`）、OAT + Spearman 灵敏度归因与 Top-1 回放确认、E24/E96 标准系列只读 `ChangeSet` 修正推荐、`analyzeProject` / `proposeFixes` SDK、`analyze` CLI（`0/1/2/3` 退出码与 `--out` 可复现产物包）及 `schemas/result.v1.schema.json`。
+> 后续 W4–W6 将落地 **555 呼吸灯** 与 **二阶有源滤波+稳压基准** 正式 `.eprj3` 案例、`lceda-pro` 副本写回与单文件 HTML 报告及多模型转译，详见 [开发规划与目录结构](docs/project-plan.md)。
 
 ---
 
@@ -26,22 +30,24 @@
 - **EDA 联动（可选增强）**：嘉立创 EDA 专业版 `lceda-pro` CLI（已在本机验证 `4.1.128.eafc08c8`）；纯离线仿真核可在无桌面客户端环境下独立运行 `.cir` 求解与自动化测试。
 
 ```powershell
-# 仓库初始化、类型检查、打包与测试命令（当前 22/22 通过）
+# 仓库初始化、类型检查、打包与测试命令（当前 100/100 通过）
 npm install
 npm run typecheck
 npm run build
 npm test
 npm run check
 
-# CLI 子命令：
-# 1. 探测本机 SPICE WASM 求解器与运行环境（已可用）
-#    node dist/cli.js doctor [--json]
-# 2. 直接运行标准 SPICE 网表（.cir / .sp，已可用）
-#    node dist/cli.js sim <netlist.cir> [--json] [--timeout <ms>]
-# 3. 规划中：对真实 .eprj3 工程执行极限角、蒙特卡洛与边界搜索
-#    node dist/cli.js analyze <eprj3_dir> --spec <sim_spec.json> --html out/report.html
-# 4. 规划中：将推荐 E24/E96 参数写回工程副本并跑 format validate + 复验对比
-#    node dist/cli.js fix <eprj3_dir> --spec <sim_spec.json> --out-project out/fixed_copy --verify
+# CLI 子命令（本地构建后亦可通过 node dist/cli.js <subcommand> 直接调用）：
+# 1. 探测本机 SPICE WASM 求解器与运行环境（W1 已可用）
+#    spice-guard doctor [--json]
+# 2. 直接运行标准 SPICE 网表（.cir / .sp，W1 已可用）
+#    spice-guard sim <netlist.cir> [--json] [--timeout <ms>]
+# 3. 静态解析 .eprj3 工程、预检参考地/缺模型/规格与 Case 3 异常拦截（W2 已可用）
+#    spice-guard validate <eprj3> [--spec <json>] [--json]
+# 4. 离线批量分析（Corner、蒙特卡洛、二分边界、灵敏度、只读 E24/E96 修正推荐与 --out 复现包，W3 已可用）
+#    spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--json] [--mc-samples <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>]
+# 5. 规划中（W5 lceda-pro 写回）：将推荐 E24/E96 参数写回工程副本并跑 format validate + 复验对比
+#    spice-guard fix <eprj3_dir> --spec <sim_spec.json> --out-project out/fixed_copy --verify
 ```
 
 ---
@@ -50,36 +56,46 @@ npm run check
 
 | 编号 | 级别 | 权重 | 验收目标 | 当前状态 | 规划测试覆盖 |
 |---|---|---|---|---|---|
-| **T1** | P0 | 20% | `.eprj3` 拓扑解析、网表对账与模型/浮空节点拦截 | 🚧 规划中（底层网表参考地 `0` 与指令注入校验已完成） | Case 1 / Case 3 |
-| **T2** | P0 | 20% | 真实 SPICE `.tran` / `.ac` / ≥200 次蒙特卡洛良率与 `Cpk` 统计 | 🚧 进行中（W1 Worker 求解核与 RC/分压器/温漂黄金校准 22/22 已通过） | Case 1 / Case 2 |
-| **T3** | P0 | 20% | 临界温度/负载/容差边界二分搜寻与器件级灵敏度根因归因 | 🚧 规划中 | Case 1 / Case 2 |
-| **T4** | P0 | 15% | E24/E96 修正写回 `lceda-pro` 副本、`format validate` 0 Error 与复验对比 | 🚧 规划中 | Case 1 / Case 2 |
-| **T5** | P0 | 10% | 离线单文件 HTML 交互波形/龙卷风图工作台与可复现 `.cir` 包导出 | 🚧 规划中 | Case 1 / Case 2 |
-| **T6** | P1 | 15% | 多模型 `SimSpec` 转译/根因解读（目标 8 家厂商）与无 Key 确定性降级 | 🚧 规划中 | Case 1 ~ Case 3 |
+| **T1** | P0 | 20% | `.eprj3` 拓扑解析、网表对账与模型/浮空节点拦截 | 🚧 进行中（W2 已完成离线 `.eprj3` 解析、工程预检与 Case 3 异常拦截；`lceda-pro` 网表对账待 W5） | Case 1 / Case 3 |
+| **T2** | P0 | 20% | 真实 SPICE `.tran` / `.ac` / ≥200 次蒙特卡洛良率与 `Cpk` 统计 | 🚧 进行中（W3 已完成离线 Corner、≥200 次蒙特卡洛 Yield/P95/`Cpk` 与 I04 验证；Case 1/2 完整工程待 W4） | Case 1 / Case 2 |
+| **T3** | P0 | 20% | 临界温度/负载/容差边界二分搜寻与器件级灵敏度根因归因 | 🚧 进行中（W3 已完成离线二分边界搜寻、OAT/Spearman 灵敏度归因与 Top-1 回放确认；Case 1/2 完整工程待 W4） | Case 1 / Case 2 |
+| **T4** | P0 | 15% | E24/E96 修正写回 `lceda-pro` 副本、`format validate` 0 Error 与复验对比 | 🚧 进行中（W3 已完成离线 E24/E96 推荐与只读 `ChangeSet`；`lceda-pro` 副本写回与 `format validate` 待 W5） | Case 1 / Case 2 |
+| **T5** | P0 | 10% | 离线单文件 HTML 交互波形/龙卷风图工作台与可复现 `.cir` 包导出 | 🚧 进行中（W3 已完成 `--out` 可复现包导出，含 `.cir`/`spec.json`/`samples.json`/`manifest.json`/`result.json`；单文件 HTML 报告待 W5） | Case 1 / Case 2 |
+| **T6** | P1 | 15% | 多模型 `SimSpec` 转译/根因解读（目标 8 家厂商）与无 Key 确定性降级 | 🚧 规划中（W6） | Case 1 ~ Case 3 |
 
 ---
 
 ## 四、仓库目录结构
 
-当前 W1 基线（`2026-12-18`）的主要文件如下。完整的 [目标目录树](docs/project-plan.md#一目标目录结构)、[双层测试用例](docs/project-plan.md#42-双层工程测试与正式验收案例) 和 [CI/CD 精简策略](docs/project-plan.md#五cicd-与实机验证策略热身赛轻量精简版) 随 7 周排期逐步落地：
+当前 W1–W3 进度（`2026-12-18`，**100/100 测试通过**）的主要目录与文件如下。完整的 [目标目录树](docs/project-plan.md#一目标目录结构)、[双层测试用例](docs/project-plan.md#42-双层工程测试与正式验收案例) 和 [CI/CD 精简策略](docs/project-plan.md#五cicd-与实机验证策略热身赛轻量精简版) 随 7 周排期逐步落地：
 
 ```text
 eprj3-spice-guard/
 ├── .github/
 │   └── workflows/
 │       └── ci.yml                       # Ubuntu/Windows × Node 20/24 持续集成工作流
+├── schemas/
+│   ├── sim-spec.v1.schema.json          # SimSpec v1 JSON Schema
+│   └── result.v1.schema.json            # AnalysisResult v1 JSON Schema
+├── scripts/
+│   └── run-tests.mjs                    # 跨平台自动化测试发现与执行脚本
 ├── src/
-│   ├── cli.ts                           # doctor 与 sim 命令入口
-│   ├── index.ts                         # SDK 公开入口
-│   └── spice/
-│       ├── types.ts                     # 求解器接口、实数/复数结果与错误码
-│       ├── netlist.ts                   # 网表规范化、参考地 0 与外部指令注入校验
-│       ├── wasm-solver.ts               # 串行队列、硬超时/AbortSignal 取消与 Worker 管控
-│       └── worker.ts                    # 独立 worker_threads WASM 求解线程（主线程 fetch 零污染）
+│   ├── cli.ts                           # doctor / sim / validate / analyze 命令入口与 0/1/2/3 退出码
+│   ├── index.ts                         # SDK 公开入口（validateProject / analyzeProject / proposeFixes 等）
+│   ├── core/                            # CircuitIR、SimSpec、AnalysisResult 与诊断码契约
+│   ├── parser/                          # .eprj3 清单、DOCHEAD 记录流、拓扑重建与 EDA/SPICE 单位解析
+│   ├── spice/                           # 网表安全校验、温漂编译器、工程预检、WASM Worker 求解核
+│   ├── analysis/                        # Corner/MC 抽样、Yield/P95/Cpk、二分边界搜索、OAT/Spearman 归因
+│   ├── fixer/                           # E24/E96 标准系列表、候选排序与只读 ChangeSet 构建
+│   └── app/                             # validate.ts 与 analyze.ts 用例编排及 --out 复现包导出
+├── examples/
+│   └── 03-invalid-guards/               # Case 3：缺模型 IC / 缺参考地 / 损坏 DOCHEAD 异常样本
 ├── tests/
-│   ├── fixtures/
-│   │   ├── rc-lowpass/                  # RC 低通瞬态/交流黄金解析解网表
-│   │   └── divider-load/                # 带负载分压器临界与修正校准网表
+│   ├── fixtures/                        # rc-lowpass / divider-load 黄金解析解校准网表
+│   ├── helpers/                         # golden-projects.ts（内存中黄金工程构造辅助）
+│   ├── unit/                            # 单元测试 65 项（units/parser/spice/core/analysis/fixer）
+│   ├── integration/                     # 集成测试 4 项（analyze-golden.test.ts，含 I04 并发确定性）
+│   ├── e2e/                             # 端到端 CLI 测试 9 项（validate-case3 5 + analyze-cli 4）
 │   ├── golden-calibration.test.ts       # RC/分压器黄金校准与电阻/二极管温漂测试（5/5）
 │   ├── netlist.test.ts                  # 网表结构、参考地 0 与指令注入拦截测试（10/10）
 │   └── wasm-spice.test.ts               # WASM Worker 求解、并发隔离与超时/取消恢复测试（7/7）
