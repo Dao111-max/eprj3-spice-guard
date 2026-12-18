@@ -2,8 +2,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
+  ANALYSIS_STATUSES,
+  BOUNDARY_SEARCH_STATUSES,
+  CASE_STATUSES,
   DIAGNOSTIC_CODES,
+  DIAGNOSTIC_STAGES,
+  FIX_SERIES,
+  LIMIT_METRICS,
   MLCC_DIELECTRICS,
+  SAMPLE_KINDS,
+  SENSITIVITY_DIRECTIONS,
   countDiagnosticsBySeverity,
   createDiagnostic,
   findUnsafeSpiceDirectives,
@@ -12,8 +20,10 @@ import {
   isMlccDielectric,
   resolveGroundSpec,
   validateSimSpec,
+  type AnalysisResult,
   type CircuitIR,
   type DiagnosticCode,
+  type DiagnosticStage,
   type SimSpec,
   type ValidationReport,
 } from "../../src/core/index.js";
@@ -41,15 +51,48 @@ test("diagnostic helpers freeze required codes and omit undefined optional field
     "FLOATING_NODE",
     "UNSAFE_SPICE_DIRECTIVE",
     "INVALID_NETLIST",
+    "BUDGET_EXCEEDED",
+    "SOLVER_ERROR",
+    "SOLVER_TIMEOUT",
+    "ANALYSIS_CANCELLED",
+    "METRIC_EXTRACTION_FAILED",
+    "NO_FEASIBLE_FIX",
     "INTERNAL_ERROR",
   ];
 
   assert.deepEqual([...DIAGNOSTIC_CODES], expectedCodes);
+  const expectedStages: readonly DiagnosticStage[] = [
+    "manifest",
+    "parse",
+    "spec",
+    "preflight",
+    "compile",
+    "solve",
+    "analysis",
+    "fix",
+  ];
+  assert.deepEqual([...DIAGNOSTIC_STAGES], expectedStages);
   for (const code of expectedCodes) {
     assert.equal(isDiagnosticCode(code), true);
   }
   assert.equal(isDiagnosticCode("UNKNOWN_CODE"), false);
   assert.equal(isDiagnosticCode(42), false);
+
+  const analysisDiag = createDiagnostic({
+    code: "BUDGET_EXCEEDED",
+    stage: "analysis",
+    message: "Corner Cartesian product exceeds budget.",
+  });
+  assert.equal(analysisDiag.stage, "analysis");
+  assert.equal(analysisDiag.code, "BUDGET_EXCEEDED");
+
+  const fixDiag = createDiagnostic({
+    code: "NO_FEASIBLE_FIX",
+    stage: "fix",
+    message: "No E24 candidate passes all corners.",
+  });
+  assert.equal(fixDiag.stage, "fix");
+  assert.equal(fixDiag.code, "NO_FEASIBLE_FIX");
 
   const errDiag = createDiagnostic({
     code: "CORRUPTED_DOCHEAD",
@@ -547,6 +590,8 @@ test("schemas/sim-spec.v1.schema.json is valid Draft 2020-12 JSON Schema aligned
     "temperatureDrift",
     "corners",
     "monteCarlo",
+    "boundarySearch",
+    "fix",
     "limits",
   ]) {
     assert.ok(prop in schema.properties, `Missing top-level schema property "${prop}"`);
@@ -554,6 +599,7 @@ test("schemas/sim-spec.v1.schema.json is valid Draft 2020-12 JSON Schema aligned
 
   assert.deepEqual(schema.$defs.mlccDielectric?.enum, [...MLCC_DIELECTRICS]);
   assert.deepEqual(schema.$defs.provenanceSource?.enum, ["spec", "schematic", "default-class"]);
+  assert.deepEqual(schema.$defs.fixSeries?.enum, [...FIX_SERIES]);
   assert.equal(isMlccDielectric("X7R"), true);
   assert.equal(isMlccDielectric("Z5U"), false);
 
@@ -596,4 +642,460 @@ test("schemas/sim-spec.v1.schema.json is valid Draft 2020-12 JSON Schema aligned
   };
   assert.equal(sampleReport.solverCalls, 0);
   assert.equal(sampleReport.exitCode, 0);
+});
+
+test("validateSimSpec accepts PR3 corners extensions, boundarySearch, and fix specifications", () => {
+  const res = validateSimSpec({
+    schemaVersion: 1,
+    ground: "GND",
+    analysis: { kind: "dc", source: "V1", start: 5, stop: 5, step: 1 },
+    corners: {
+      temperatureC: [0, 25, 70],
+      supplyScale: [0.95, 1.05],
+      loadRef: "R2",
+      loadOhm: [620, 1200],
+      includeToleranceExtrema: true,
+      componentExtrema: [
+        { ref: "R1", values: [990, 1010] },
+        { ref: "R3", values: [4653, 4747] },
+      ],
+    },
+    boundarySearch: [
+      {
+        id: "r2-load-boundary",
+        parameter: { kind: "component", ref: "R2" },
+        min: 620,
+        max: 1200,
+        coarseSteps: 8,
+        relativeTolerance: 0.01,
+        maxEvaluations: 30,
+        limitId: "vout-min",
+      },
+      {
+        id: "temp-boundary",
+        parameter: { kind: "temperature" },
+        min: -40,
+        max: 125,
+        coarseSteps: 6,
+      },
+      {
+        parameter: { kind: "supplyScale" },
+        min: 0.8,
+        max: 1.2,
+        relativeTolerance: 0.005,
+        maxEvaluations: 25,
+      },
+    ],
+    fix: {
+      allowedRefs: ["R1", "R2"],
+      series: "E24",
+      maxNeighbors: 4,
+      maxChanges: 1,
+      boundsByRef: {
+        R1: { min: 470, max: 2200 },
+        R2: { min: 510 },
+      },
+    },
+    limits: [{ id: "vout-min", probe: "v(out)", minV: 2.0 }],
+  });
+
+  assert.equal(res.ok, true, `Unexpected diagnostics: ${JSON.stringify(res.diagnostics)}`);
+  assert.ok(res.spec);
+  assert.equal(res.spec.corners?.loadRef, "R2");
+  assert.equal(res.spec.corners?.includeToleranceExtrema, true);
+  assert.equal(res.spec.corners?.componentExtrema?.length, 2);
+  assert.equal(res.spec.boundarySearch?.length, 3);
+  assert.equal(res.spec.boundarySearch?.[0]?.parameter.kind, "component");
+  assert.equal(res.spec.fix?.series, "E24");
+  assert.equal(res.spec.fix?.maxNeighbors, 4);
+  assert.equal(res.spec.fix?.boundsByRef?.R1?.min, 470);
+});
+
+test("validateSimSpec rejects invalid corners extensions, boundarySearch, and fix options", () => {
+  const invalidCases: Array<[string, Record<string, unknown>, DiagnosticCode]> = [
+    [
+      "corners.componentExtrema empty values",
+      {
+        schemaVersion: 1,
+        ground: "GND",
+        analysis: { kind: "op" },
+        corners: { componentExtrema: [{ ref: "R1", values: [] }] },
+        limits: [{ probe: "v(out)", minV: 1 }],
+      },
+      "INVALID_SPEC_SCHEMA",
+    ],
+    [
+      "corners.componentExtrema non-positive value",
+      {
+        schemaVersion: 1,
+        ground: "GND",
+        analysis: { kind: "op" },
+        corners: { componentExtrema: [{ ref: "R1", values: [1000, 0] }] },
+        limits: [{ probe: "v(out)", minV: 1 }],
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "boundarySearch min >= max",
+      {
+        schemaVersion: 1,
+        ground: "GND",
+        analysis: { kind: "op" },
+        boundarySearch: [{ parameter: { kind: "component", ref: "R2" }, min: 1000, max: 1000 }],
+        limits: [{ probe: "v(out)", minV: 1 }],
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "boundarySearch component min <= 0",
+      {
+        schemaVersion: 1,
+        ground: "GND",
+        analysis: { kind: "op" },
+        boundarySearch: [{ parameter: { kind: "component", ref: "R2" }, min: 0, max: 1000 }],
+        limits: [{ probe: "v(out)", minV: 1 }],
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "boundarySearch supplyScale min <= 0",
+      {
+        schemaVersion: 1,
+        ground: "GND",
+        analysis: { kind: "op" },
+        boundarySearch: [{ parameter: { kind: "supplyScale" }, min: -0.1, max: 1.1 }],
+        limits: [{ probe: "v(out)", minV: 1 }],
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "boundarySearch temperature min <= -273.15",
+      {
+        schemaVersion: 1,
+        ground: "GND",
+        analysis: { kind: "op" },
+        boundarySearch: [{ parameter: { kind: "temperature" }, min: -273.15, max: 85 }],
+        limits: [{ probe: "v(out)", minV: 1 }],
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "boundarySearch coarseSteps < 2",
+      {
+        schemaVersion: 1,
+        ground: "GND",
+        analysis: { kind: "op" },
+        boundarySearch: [{ parameter: { kind: "temperature" }, min: 0, max: 85, coarseSteps: 1 }],
+        limits: [{ probe: "v(out)", minV: 1 }],
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "boundarySearch relativeTolerance out of (0, 1)",
+      {
+        schemaVersion: 1,
+        ground: "GND",
+        analysis: { kind: "op" },
+        boundarySearch: [{ parameter: { kind: "temperature" }, min: 0, max: 85, relativeTolerance: 1 }],
+        limits: [{ probe: "v(out)", minV: 1 }],
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "boundarySearch maxEvaluations < 2",
+      {
+        schemaVersion: 1,
+        ground: "GND",
+        analysis: { kind: "op" },
+        boundarySearch: [{ parameter: { kind: "temperature" }, min: 0, max: 85, maxEvaluations: 1 }],
+        limits: [{ probe: "v(out)", minV: 1 }],
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "fix invalid series",
+      {
+        schemaVersion: 1,
+        ground: "GND",
+        analysis: { kind: "op" },
+        fix: { series: "E12" },
+        limits: [{ probe: "v(out)", minV: 1 }],
+      },
+      "INVALID_SPEC_SCHEMA",
+    ],
+    [
+      "fix maxNeighbors < 1",
+      {
+        schemaVersion: 1,
+        ground: "GND",
+        analysis: { kind: "op" },
+        fix: { maxNeighbors: 0 },
+        limits: [{ probe: "v(out)", minV: 1 }],
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "fix maxChanges < 1",
+      {
+        schemaVersion: 1,
+        ground: "GND",
+        analysis: { kind: "op" },
+        fix: { maxChanges: 0 },
+        limits: [{ probe: "v(out)", minV: 1 }],
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "fix boundsByRef inverted min > max",
+      {
+        schemaVersion: 1,
+        ground: "GND",
+        analysis: { kind: "op" },
+        fix: { boundsByRef: { R1: { min: 2000, max: 1000 } } },
+        limits: [{ probe: "v(out)", minV: 1 }],
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "fix boundsByRef non-positive min",
+      {
+        schemaVersion: 1,
+        ground: "GND",
+        analysis: { kind: "op" },
+        fix: { boundsByRef: { R1: { min: 0, max: 1000 } } },
+        limits: [{ probe: "v(out)", minV: 1 }],
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+  ];
+
+  for (const [label, spec, expectedCode] of invalidCases) {
+    const res = validateSimSpec(spec);
+    assert.equal(res.ok, false, `Expected failure for ${label}`);
+    assert.ok(
+      res.diagnostics.some((d) => d.code === expectedCode),
+      `Expected ${expectedCode} for ${label}, got: ${JSON.stringify(res.diagnostics)}`
+    );
+  }
+});
+
+test("schemas/result.v1.schema.json is valid Draft 2020-12 JSON Schema aligned with AnalysisResult v1", () => {
+  const collectLocalRefs = (node: unknown, refs: Set<string>): void => {
+    if (Array.isArray(node)) {
+      for (const item of node) collectLocalRefs(item, refs);
+    } else if (node !== null && typeof node === "object") {
+      for (const [key, value] of Object.entries(node)) {
+        if (key === "$ref" && typeof value === "string") {
+          refs.add(value);
+        } else {
+          collectLocalRefs(value, refs);
+        }
+      }
+    }
+  };
+
+  for (const schemaFile of ["sim-spec.v1.schema.json", "result.v1.schema.json"]) {
+    const url = new URL(`../../schemas/${schemaFile}`, import.meta.url);
+    const parsed = JSON.parse(readFileSync(url, "utf8")) as {
+      $defs?: Record<string, unknown>;
+    };
+    const refs = new Set<string>();
+    collectLocalRefs(parsed, refs);
+    for (const ref of refs) {
+      assert.ok(ref.startsWith("#/$defs/"), `Unexpected external ref ${ref} in ${schemaFile}`);
+      const defName = ref.slice("#/$defs/".length);
+      assert.ok(parsed.$defs && defName in parsed.$defs, `Broken $ref "${ref}" in ${schemaFile}`);
+    }
+  }
+
+  const resultSchemaUrl = new URL("../../schemas/result.v1.schema.json", import.meta.url);
+  const schema = JSON.parse(readFileSync(resultSchemaUrl, "utf8")) as {
+    $schema: string;
+    $id: string;
+    type: string;
+    additionalProperties: boolean;
+    required: string[];
+    properties: Record<string, unknown>;
+    $defs: Record<string, { enum?: unknown[] }>;
+  };
+
+  assert.equal(schema.$schema, "https://json-schema.org/draft/2020-12/schema");
+  assert.equal(
+    schema.$id,
+    "https://github.com/Dao111-max/eprj3-spice-guard/schemas/result.v1.schema.json"
+  );
+  assert.equal(schema.type, "object");
+  assert.equal(schema.additionalProperties, false);
+
+  for (const prop of [
+    "schemaVersion",
+    "ok",
+    "status",
+    "exitCode",
+    "solverCalls",
+    "projectPath",
+    "specPath",
+    "outDir",
+    "validation",
+    "missingModelTemplates",
+    "nominal",
+    "corners",
+    "monteCarlo",
+    "boundarySearches",
+    "sensitivity",
+    "fixProposal",
+    "manifest",
+    "diagnostics",
+  ]) {
+    assert.ok(prop in schema.properties, `Missing top-level result schema property "${prop}"`);
+  }
+
+  assert.deepEqual(schema.$defs.diagnosticCode?.enum, [...DIAGNOSTIC_CODES]);
+  assert.deepEqual(schema.$defs.diagnosticStage?.enum, [...DIAGNOSTIC_STAGES]);
+  assert.deepEqual(schema.$defs.limitMetric?.enum, [...LIMIT_METRICS]);
+  assert.deepEqual(schema.$defs.mlccDielectric?.enum, [...MLCC_DIELECTRICS]);
+  assert.deepEqual(schema.$defs.caseStatus?.enum, [...CASE_STATUSES]);
+  assert.deepEqual(schema.$defs.analysisStatus?.enum, [...ANALYSIS_STATUSES]);
+  assert.deepEqual(schema.$defs.sampleKind?.enum, [...SAMPLE_KINDS]);
+  assert.deepEqual(schema.$defs.boundarySearchStatus?.enum, [...BOUNDARY_SEARCH_STATUSES]);
+  assert.deepEqual(schema.$defs.sensitivityDirection?.enum, [...SENSITIVITY_DIRECTIONS]);
+
+  // Type-level structural smoke check for full AnalysisResult v1
+  const sampleAnalysisResult: AnalysisResult = {
+    schemaVersion: 1,
+    ok: false,
+    status: "fail",
+    exitCode: 1,
+    solverCalls: 13,
+    projectPath: "tests/fixtures/divider-load/divider-load.eprj3",
+    specPath: "tests/fixtures/divider-load/spec.json",
+    outDir: "out/run-001",
+    validation: {
+      sheetCount: 1,
+      componentCount: 2,
+      netCount: 3,
+      unconnectedPinCount: 0,
+      errorCount: 0,
+      warningCount: 0,
+      infoCount: 0,
+      missingModelCount: 0,
+      specValidated: true,
+      netlistCompiled: true,
+    },
+    missingModelTemplates: [],
+    nominal: {
+      id: "nominal",
+      kind: "nominal",
+      index: 0,
+      status: "pass",
+      parameters: {
+        id: "nominal",
+        kind: "nominal",
+        index: 0,
+        temperatureC: 25,
+        supplyScale: 1,
+        loadRef: "R2",
+        loadOhm: 1000,
+        componentValues: { R1: 1000, R2: 1000 },
+      },
+      limits: [
+        {
+          limitId: "vout-min",
+          probe: "v(out)",
+          metric: "value",
+          status: "pass",
+          measuredValue: 2.5,
+          min: 2.0,
+          unit: "V",
+          margin: 0.5,
+        },
+      ],
+      worstMargin: 0.5,
+      durationMs: 4.2,
+    },
+    boundarySearches: [
+      {
+        id: "r2-load-boundary",
+        parameterLabel: "R2",
+        parameterKind: "component",
+        ref: "R2",
+        unit: "ohm",
+        limitId: "vout-min",
+        searchRange: [620, 1200],
+        initialSpan: 580,
+        targetWidth: 5.8,
+        status: "found",
+        intervals: [
+          {
+            lastPassValue: 669.84375,
+            firstFailValue: 665.3125,
+            lowerBound: 665.3125,
+            upperBound: 669.84375,
+            width: 4.53125,
+            relativeWidth: 4.53125 / 580,
+            direction: "fail-to-pass",
+            converged: true,
+            evaluationsUsed: 9,
+          },
+        ],
+        evaluationsUsed: 9,
+        budget: 30,
+      },
+    ],
+    sensitivity: [
+      {
+        limitId: "vout-min",
+        probe: "v(out)",
+        metric: "value",
+        sampleCount: 20,
+        oatPerturbationRatio: 0.01,
+        entries: [
+          {
+            ref: "R1",
+            uniqueId: "uid-r1",
+            nets: ["VIN", "OUT"],
+            rank: 1,
+            oatAvailable: true,
+            oatDelta: -0.025,
+            oatNormalized: -0.5,
+            oatDirection: "negative",
+            spearmanAvailable: true,
+            spearmanRho: -0.98,
+            spearmanDirection: "negative",
+            combinedScore: 0.99,
+          },
+        ],
+        topCandidates: ["R1"],
+        hasRankConflict: false,
+      },
+    ],
+    fixProposal: {
+      feasible: true,
+      series: "E24",
+      evaluatedCandidates: 4,
+      allowedRefs: ["R1"],
+      candidates: [],
+      readOnlyGuaranteed: true,
+    },
+    manifest: {
+      schemaVersion: 1,
+      runId: "run-001",
+      createdAt: "2026-12-18T13:37:41Z",
+      toolVersion: "0.1.0",
+      nodeVersion: process.version,
+      engine: "eecircuit-engine@1.9.0",
+      projectPath: "tests/fixtures/divider-load/divider-load.eprj3",
+      inputDigest: "sha256:abc",
+      projectFiles: { "divider-load.eprj3": "sha256:def" },
+      modelProvenance: [{ ref: "R1", tc1Ppm: 100, tc1Source: "default-class" }],
+      concurrency: 1,
+      totalSolverCalls: 13,
+      totalDurationMs: 55,
+      peakMemoryBytes: 104857600,
+      exportedNetlists: [{ caseId: "nominal", role: "nominal", relativePath: "netlists/nominal.cir" }],
+    },
+    diagnostics: [],
+  };
+  assert.equal(sampleAnalysisResult.exitCode, 1);
+  assert.equal(sampleAnalysisResult.boundarySearches[0]?.status, "found");
 });

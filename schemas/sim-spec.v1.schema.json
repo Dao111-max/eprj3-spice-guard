@@ -54,6 +54,16 @@
     "monteCarlo": {
       "$ref": "#/$defs/monteCarloSpec"
     },
+    "boundarySearch": {
+      "type": "array",
+      "description": "Single-parameter boundary search tasks locating pass/fail transition intervals.",
+      "items": {
+        "$ref": "#/$defs/boundarySearchSpec"
+      }
+    },
+    "fix": {
+      "$ref": "#/$defs/fixSearchSpec"
+    },
     "limits": {
       "type": "array",
       "minItems": 1,
@@ -85,6 +95,10 @@
     "mlccDielectric": {
       "type": "string",
       "enum": ["C0G", "NP0", "X7R", "X5R", "Y5V"]
+    },
+    "fixSeries": {
+      "type": "string",
+      "enum": ["E24", "E96"]
     },
     "groundSpec": {
       "description": "Reference ground net name mapped to SPICE node 0, optionally with aliases.",
@@ -343,6 +357,19 @@
         }
       }
     },
+    "componentCornerExtremaSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "values"],
+      "properties": {
+        "ref": { "$ref": "#/$defs/nonEmptySingleLine" },
+        "values": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      }
+    },
     "cornersSpec": {
       "type": "object",
       "additionalProperties": false,
@@ -357,10 +384,16 @@
           "minItems": 1,
           "items": { "type": "number", "exclusiveMinimum": 0 }
         },
+        "loadRef": { "$ref": "#/$defs/nonEmptySingleLine" },
         "loadOhm": {
           "type": "array",
           "minItems": 1,
           "items": { "type": "number", "exclusiveMinimum": 0 }
+        },
+        "includeToleranceExtrema": { "type": "boolean" },
+        "componentExtrema": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/componentCornerExtremaSpec" }
         }
       }
     },
@@ -391,6 +424,116 @@
           "type": "array",
           "minItems": 1,
           "items": { "$ref": "#/$defs/monteCarloVarySpec" }
+        }
+      }
+    },
+    "boundarySearchParameterSpec": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "ref"],
+          "properties": {
+            "kind": { "const": "component" },
+            "ref": { "$ref": "#/$defs/nonEmptySingleLine" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "temperature" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "supplyScale" }
+          }
+        }
+      ]
+    },
+    "boundarySearchSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parameter", "min", "max"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonEmptySingleLine" },
+        "parameter": { "$ref": "#/$defs/boundarySearchParameterSpec" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "coarseSteps": { "type": "integer", "minimum": 2 },
+        "relativeTolerance": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "maxEvaluations": { "type": "integer", "minimum": 2 },
+        "limitId": { "$ref": "#/$defs/nonEmptySingleLine" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "parameter": {
+                "properties": { "kind": { "enum": ["component", "supplyScale"] } },
+                "required": ["kind"]
+              }
+            },
+            "required": ["parameter"]
+          },
+          "then": {
+            "properties": {
+              "min": { "exclusiveMinimum": 0 },
+              "max": { "exclusiveMinimum": 0 }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "parameter": {
+                "properties": { "kind": { "const": "temperature" } },
+                "required": ["kind"]
+              }
+            },
+            "required": ["parameter"]
+          },
+          "then": {
+            "properties": {
+              "min": { "exclusiveMinimum": -273.15 },
+              "max": { "exclusiveMinimum": -273.15 }
+            }
+          }
+        }
+      ]
+    },
+    "fixComponentBoundsSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min": { "type": "number", "exclusiveMinimum": 0 },
+        "max": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "fixSearchSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allowedRefs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/nonEmptySingleLine" }
+        },
+        "series": { "$ref": "#/$defs/fixSeries" },
+        "maxNeighbors": { "type": "integer", "minimum": 1 },
+        "maxChanges": { "type": "integer", "minimum": 1 },
+        "boundsByRef": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/nonEmptySingleLine" },
+          "additionalProperties": { "$ref": "#/$defs/fixComponentBoundsSpec" }
         }
       }
     },

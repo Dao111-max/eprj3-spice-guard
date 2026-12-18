@@ -47,6 +47,16 @@ export const LIMIT_METRICS = [
 ] as const;
 export type LimitMetric = (typeof LIMIT_METRICS)[number];
 
+export const BOUNDARY_SEARCH_PARAMETER_KINDS = [
+  "component",
+  "temperature",
+  "supplyScale",
+] as const;
+export type BoundarySearchParameterKind = (typeof BOUNDARY_SEARCH_PARAMETER_KINDS)[number];
+
+export const FIX_SERIES = ["E24", "E96"] as const;
+export type FixSeries = (typeof FIX_SERIES)[number];
+
 export interface GroundObjectSpec {
   readonly net: string;
   readonly aliases?: readonly string[];
@@ -186,10 +196,18 @@ export interface TemperatureDriftSpec {
   readonly components?: readonly ComponentTemperatureDriftSpec[];
 }
 
+export interface ComponentCornerExtremaSpec {
+  readonly ref: string;
+  readonly values: readonly number[];
+}
+
 export interface CornersSpec {
   readonly temperatureC?: readonly number[];
   readonly supplyScale?: readonly number[];
+  readonly loadRef?: string;
   readonly loadOhm?: readonly number[];
+  readonly includeToleranceExtrema?: boolean;
+  readonly componentExtrema?: readonly ComponentCornerExtremaSpec[];
 }
 
 export interface MonteCarloVarySpec {
@@ -204,6 +222,35 @@ export interface MonteCarloSpec {
   readonly samples: number;
   readonly temperatureC?: number;
   readonly vary: readonly MonteCarloVarySpec[];
+}
+
+export type BoundarySearchParameterSpec =
+  | { readonly kind: "component"; readonly ref: string }
+  | { readonly kind: "temperature" }
+  | { readonly kind: "supplyScale" };
+
+export interface BoundarySearchSpec {
+  readonly id?: string;
+  readonly parameter: BoundarySearchParameterSpec;
+  readonly min: number;
+  readonly max: number;
+  readonly coarseSteps?: number;
+  readonly relativeTolerance?: number;
+  readonly maxEvaluations?: number;
+  readonly limitId?: string;
+}
+
+export interface FixComponentBoundsSpec {
+  readonly min?: number;
+  readonly max?: number;
+}
+
+export interface FixSearchSpec {
+  readonly allowedRefs?: readonly string[];
+  readonly series?: "E24" | "E96";
+  readonly maxNeighbors?: number;
+  readonly maxChanges?: number;
+  readonly boundsByRef?: Readonly<Record<string, FixComponentBoundsSpec>>;
 }
 
 export interface LimitSpec {
@@ -233,6 +280,8 @@ export interface SimSpec {
   readonly temperatureDrift?: TemperatureDriftSpec;
   readonly corners?: CornersSpec;
   readonly monteCarlo?: MonteCarloSpec;
+  readonly boundarySearch?: readonly BoundarySearchSpec[];
+  readonly fix?: FixSearchSpec;
   readonly limits: readonly LimitSpec[];
 }
 
@@ -302,6 +351,7 @@ const TOLERANCE_DIST_SET: ReadonlySet<string> = new Set(TOLERANCE_DISTRIBUTIONS)
 const TOLERANCE_CLASS_SET: ReadonlySet<string> = new Set(TOLERANCE_TARGET_CLASSES);
 const SUBSTITUTION_KIND_SET: ReadonlySet<string> = new Set(SUBSTITUTION_KINDS);
 const LIMIT_METRIC_SET: ReadonlySet<string> = new Set(LIMIT_METRICS);
+const FIX_SERIES_SET: ReadonlySet<string> = new Set(FIX_SERIES);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -1267,8 +1317,27 @@ function validateCorners(raw: unknown, diagnostics: Diagnostic[]): CornersSpec |
     pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", "corners must be an object.");
     return undefined;
   }
-  checkAllowedKeys(raw, new Set(["temperatureC", "supplyScale", "loadOhm"]), "corners", diagnostics);
-  const result: { temperatureC?: number[]; supplyScale?: number[]; loadOhm?: number[] } = {};
+  checkAllowedKeys(
+    raw,
+    new Set([
+      "temperatureC",
+      "supplyScale",
+      "loadRef",
+      "loadOhm",
+      "includeToleranceExtrema",
+      "componentExtrema",
+    ]),
+    "corners",
+    diagnostics
+  );
+  const result: {
+    temperatureC?: number[];
+    supplyScale?: number[];
+    loadRef?: string;
+    loadOhm?: number[];
+    includeToleranceExtrema?: boolean;
+    componentExtrema?: ComponentCornerExtremaSpec[];
+  } = {};
 
   if (raw.temperatureC !== undefined) {
     if (!Array.isArray(raw.temperatureC) || raw.temperatureC.length === 0) {
@@ -1306,6 +1375,13 @@ function validateCorners(raw: unknown, diagnostics: Diagnostic[]): CornersSpec |
       result.supplyScale = scales;
     }
   }
+  if (raw.loadRef !== undefined) {
+    if (!isNonEmptyString(raw.loadRef) || hasLineBreak(raw.loadRef)) {
+      pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", "corners.loadRef must be a non-empty component designator.");
+    } else {
+      result.loadRef = raw.loadRef.trim();
+    }
+  }
   if (raw.loadOhm !== undefined) {
     if (!Array.isArray(raw.loadOhm) || raw.loadOhm.length === 0) {
       pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", "corners.loadOhm must be a non-empty number array.");
@@ -1322,6 +1398,70 @@ function validateCorners(raw: unknown, diagnostics: Diagnostic[]): CornersSpec |
         }
       }
       result.loadOhm = loads;
+    }
+  }
+  if (raw.includeToleranceExtrema !== undefined) {
+    if (typeof raw.includeToleranceExtrema !== "boolean") {
+      pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", "corners.includeToleranceExtrema must be a boolean.");
+    } else {
+      result.includeToleranceExtrema = raw.includeToleranceExtrema;
+    }
+  }
+  if (raw.componentExtrema !== undefined) {
+    if (!Array.isArray(raw.componentExtrema)) {
+      pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", "corners.componentExtrema must be an array.");
+    } else {
+      const extrema: ComponentCornerExtremaSpec[] = [];
+      const seenRefs = new Set<string>();
+      for (let i = 0; i < raw.componentExtrema.length; i++) {
+        const entry = raw.componentExtrema[i];
+        const path = `corners.componentExtrema[${i}]`;
+        if (!isRecord(entry)) {
+          pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", `${path} must be an object.`);
+          continue;
+        }
+        checkAllowedKeys(entry, new Set(["ref", "values"]), path, diagnostics);
+        const { ref, values } = entry;
+        if (!isNonEmptyString(ref) || hasLineBreak(ref)) {
+          pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", `${path}.ref must be a non-empty component designator.`);
+          continue;
+        }
+        const cleanRef = ref.trim();
+        const refKey = cleanRef.toLowerCase();
+        if (seenRefs.has(refKey)) {
+          pushDiag(
+            diagnostics,
+            "INVALID_SPEC_SEMANTICS",
+            `Duplicate corners.componentExtrema entry for "${cleanRef}".`,
+            { ref: cleanRef }
+          );
+        }
+        seenRefs.add(refKey);
+
+        if (!Array.isArray(values) || values.length === 0) {
+          pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", `${path}.values must be a non-empty number array.`, {
+            ref: cleanRef,
+          });
+          continue;
+        }
+        const parsedValues: number[] = [];
+        for (let j = 0; j < values.length; j++) {
+          const val = values[j];
+          if (!isFiniteNumber(val)) {
+            pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", `${path}.values[${j}] must be a finite number.`, {
+              ref: cleanRef,
+            });
+          } else if (val <= 0) {
+            pushDiag(diagnostics, "INVALID_SPEC_SEMANTICS", `${path}.values[${j}] (${val}) must be > 0.`, {
+              ref: cleanRef,
+            });
+          } else {
+            parsedValues.push(val);
+          }
+        }
+        extrema.push({ ref: cleanRef, values: parsedValues });
+      }
+      result.componentExtrema = extrema;
     }
   }
   return result;
@@ -1669,6 +1809,351 @@ function validateLimits(
   return limits;
 }
 
+function validateBoundarySearches(
+  raw: unknown,
+  diagnostics: Diagnostic[]
+): readonly BoundarySearchSpec[] | undefined {
+  if (!Array.isArray(raw)) {
+    pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", "boundarySearch must be an array.");
+    return undefined;
+  }
+  const searches: BoundarySearchSpec[] = [];
+  const seenIds = new Set<string>();
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    const path = `boundarySearch[${i}]`;
+    if (!isRecord(item)) {
+      pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", `${path} must be an object.`);
+      continue;
+    }
+    checkAllowedKeys(
+      item,
+      new Set([
+        "id",
+        "parameter",
+        "min",
+        "max",
+        "coarseSteps",
+        "relativeTolerance",
+        "maxEvaluations",
+        "limitId",
+      ]),
+      path,
+      diagnostics
+    );
+
+    const { id, parameter, min, max, coarseSteps, relativeTolerance, maxEvaluations, limitId } = item;
+
+    let cleanId: string | undefined;
+    if (id !== undefined) {
+      if (!isNonEmptyString(id) || hasLineBreak(id)) {
+        pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", `${path}.id must be a non-empty single-line string.`);
+      } else {
+        cleanId = id.trim();
+        if (seenIds.has(cleanId)) {
+          pushDiag(diagnostics, "INVALID_SPEC_SEMANTICS", `Duplicate boundarySearch id "${cleanId}".`);
+        }
+        seenIds.add(cleanId);
+      }
+    }
+
+    let parsedParam: BoundarySearchParameterSpec | undefined;
+    if (!isRecord(parameter)) {
+      pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", `${path}.parameter must be an object.`);
+    } else if (parameter.kind === "component") {
+      checkAllowedKeys(parameter, new Set(["kind", "ref"]), `${path}.parameter`, diagnostics);
+      if (!isNonEmptyString(parameter.ref) || hasLineBreak(parameter.ref)) {
+        pushDiag(
+          diagnostics,
+          "INVALID_SPEC_SCHEMA",
+          `${path}.parameter.ref must be a non-empty component designator.`
+        );
+      } else {
+        parsedParam = { kind: "component", ref: parameter.ref.trim() };
+      }
+    } else if (parameter.kind === "temperature") {
+      checkAllowedKeys(parameter, new Set(["kind"]), `${path}.parameter`, diagnostics);
+      parsedParam = { kind: "temperature" };
+    } else if (parameter.kind === "supplyScale") {
+      checkAllowedKeys(parameter, new Set(["kind"]), `${path}.parameter`, diagnostics);
+      parsedParam = { kind: "supplyScale" };
+    } else {
+      pushDiag(
+        diagnostics,
+        "INVALID_SPEC_SCHEMA",
+        `${path}.parameter.kind must be "component", "temperature", or "supplyScale".`
+      );
+    }
+
+    const refExtra =
+      parsedParam?.kind === "component" ? { ref: parsedParam.ref } : undefined;
+
+    if (!isFiniteNumber(min)) {
+      pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", `${path}.min must be a finite number.`, refExtra);
+    }
+    if (!isFiniteNumber(max)) {
+      pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", `${path}.max must be a finite number.`, refExtra);
+    }
+    if (isFiniteNumber(min) && isFiniteNumber(max)) {
+      if (min >= max) {
+        pushDiag(
+          diagnostics,
+          "INVALID_SPEC_SEMANTICS",
+          `${path} requires min < max (got min=${min}, max=${max}).`,
+          refExtra
+        );
+      }
+      if (parsedParam) {
+        if (
+          (parsedParam.kind === "component" || parsedParam.kind === "supplyScale") &&
+          min <= 0
+        ) {
+          pushDiag(
+            diagnostics,
+            "INVALID_SPEC_SEMANTICS",
+            `${path}.min (${min}) must be > 0 for ${parsedParam.kind} boundary search.`,
+            refExtra
+          );
+        } else if (parsedParam.kind === "temperature" && min <= ABSOLUTE_ZERO_C) {
+          pushDiag(
+            diagnostics,
+            "INVALID_SPEC_SEMANTICS",
+            `${path}.min (${min}) must be > -273.15°C for temperature boundary search.`
+          );
+        }
+      }
+    }
+
+    let cleanCoarseSteps: number | undefined;
+    if (coarseSteps !== undefined) {
+      if (!isFiniteNumber(coarseSteps) || !Number.isInteger(coarseSteps)) {
+        pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", `${path}.coarseSteps must be an integer.`, refExtra);
+      } else if (coarseSteps < 2) {
+        pushDiag(
+          diagnostics,
+          "INVALID_SPEC_SEMANTICS",
+          `${path}.coarseSteps must be >= 2 (got ${coarseSteps}).`,
+          refExtra
+        );
+      } else {
+        cleanCoarseSteps = coarseSteps;
+      }
+    }
+
+    let cleanRelTol: number | undefined;
+    if (relativeTolerance !== undefined) {
+      if (!isFiniteNumber(relativeTolerance)) {
+        pushDiag(
+          diagnostics,
+          "INVALID_SPEC_SCHEMA",
+          `${path}.relativeTolerance must be a finite number.`,
+          refExtra
+        );
+      } else if (relativeTolerance <= 0 || relativeTolerance >= 1) {
+        pushDiag(
+          diagnostics,
+          "INVALID_SPEC_SEMANTICS",
+          `${path}.relativeTolerance must be in (0, 1) (got ${relativeTolerance}).`,
+          refExtra
+        );
+      } else {
+        cleanRelTol = relativeTolerance;
+      }
+    }
+
+    let cleanMaxEval: number | undefined;
+    if (maxEvaluations !== undefined) {
+      if (!isFiniteNumber(maxEvaluations) || !Number.isInteger(maxEvaluations)) {
+        pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", `${path}.maxEvaluations must be an integer.`, refExtra);
+      } else if (maxEvaluations < 2) {
+        pushDiag(
+          diagnostics,
+          "INVALID_SPEC_SEMANTICS",
+          `${path}.maxEvaluations must be >= 2 (got ${maxEvaluations}).`,
+          refExtra
+        );
+      } else {
+        cleanMaxEval = maxEvaluations;
+      }
+    }
+
+    let cleanLimitId: string | undefined;
+    if (limitId !== undefined) {
+      if (!isNonEmptyString(limitId) || hasLineBreak(limitId)) {
+        pushDiag(
+          diagnostics,
+          "INVALID_SPEC_SCHEMA",
+          `${path}.limitId must be a non-empty single-line string.`,
+          refExtra
+        );
+      } else {
+        cleanLimitId = limitId.trim();
+      }
+    }
+
+    if (parsedParam === undefined || !isFiniteNumber(min) || !isFiniteNumber(max)) {
+      continue;
+    }
+
+    const entry: {
+      id?: string;
+      parameter: BoundarySearchParameterSpec;
+      min: number;
+      max: number;
+      coarseSteps?: number;
+      relativeTolerance?: number;
+      maxEvaluations?: number;
+      limitId?: string;
+    } = {
+      parameter: parsedParam,
+      min,
+      max,
+    };
+    if (cleanId !== undefined) entry.id = cleanId;
+    if (cleanCoarseSteps !== undefined) entry.coarseSteps = cleanCoarseSteps;
+    if (cleanRelTol !== undefined) entry.relativeTolerance = cleanRelTol;
+    if (cleanMaxEval !== undefined) entry.maxEvaluations = cleanMaxEval;
+    if (cleanLimitId !== undefined) entry.limitId = cleanLimitId;
+    searches.push(entry);
+  }
+  return searches;
+}
+
+function validateFixSearch(raw: unknown, diagnostics: Diagnostic[]): FixSearchSpec | undefined {
+  if (!isRecord(raw)) {
+    pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", "fix must be an object.");
+    return undefined;
+  }
+  checkAllowedKeys(
+    raw,
+    new Set(["allowedRefs", "series", "maxNeighbors", "maxChanges", "boundsByRef"]),
+    "fix",
+    diagnostics
+  );
+  const { allowedRefs, series, maxNeighbors, maxChanges, boundsByRef } = raw;
+  const result: {
+    allowedRefs?: string[];
+    series?: FixSeries;
+    maxNeighbors?: number;
+    maxChanges?: number;
+    boundsByRef?: Record<string, FixComponentBoundsSpec>;
+  } = {};
+
+  if (allowedRefs !== undefined) {
+    if (!Array.isArray(allowedRefs)) {
+      pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", "fix.allowedRefs must be an array of component designators.");
+    } else {
+      const refs: string[] = [];
+      for (let i = 0; i < allowedRefs.length; i++) {
+        const entry = allowedRefs[i];
+        if (!isNonEmptyString(entry) || hasLineBreak(entry)) {
+          pushDiag(
+            diagnostics,
+            "INVALID_SPEC_SCHEMA",
+            `fix.allowedRefs[${i}] must be a non-empty component designator.`
+          );
+        } else {
+          refs.push(entry.trim());
+        }
+      }
+      result.allowedRefs = refs;
+    }
+  }
+
+  if (series !== undefined) {
+    if (typeof series !== "string" || !FIX_SERIES_SET.has(series)) {
+      pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", 'fix.series must be "E24" or "E96".');
+    } else {
+      result.series = series as FixSeries;
+    }
+  }
+
+  if (maxNeighbors !== undefined) {
+    if (!isFiniteNumber(maxNeighbors) || !Number.isInteger(maxNeighbors)) {
+      pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", "fix.maxNeighbors must be an integer.");
+    } else if (maxNeighbors < 1) {
+      pushDiag(diagnostics, "INVALID_SPEC_SEMANTICS", `fix.maxNeighbors must be >= 1 (got ${maxNeighbors}).`);
+    } else {
+      result.maxNeighbors = maxNeighbors;
+    }
+  }
+
+  if (maxChanges !== undefined) {
+    if (!isFiniteNumber(maxChanges) || !Number.isInteger(maxChanges)) {
+      pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", "fix.maxChanges must be an integer.");
+    } else if (maxChanges < 1) {
+      pushDiag(diagnostics, "INVALID_SPEC_SEMANTICS", `fix.maxChanges must be >= 1 (got ${maxChanges}).`);
+    } else {
+      result.maxChanges = maxChanges;
+    }
+  }
+
+  if (boundsByRef !== undefined) {
+    if (!isRecord(boundsByRef)) {
+      pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", "fix.boundsByRef must be an object mapping component refs to bounds.");
+    } else {
+      const parsedBounds: Record<string, FixComponentBoundsSpec> = {};
+      const seenRefs = new Set<string>();
+      for (const [refKey, rawBound] of Object.entries(boundsByRef)) {
+        const path = `fix.boundsByRef["${refKey}"]`;
+        if (!isNonEmptyString(refKey) || hasLineBreak(refKey)) {
+          pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", `${path} key must be a non-empty component designator.`);
+          continue;
+        }
+        const cleanRef = refKey.trim();
+        const lowerKey = cleanRef.toLowerCase();
+        if (seenRefs.has(lowerKey)) {
+          pushDiag(
+            diagnostics,
+            "INVALID_SPEC_SEMANTICS",
+            `Duplicate fix.boundsByRef entry for "${cleanRef}".`,
+            { ref: cleanRef }
+          );
+        }
+        seenRefs.add(lowerKey);
+
+        if (!isRecord(rawBound)) {
+          pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", `${path} must be an object.`, { ref: cleanRef });
+          continue;
+        }
+        checkAllowedKeys(rawBound, new Set(["min", "max"]), path, diagnostics);
+        const { min, max } = rawBound;
+        const boundObj: { min?: number; max?: number } = {};
+        if (min !== undefined) {
+          if (!isFiniteNumber(min)) {
+            pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", `${path}.min must be a finite number.`, { ref: cleanRef });
+          } else if (min <= 0) {
+            pushDiag(diagnostics, "INVALID_SPEC_SEMANTICS", `${path}.min (${min}) must be > 0.`, { ref: cleanRef });
+          } else {
+            boundObj.min = min;
+          }
+        }
+        if (max !== undefined) {
+          if (!isFiniteNumber(max)) {
+            pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", `${path}.max must be a finite number.`, { ref: cleanRef });
+          } else if (max <= 0) {
+            pushDiag(diagnostics, "INVALID_SPEC_SEMANTICS", `${path}.max (${max}) must be > 0.`, { ref: cleanRef });
+          } else {
+            boundObj.max = max;
+          }
+        }
+        if (isFiniteNumber(min) && isFiniteNumber(max) && min > max) {
+          pushDiag(
+            diagnostics,
+            "INVALID_SPEC_SEMANTICS",
+            `${path}.min (${min}) must be <= max (${max}).`,
+            { ref: cleanRef }
+          );
+        }
+        parsedBounds[cleanRef] = boundObj;
+      }
+      result.boundsByRef = parsedBounds;
+    }
+  }
+
+  return result;
+}
+
 const TOP_LEVEL_SPEC_KEYS: ReadonlySet<string> = new Set([
   "schemaVersion",
   "ground",
@@ -1680,6 +2165,8 @@ const TOP_LEVEL_SPEC_KEYS: ReadonlySet<string> = new Set([
   "temperatureDrift",
   "corners",
   "monteCarlo",
+  "boundarySearch",
+  "fix",
   "limits",
 ]);
 
@@ -1727,6 +2214,9 @@ export function validateSimSpec(raw: unknown): SimSpecValidationResult {
   const corners = raw.corners !== undefined ? validateCorners(raw.corners, diagnostics) : undefined;
   const monteCarlo =
     raw.monteCarlo !== undefined ? validateMonteCarlo(raw.monteCarlo, diagnostics) : undefined;
+  const boundarySearch =
+    raw.boundarySearch !== undefined ? validateBoundarySearches(raw.boundarySearch, diagnostics) : undefined;
+  const fix = raw.fix !== undefined ? validateFixSearch(raw.fix, diagnostics) : undefined;
 
   const limits =
     raw.limits === undefined
@@ -1748,6 +2238,8 @@ export function validateSimSpec(raw: unknown): SimSpecValidationResult {
     temperatureDrift?: TemperatureDriftSpec;
     corners?: CornersSpec;
     monteCarlo?: MonteCarloSpec;
+    boundarySearch?: readonly BoundarySearchSpec[];
+    fix?: FixSearchSpec;
     limits: readonly LimitSpec[];
   } = {
     schemaVersion: 1,
@@ -1762,6 +2254,8 @@ export function validateSimSpec(raw: unknown): SimSpecValidationResult {
   if (temperatureDrift !== undefined) spec.temperatureDrift = temperatureDrift;
   if (corners !== undefined) spec.corners = corners;
   if (monteCarlo !== undefined) spec.monteCarlo = monteCarlo;
+  if (boundarySearch !== undefined) spec.boundarySearch = boundarySearch;
+  if (fix !== undefined) spec.fix = fix;
 
   return { ok: true, spec, diagnostics };
 }

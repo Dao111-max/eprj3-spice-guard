@@ -1,0 +1,792 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Dao111-max/eprj3-spice-guard/schemas/result.v1.schema.json",
+  "title": "SpiceGuard AnalysisResult v1",
+  "description": "Versioned analysis output contract (v1) covering validation summary, nominal/corner/Monte Carlo evaluations, boundary search intervals, OAT/Spearman sensitivity rankings, read-only E24/E96 fix proposals, reproducibility manifest, and structured diagnostics.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "ok",
+    "status",
+    "exitCode",
+    "solverCalls",
+    "projectPath",
+    "validation",
+    "missingModelTemplates",
+    "boundarySearches",
+    "sensitivity",
+    "diagnostics"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "description": "Schema version discriminator. Must be 1."
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "status": {
+      "$ref": "#/$defs/analysisStatus"
+    },
+    "exitCode": {
+      "$ref": "#/$defs/analysisExitCode"
+    },
+    "solverCalls": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "projectPath": {
+      "type": "string",
+      "minLength": 1
+    },
+    "specPath": {
+      "type": "string",
+      "minLength": 1
+    },
+    "outDir": {
+      "type": "string",
+      "minLength": 1
+    },
+    "validation": {
+      "$ref": "#/$defs/validationSummary"
+    },
+    "missingModelTemplates": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/missingModelTemplate" }
+    },
+    "nominal": {
+      "$ref": "#/$defs/caseEvaluation"
+    },
+    "corners": {
+      "$ref": "#/$defs/cornerSummary"
+    },
+    "monteCarlo": {
+      "$ref": "#/$defs/monteCarloSummary"
+    },
+    "boundarySearches": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/boundarySearchResult" }
+    },
+    "sensitivity": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/sensitivityRanking" }
+    },
+    "fixProposal": {
+      "$ref": "#/$defs/fixProposal"
+    },
+    "manifest": {
+      "$ref": "#/$defs/runManifest"
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/diagnostic" }
+    }
+  },
+  "$defs": {
+    "diagnosticCode": {
+      "type": "string",
+      "enum": [
+        "MANIFEST_NOT_FOUND",
+        "AMBIGUOUS_MANIFEST",
+        "INVALID_MANIFEST",
+        "MISSING_SCHEMATIC_FILE",
+        "CORRUPTED_DOCHEAD",
+        "MALFORMED_RECORD",
+        "INVALID_UNIT_VALUE",
+        "AMBIGUOUS_UNIT_VALUE",
+        "DUPLICATE_DESIGNATOR",
+        "INVALID_SPEC_SCHEMA",
+        "INVALID_SPEC_SEMANTICS",
+        "INVALID_ANALYSIS_WINDOW",
+        "INVALID_LIMIT_BOUNDS",
+        "UNKNOWN_SPEC_REFERENCE",
+        "MISSING_GROUND",
+        "UNMODELED_COMPONENT",
+        "MODEL_PIN_MISMATCH",
+        "MISSING_POWER_CONNECTION",
+        "FLOATING_NODE",
+        "UNSAFE_SPICE_DIRECTIVE",
+        "INVALID_NETLIST",
+        "BUDGET_EXCEEDED",
+        "SOLVER_ERROR",
+        "SOLVER_TIMEOUT",
+        "ANALYSIS_CANCELLED",
+        "METRIC_EXTRACTION_FAILED",
+        "NO_FEASIBLE_FIX",
+        "INTERNAL_ERROR"
+      ]
+    },
+    "diagnosticSeverity": {
+      "type": "string",
+      "enum": ["error", "warning", "info"]
+    },
+    "diagnosticStage": {
+      "type": "string",
+      "enum": ["manifest", "parse", "spec", "preflight", "compile", "solve", "analysis", "fix"]
+    },
+    "sourceLocation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file"],
+      "properties": {
+        "file": { "type": "string", "minLength": 1 },
+        "line": { "type": "integer", "minimum": 1 },
+        "column": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "severity", "stage", "message"],
+      "properties": {
+        "code": { "$ref": "#/$defs/diagnosticCode" },
+        "severity": { "$ref": "#/$defs/diagnosticSeverity" },
+        "stage": { "$ref": "#/$defs/diagnosticStage" },
+        "message": { "type": "string" },
+        "suggestion": { "type": "string" },
+        "location": { "$ref": "#/$defs/sourceLocation" },
+        "ref": { "type": "string" },
+        "net": { "type": "string" },
+        "caseId": { "type": "string" },
+        "details": { "type": "object" }
+      }
+    },
+    "pinConnectionKind": {
+      "type": "string",
+      "enum": ["connected", "explicit-nc", "floating"]
+    },
+    "missingModelPinInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pinNumber", "pinName", "connection"],
+      "properties": {
+        "pinNumber": { "type": "string" },
+        "pinName": { "type": "string" },
+        "netName": { "type": "string" },
+        "connection": { "$ref": "#/$defs/pinConnectionKind" }
+      }
+    },
+    "missingModelTemplate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "deviceName", "pins", "template"],
+      "properties": {
+        "ref": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "modelName": { "type": "string" },
+        "sheetName": { "type": "string" },
+        "location": { "$ref": "#/$defs/sourceLocation" },
+        "pins": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/missingModelPinInfo" }
+        },
+        "template": { "type": "string" }
+      }
+    },
+    "validationSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sheetCount",
+        "componentCount",
+        "netCount",
+        "unconnectedPinCount",
+        "errorCount",
+        "warningCount",
+        "infoCount",
+        "missingModelCount",
+        "specValidated",
+        "netlistCompiled"
+      ],
+      "properties": {
+        "sheetCount": { "type": "integer", "minimum": 0 },
+        "componentCount": { "type": "integer", "minimum": 0 },
+        "netCount": { "type": "integer", "minimum": 0 },
+        "unconnectedPinCount": { "type": "integer", "minimum": 0 },
+        "errorCount": { "type": "integer", "minimum": 0 },
+        "warningCount": { "type": "integer", "minimum": 0 },
+        "infoCount": { "type": "integer", "minimum": 0 },
+        "missingModelCount": { "type": "integer", "minimum": 0 },
+        "specValidated": { "type": "boolean" },
+        "netlistCompiled": { "type": "boolean" }
+      }
+    },
+    "limitMetric": {
+      "type": "string",
+      "enum": [
+        "value",
+        "min",
+        "max",
+        "avg",
+        "rms",
+        "peak-to-peak",
+        "ripple",
+        "period",
+        "frequency",
+        "duty-cycle",
+        "magnitude",
+        "gain-db",
+        "phase-deg",
+        "cutoff-hz"
+      ]
+    },
+    "mlccDielectric": {
+      "type": "string",
+      "enum": ["C0G", "NP0", "X7R", "X5R", "Y5V"]
+    },
+    "provenanceSource": {
+      "type": "string",
+      "enum": ["schematic", "spec", "default-class", "inferred"]
+    },
+    "fixSeries": {
+      "type": "string",
+      "enum": ["E24", "E96"]
+    },
+    "caseStatus": {
+      "type": "string",
+      "enum": ["pass", "fail", "unknown"]
+    },
+    "analysisStatus": {
+      "type": "string",
+      "enum": ["pass", "fail", "invalid", "incomplete"]
+    },
+    "analysisExitCode": {
+      "type": "integer",
+      "enum": [0, 1, 2, 3]
+    },
+    "sampleKind": {
+      "type": "string",
+      "enum": ["nominal", "corner", "monte-carlo", "boundary", "sensitivity", "fix"]
+    },
+    "samplePlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "index", "temperatureC", "supplyScale", "componentValues"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": { "$ref": "#/$defs/sampleKind" },
+        "index": { "type": "integer", "minimum": 0 },
+        "temperatureC": { "type": "number" },
+        "supplyScale": { "type": "number", "exclusiveMinimum": 0 },
+        "loadRef": { "type": "string", "minLength": 1 },
+        "loadOhm": { "type": "number", "exclusiveMinimum": 0 },
+        "componentValues": {
+          "type": "object",
+          "additionalProperties": { "type": "number" }
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": ["string", "number", "boolean"]
+          }
+        }
+      }
+    },
+    "limitEvaluation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["limitId", "probe", "metric", "status"],
+      "properties": {
+        "limitId": { "type": "string", "minLength": 1 },
+        "probe": { "type": "string", "minLength": 1 },
+        "metric": { "$ref": "#/$defs/limitMetric" },
+        "status": { "$ref": "#/$defs/caseStatus" },
+        "measuredValue": { "type": "number" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "unit": { "type": "string" },
+        "margin": { "type": "number" },
+        "reason": { "type": "string" }
+      }
+    },
+    "caseEvaluation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "index", "status", "parameters", "limits"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": { "$ref": "#/$defs/sampleKind" },
+        "index": { "type": "integer", "minimum": 0 },
+        "status": { "$ref": "#/$defs/caseStatus" },
+        "parameters": { "$ref": "#/$defs/samplePlan" },
+        "limits": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/limitEvaluation" }
+        },
+        "worstMargin": { "type": "number" },
+        "durationMs": { "type": "number", "minimum": 0 },
+        "solverErrorCode": { "type": "string" },
+        "errorMessage": { "type": "string" },
+        "netlistFile": { "type": "string" }
+      }
+    },
+    "yieldStats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "planned",
+        "passed",
+        "failed",
+        "unknown",
+        "evaluated",
+        "overallYieldLowerBound",
+        "overallYieldUpperBound",
+        "allPassed"
+      ],
+      "properties": {
+        "planned": { "type": "integer", "minimum": 0 },
+        "passed": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 },
+        "unknown": { "type": "integer", "minimum": 0 },
+        "evaluated": { "type": "integer", "minimum": 0 },
+        "effectiveYield": { "type": "number", "minimum": 0, "maximum": 1 },
+        "overallYieldLowerBound": { "type": "number", "minimum": 0, "maximum": 1 },
+        "overallYieldUpperBound": { "type": "number", "minimum": 0, "maximum": 1 },
+        "allPassed": { "type": "boolean" }
+      }
+    },
+    "cpkStats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["available", "sampleCount"],
+      "properties": {
+        "available": { "type": "boolean" },
+        "value": { "type": "number" },
+        "cpu": { "type": "number" },
+        "cpl": { "type": "number" },
+        "mean": { "type": "number" },
+        "stdDev": { "type": "number", "minimum": 0 },
+        "lsl": { "type": "number" },
+        "usl": { "type": "number" },
+        "sampleCount": { "type": "integer", "minimum": 0 },
+        "assumptions": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "unavailableReason": { "type": "string" }
+      }
+    },
+    "metricDistributionStats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["limitId", "probe", "metric", "validCount", "cpk"],
+      "properties": {
+        "limitId": { "type": "string", "minLength": 1 },
+        "probe": { "type": "string", "minLength": 1 },
+        "metric": { "$ref": "#/$defs/limitMetric" },
+        "unit": { "type": "string" },
+        "validCount": { "type": "integer", "minimum": 0 },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "mean": { "type": "number" },
+        "stdDev": { "type": "number", "minimum": 0 },
+        "p05": { "type": "number" },
+        "p50": { "type": "number" },
+        "p95": { "type": "number" },
+        "cpk": { "$ref": "#/$defs/cpkStats" }
+      }
+    },
+    "cornerSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["totalPlanned", "yield", "cases", "metrics"],
+      "properties": {
+        "totalPlanned": { "type": "integer", "minimum": 0 },
+        "yield": { "$ref": "#/$defs/yieldStats" },
+        "cases": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/caseEvaluation" }
+        },
+        "worstCaseId": { "type": "string" },
+        "worstMargin": { "type": "number" },
+        "metrics": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/metricDistributionStats" }
+        }
+      }
+    },
+    "monteCarloSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seed", "algorithmVersion", "temperatureC", "varyRefs", "yield", "cases", "metrics"],
+      "properties": {
+        "seed": { "type": "integer" },
+        "algorithmVersion": { "type": "string", "minLength": 1 },
+        "temperatureC": { "type": "number" },
+        "varyRefs": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "yield": { "$ref": "#/$defs/yieldStats" },
+        "cases": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/caseEvaluation" }
+        },
+        "worstCaseId": { "type": "string" },
+        "worstMargin": { "type": "number" },
+        "metrics": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/metricDistributionStats" }
+        }
+      }
+    },
+    "boundarySearchStatus": {
+      "type": "string",
+      "enum": [
+        "found",
+        "multiple-transitions",
+        "always-pass",
+        "always-fail",
+        "solver-failed",
+        "budget-exhausted",
+        "cancelled"
+      ]
+    },
+    "boundaryInterval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lastPassValue",
+        "firstFailValue",
+        "lowerBound",
+        "upperBound",
+        "width",
+        "relativeWidth",
+        "direction",
+        "converged",
+        "evaluationsUsed"
+      ],
+      "properties": {
+        "lastPassValue": { "type": "number" },
+        "firstFailValue": { "type": "number" },
+        "lowerBound": { "type": "number" },
+        "upperBound": { "type": "number" },
+        "width": { "type": "number", "minimum": 0 },
+        "relativeWidth": { "type": "number", "minimum": 0 },
+        "direction": { "type": "string", "enum": ["pass-to-fail", "fail-to-pass"] },
+        "converged": { "type": "boolean" },
+        "evaluationsUsed": { "type": "integer", "minimum": 0 },
+        "lastPassCaseId": { "type": "string" },
+        "firstFailCaseId": { "type": "string" }
+      }
+    },
+    "boundarySearchResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "parameterLabel",
+        "parameterKind",
+        "searchRange",
+        "initialSpan",
+        "targetWidth",
+        "status",
+        "intervals",
+        "evaluationsUsed",
+        "budget"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "parameterLabel": { "type": "string", "minLength": 1 },
+        "parameterKind": {
+          "type": "string",
+          "enum": ["component", "temperature", "supplyScale", "custom"]
+        },
+        "ref": { "type": "string" },
+        "unit": { "type": "string" },
+        "limitId": { "type": "string" },
+        "searchRange": {
+          "type": "array",
+          "prefixItems": [{ "type": "number" }, { "type": "number" }],
+          "items": false,
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "initialSpan": { "type": "number", "exclusiveMinimum": 0 },
+        "targetWidth": { "type": "number", "exclusiveMinimum": 0 },
+        "status": { "$ref": "#/$defs/boundarySearchStatus" },
+        "intervals": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/boundaryInterval" }
+        },
+        "evaluationsUsed": { "type": "integer", "minimum": 0 },
+        "budget": { "type": "integer", "minimum": 1 },
+        "message": { "type": "string" }
+      }
+    },
+    "sensitivityDirection": {
+      "type": "string",
+      "enum": ["positive", "negative", "zero"]
+    },
+    "sensitivityEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "nets", "oatAvailable", "spearmanAvailable"],
+      "properties": {
+        "ref": { "type": "string", "minLength": 1 },
+        "uniqueId": { "type": "string" },
+        "nets": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "rank": { "type": "integer", "minimum": 1 },
+        "oatAvailable": { "type": "boolean" },
+        "oatDelta": { "type": "number" },
+        "oatNormalized": { "type": "number" },
+        "oatDirection": { "$ref": "#/$defs/sensitivityDirection" },
+        "oatReason": { "type": "string" },
+        "spearmanAvailable": { "type": "boolean" },
+        "spearmanRho": { "type": "number", "minimum": -1, "maximum": 1 },
+        "spearmanDirection": { "$ref": "#/$defs/sensitivityDirection" },
+        "spearmanReason": { "type": "string" },
+        "combinedScore": { "type": "number", "minimum": 0 },
+        "tiedWith": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "rankConflict": { "type": "boolean" }
+      }
+    },
+    "sensitivityReplayConfirmation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "perturbationRatio",
+        "baselineValue",
+        "perturbedValue",
+        "expectedDirection",
+        "observedDirection",
+        "confirmed"
+      ],
+      "properties": {
+        "ref": { "type": "string", "minLength": 1 },
+        "perturbationRatio": { "type": "number" },
+        "baselineValue": { "type": "number" },
+        "perturbedValue": { "type": "number" },
+        "expectedDirection": { "$ref": "#/$defs/sensitivityDirection" },
+        "observedDirection": {
+          "type": "string",
+          "enum": ["positive", "negative", "zero", "unknown"]
+        },
+        "confirmed": { "type": "boolean" },
+        "metricDelta": { "type": "number" },
+        "caseId": { "type": "string" },
+        "reason": { "type": "string" }
+      }
+    },
+    "sensitivityRanking": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["limitId", "probe", "metric", "sampleCount", "entries", "topCandidates", "hasRankConflict"],
+      "properties": {
+        "limitId": { "type": "string", "minLength": 1 },
+        "probe": { "type": "string", "minLength": 1 },
+        "metric": { "$ref": "#/$defs/limitMetric" },
+        "sampleCount": { "type": "integer", "minimum": 0 },
+        "oatPerturbationRatio": { "type": "number", "exclusiveMinimum": 0 },
+        "entries": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/sensitivityEntry" }
+        },
+        "topCandidates": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "hasRankConflict": { "type": "boolean" },
+        "topReplayConfirmation": { "$ref": "#/$defs/sensitivityReplayConfirmation" }
+      }
+    },
+    "changeSetEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "uniqueId",
+        "property",
+        "originalValue",
+        "originalRaw",
+        "candidateValue",
+        "candidateFormatted",
+        "series",
+        "relativeChange",
+        "unit"
+      ],
+      "properties": {
+        "ref": { "type": "string", "minLength": 1 },
+        "uniqueId": { "type": "string", "minLength": 1 },
+        "sheetName": { "type": "string" },
+        "file": { "type": "string" },
+        "line": { "type": "integer", "minimum": 1 },
+        "property": { "const": "Value" },
+        "originalValue": { "type": "number", "exclusiveMinimum": 0 },
+        "originalRaw": { "type": "string" },
+        "candidateValue": { "type": "number", "exclusiveMinimum": 0 },
+        "candidateFormatted": { "type": "string", "minLength": 1 },
+        "series": { "$ref": "#/$defs/fixSeries" },
+        "relativeChange": { "type": "number" },
+        "unit": { "type": "string", "enum": ["ohm", "F", "H"] }
+      }
+    },
+    "changeSet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "id",
+        "projectPath",
+        "inputDigest",
+        "generatedAt",
+        "changes",
+        "readOnlyPreview"
+      ],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "id": { "type": "string", "minLength": 1 },
+        "projectPath": { "type": "string", "minLength": 1 },
+        "inputDigest": { "type": "string", "minLength": 1 },
+        "generatedAt": { "type": "string", "minLength": 1 },
+        "changes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/changeSetEntry" }
+        },
+        "readOnlyPreview": { "const": true }
+      }
+    },
+    "fixCandidateEvaluation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rank",
+        "passesAllCorners",
+        "changeCount",
+        "maxRelativeChange",
+        "totalRelativeChange",
+        "cornerYield",
+        "failedCornerIds",
+        "changeSet"
+      ],
+      "properties": {
+        "rank": { "type": "integer", "minimum": 1 },
+        "passesAllCorners": { "type": "boolean" },
+        "changeCount": { "type": "integer", "minimum": 0 },
+        "maxRelativeChange": { "type": "number", "minimum": 0 },
+        "totalRelativeChange": { "type": "number", "minimum": 0 },
+        "worstMargin": { "type": "number" },
+        "cornerYield": { "$ref": "#/$defs/yieldStats" },
+        "failedCornerIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "changeSet": { "$ref": "#/$defs/changeSet" }
+      }
+    },
+    "fixProposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "feasible",
+        "series",
+        "evaluatedCandidates",
+        "allowedRefs",
+        "candidates",
+        "readOnlyGuaranteed"
+      ],
+      "properties": {
+        "feasible": { "type": "boolean" },
+        "series": { "$ref": "#/$defs/fixSeries" },
+        "evaluatedCandidates": { "type": "integer", "minimum": 0 },
+        "allowedRefs": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "bestCandidate": { "$ref": "#/$defs/fixCandidateEvaluation" },
+        "candidates": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/fixCandidateEvaluation" }
+        },
+        "failureReason": { "type": "string" },
+        "failedCornerIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "readOnlyGuaranteed": { "const": true }
+      }
+    },
+    "runManifestModelProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref"],
+      "properties": {
+        "ref": { "type": "string", "minLength": 1 },
+        "modelId": { "type": "string" },
+        "tc1Ppm": { "type": "number" },
+        "tc1Source": { "$ref": "#/$defs/provenanceSource" },
+        "dielectric": { "$ref": "#/$defs/mlccDielectric" },
+        "dielectricSource": { "$ref": "#/$defs/provenanceSource" }
+      }
+    },
+    "runManifestNetlistRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["caseId", "role", "relativePath"],
+      "properties": {
+        "caseId": { "type": "string", "minLength": 1 },
+        "role": { "type": "string", "enum": ["nominal", "worst", "failed", "other"] },
+        "relativePath": { "type": "string", "minLength": 1 }
+      }
+    },
+    "runManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "runId",
+        "createdAt",
+        "toolVersion",
+        "nodeVersion",
+        "engine",
+        "projectPath",
+        "inputDigest",
+        "projectFiles",
+        "modelProvenance",
+        "concurrency",
+        "totalSolverCalls",
+        "totalDurationMs",
+        "peakMemoryBytes",
+        "exportedNetlists"
+      ],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "runId": { "type": "string", "minLength": 1 },
+        "createdAt": { "type": "string", "minLength": 1 },
+        "toolVersion": { "type": "string", "minLength": 1 },
+        "nodeVersion": { "type": "string", "minLength": 1 },
+        "engine": { "type": "string", "minLength": 1 },
+        "projectPath": { "type": "string", "minLength": 1 },
+        "specPath": { "type": "string" },
+        "inputDigest": { "type": "string", "minLength": 1 },
+        "projectFiles": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "specDigest": { "type": "string" },
+        "modelProvenance": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/runManifestModelProvenance" }
+        },
+        "samplingAlgorithmVersion": { "type": "string" },
+        "monteCarloSeed": { "type": "integer" },
+        "concurrency": { "type": "integer", "minimum": 1 },
+        "totalSolverCalls": { "type": "integer", "minimum": 0 },
+        "totalDurationMs": { "type": "number", "minimum": 0 },
+        "peakMemoryBytes": { "type": "integer", "minimum": 0 },
+        "exportedNetlists": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/runManifestNetlistRecord" }
+        }
+      }
+    }
+  }
+}

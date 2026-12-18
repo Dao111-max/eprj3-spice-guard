@@ -23,6 +23,13 @@ export const DIAGNOSTIC_CODES = [
   "FLOATING_NODE",
   "UNSAFE_SPICE_DIRECTIVE",
   "INVALID_NETLIST",
+  // Analysis / Solve / Fix
+  "BUDGET_EXCEEDED",
+  "SOLVER_ERROR",
+  "SOLVER_TIMEOUT",
+  "ANALYSIS_CANCELLED",
+  "METRIC_EXTRACTION_FAILED",
+  "NO_FEASIBLE_FIX",
   // General
   "INTERNAL_ERROR",
 ] as const;
@@ -31,13 +38,18 @@ export type DiagnosticCode = (typeof DIAGNOSTIC_CODES)[number];
 
 export type DiagnosticSeverity = "error" | "warning" | "info";
 
-export type DiagnosticStage =
-  | "manifest"
-  | "parse"
-  | "spec"
-  | "preflight"
-  | "compile"
-  | "solve";
+export const DIAGNOSTIC_STAGES = [
+  "manifest",
+  "parse",
+  "spec",
+  "preflight",
+  "compile",
+  "solve",
+  "analysis",
+  "fix",
+] as const;
+
+export type DiagnosticStage = (typeof DIAGNOSTIC_STAGES)[number];
 
 export interface SourceLocation {
   readonly file: string;
