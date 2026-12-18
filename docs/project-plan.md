@@ -6,14 +6,14 @@
 
 | 阶段 | 用户可以做什么 | 完成标志 |
 |---|---|---|
-| 当前原型 `v0.1.0` | 用 `doctor` 自检，用 `sim` 或 TypeScript 接口执行一份手写网表 | [求解器测试](../tests/wasm-spice.test.ts) 覆盖瞬态、交流、并发隔离和失败恢复（4/4 通过） |
-| 第一版 MVP（黄金校准 + 异常拦截） | 在本地解析 `.eprj3`，校验地/模型与危险指令，先以 `tests/fixtures/` 中 RC 低通与带负载分压器黄金解析解校准求解器，并跑通 Case 3 异常拦截 | RC 低通与分压器复现手算解析解；Case 3 三类错误输入精确定位且退出码为 2、零伪造波形 |
+| 当前基线 `v0.1.0`（W1 完成，`2026-12-18`） | 用 `doctor` 自检，用 `sim` 或 TypeScript 接口在独立 `worker_threads` 中安全执行手写网表（含参考地 `0` / 外部指令拦截、硬超时强杀与 `AbortSignal` 取消） | 全量自动化测试 **22/22 通过**：[黄金校准测试](../tests/golden-calibration.test.ts)（5/5）、[网表安全测试](../tests/netlist.test.ts)（10/10）与 [WASM Worker 求解器测试](../tests/wasm-spice.test.ts)（7/7）；Node 20/24 构建链与 `.github/workflows/ci.yml` 已落盘 |
+| 第一版 MVP（`.eprj3` 解析 + 异常拦截） | 在已落盘的 `tests/fixtures/` 黄金解析解校准基线之上，在本地解析 `.eprj3`、完成工程级地/模型预检与温漂编译，并跑通 Case 3 异常拦截 | 保持 RC 低通与分压器解析解精度不回退；Case 3 三类错误输入精确定位且退出码为 2、求解器调用 0 次、零伪造波形 |
 | 完整分析版（对齐立项三大案例） | 落地与[立项申报书](../../立项申报书.md)一致的正式案例（555 呼吸灯、二阶有源滤波+稳压基准、异常拦截），完成温漂/容差蒙特卡洛、二分边界搜索、灵敏度归因、E24/E96 修正及 `lceda-pro` 副本复验 | [项目验收表](../README.md) 中的 T1–T5 逐项留证；无客户端环境仍可离线跑通全部仿真与 HTML 报告 |
 | 多模型扩展（T6） | 接入多厂商模型将自然语言验证目标转译为 `SimSpec` JSON 并辅助解读根因，附无 Key 确定性规则降级 | 同一套案例实测多家厂商并留存运行矩阵（目标 8 家）；未配置 Key 时核心流程 100% 可用 |
 
 **开发边界**　只从本仓库的 [包清单](../package.json)、[类型检查配置](../tsconfig.json)、[构建配置](../tsup.config.ts) 与 [求解器接口](../src/spice/types.ts) 起步。`tests/fixtures/` 存放 RC 低通与分压器黄金校准基准，`examples/` 存放正式对外三大自包含案例（555 工程后续复制自包含版本进入 `examples/01-555-breathing/`），克隆本仓库无需额外外部目录。第一版只读原理图，写回操作仅在用户确认后作用于隔离副本。
 
-本文于 `2026-12-18` 经架构审查修订，与官网立项申报书对齐；除已标明的原型与试算数据外，未实现模块、命令、排期与验收阈值为开发计划。
+本文于 `2026-12-18` 经架构审查修订并同步 W1 实际完成基线（同日用户已完成热身赛官网项目报名），与官网立项申报书对齐；除已标明完成的 W1 基线、实测结果与原型试算数据外，未实现模块、命令、排期与验收阈值为后续开发计划。
 
 ## 一、目标目录结构
 
@@ -84,9 +84,9 @@ eprj3-spice-guard/
 
 ### 构建与包边界（含已知隐患排查记录）
 
-- **已知 Node 版本兼容隐患（W1 必修）**：`package.json` 声明 `engines.node >= 20.0.0`，但当前锁定的 `tsup@9.0.0` 要求 Node `^22.18.0 || ^24.11.0 || >=26.0.0`，且 `typescript@6.0.3` 偏超前。为避免评审在 Node 20 LTS 克隆源码执行 `npm run build` 报错，W1 须明确处理：优先评估将开发依赖固定为 Node 20 兼容的 `tsup@8` + `typescript@5.x`，或在包清单与 README 中明示“源码构建要求 Node ≥22.18，成品包兼容 Node ≥20”。
+- **Node 20/24 构建兼容（W1 已完成，`2026-12-18`）**：此前锁定的 `tsup@9.0.0` + `typescript@6.0.3` 存在 Node 20 LTS 兼容隐患。现已固定为 `tsup@^8.5.1`（`target: "node20"`）与 `typescript@^5.9.3`，与 `package.json` 的 `engines.node >= 20.0.0` 完全对齐，并通过 `.github/workflows/ci.yml` 在 Ubuntu/Windows × Node 20/24 矩阵持续验证。
 - **编码规范**：保留 `type: module`、`ES2022`、`ESNext/Bundler`、`strict` 与 `noUncheckedIndexedAccess`。`tsc --noEmit` 检查源码、测试和构建配置。文件用小写短横线命名，类型用 PascalCase，函数用 camelCase，相对导入沿用 `.js` 后缀。
-- **打包边界**：`tsup` 将 `src/cli.ts` 打包为 `bin.spice-guard` 指向的 `dist/cli.js`，将 `src/index.ts` 打包为 `dist/index.js` 与 `dist/index.d.ts`。保留共享分块，且导入 SDK 不解析命令行、不启动 Worker。`eecircuit-engine` 作为运行时依赖固定版本，模型与报告资源在构建后复制到 `dist/assets/`、`dist/schemas/`，按 `import.meta.url` 定位。
+- **打包边界**：`tsup` 将 `src/cli.ts` 打包为 `bin.spice-guard` 指向的 `dist/cli.js`，将 `src/index.ts` 打包为 `dist/index.js` 与 `dist/index.d.ts`，并将 `src/spice/worker.ts` 打包为独立线程入口 `dist/worker.js`。保留共享分块，且导入 SDK 不解析命令行、不启动 Worker。`eecircuit-engine` 作为运行时依赖固定版本，后续模型与报告资源在构建后复制到 `dist/assets/`、`dist/schemas/`，按 `import.meta.url` 定位。
 - **分发白名单**：以 `dist/`、`assets/`、`schemas/`、`README.md`、`LICENSE` 为发布白名单；`node_modules/`、`dist/`、`out/`、`tmp/` 不入库。
 
 ## 二、核心模块与数据契约
@@ -113,7 +113,7 @@ CLI / SDK → app → 解析工程 → CircuitIR ─┐
 2. **`src/spice/` — SPICE 网表编译器与真实求解器驱动**
    - 将 `CircuitIR` + `SimSpec`（激励源、容差分布、温度扫描范围、验收指标窗口）编译为标准 ngspice `.cir` 网表。
    - **真实温漂物理模型（审查补充）**：避免仅写 `.temp` 对理想电阻电容空转出直线。经实测 `eecircuit-engine@1.9.0` 原生支持 `.op`、`.temp`、`tc1=` 温漂及半导体结温模型，编译器对电阻优先提取工程温度系数或赋予标准 `tc1`（±100~±400 ppm/℃），对 MLCC 电容按标称介质（C0G/X7R/X5R）在对应温度点展开容值降额，二极管/运放/555 等有源器件交由 ngspice `.temp` 物理模型联立求解。
-   - **安全与合法性硬化（W2 补齐）**：目前 `src/spice/netlist.ts` 尚未校验参考地节点 `0` 与外部指令注入。正式编译器与 `validateNetlist` 须显式拦截无参考地 `0`、浮空必要节点以及 `.include` / `.lib` / `.control` 等任意外部文件/控制块注入；控制指令统一由编译器受控生成，缺模型器件仅输出带引脚说明的待填 `.subckt` 模板。
+   - **安全与合法性硬化（底层 `netlist.ts` 已于 `2026-12-18` 完成，工程级预检 W2 补齐）**：`src/spice/netlist.ts` 的 `validateNetlist` 已实现顶层电路元件参考地节点 `0` 精确校验（按器件前缀解析电气引脚并排除注释、参数及子电路内部误判），并默认拦截 `.include` / `.inc` / `.lib` 外部文件指令与 `.control` 交互控制块（仅当调用方显式启用 `allowExternalDirectives` / `allowControl` 时放行），对应 10 项单元测试已全部通过（`tests/netlist.test.ts`）。W2 正式编译器与工程预检（`validate.ts` / `compile.ts`）将继续补齐浮空节点检测与缺模型器件 `.subckt` 模板输出。
 3. **`src/analysis/` — 极限边界二分搜寻、蒙特卡洛与灵敏度归因**
    - 分开组织标称点、全角组合、随机采样和边界搜索。每个工况有稳定 ID、实际参数及判据。先在 TypeScript 中展开参数扫描，避免依赖特定后端对 `.step` 的支持。
    - 提取稳态周期、截止频率、纹波与最低电压等指标，按规格判定是否越限。输出边界区间、器件及网络灵敏度、样本统计和失败原因。
@@ -152,9 +152,9 @@ CLI / SDK → app → 解析工程 → CircuitIR ─┐
 }
 ```
 
-1. **接口**　沿用 `SpiceSolver.init(timeoutMs?)`、`run(netlist, options?)`、`isReady()`、`getInitInfo()`。每次 `run` 仅提交一个分析任务，返回 `Promise<SpiceSimulationResult>`。`.tran` 读取时间轴与实数列，`.ac` 读取频率和复数列，保留实部、虚部、单位与探针名。
-2. **执行与 Worker 隔离（W3 迁移）**　当前原型 `src/spice/wasm-solver.ts` 在主线程注入 `globalThis.fetch` 垫片，且 `withTimeout` 无法强行中止 WASM 死循环（`src/cli.ts` 依赖 `setInterval` 保活）。在进入批量/蒙特卡洛仿真（W3）前，必须将求解实例与 `file://` 加载垫片迁入独立 `worker_threads` Worker，使 SDK 宿主全局 `fetch` 零污染，并在超时或 `AbortSignal` 取消时调用 `worker.terminate()` 彻底销毁卡死实例。
-3. **失败与恢复**　保留 `INVALID_NETLIST`、`INIT_TIMEOUT`、`RUN_TIMEOUT` 和 `SOLVER_ERROR`。计划由 `app/` 接收 `AbortSignal` 并独立计时，用户取消单列 `CANCELLED`。取消或超时后终止相应 Worker、丢弃迟到结果并新建实例。空向量、长度不匹配、非有限值、缺探针或不收敛均记录工况及诊断。原生 ngspice 只作显式选择或对照，WASM 失败单独报告。
+1. **接口**　沿用 `SpiceSolver.init(timeoutMs?)`、`run(netlist, options?)`、`isReady()`、`getInitInfo()` 与 `dispose()`。每次 `run` 仅提交一个分析任务，返回 `Promise<SpiceSimulationResult>`。`.tran` 读取时间轴与实数列，`.ac` 读取频率和复数列，保留实部、虚部、单位与探针名。
+2. **执行与 Worker 隔离（已提前于 `2026-12-18` 完成）**　`eecircuit-engine` 求解实例与 `file://` 本地 WASM 加载垫片已迁入独立 `worker_threads` 工作线程（`src/spice/worker.ts`，打包为 `dist/worker.js`），由 `src/spice/wasm-solver.ts` 统一维护串行队列、生命周期与 `dispose()`，实现主线程 `globalThis.fetch` 零污染并移除 `cli.ts` 保活定时器；发生超时或 `AbortSignal` 取消时立即调用 `worker.terminate()` 强杀卡死实例并自动重建恢复（见 `tests/wasm-spice.test.ts` 7/7 通过）。
+3. **失败与恢复**　已定义并覆盖 `INVALID_NETLIST`、`INIT_TIMEOUT`、`RUN_TIMEOUT`、`CANCELLED` 与 `SOLVER_ERROR`（其中超时与 `AbortSignal` 取消强杀恢复已在 `WasmSpiceSolver` 层落地）。后续由 `app/` 统一透传 `AbortSignal` 与批量工况诊断，空向量、长度不匹配、非有限值、缺探针或不收敛均记录工况及诊断。原生 ngspice 只作显式选择或对照，WASM 失败单独报告。
 4. **复现**　按 `out/<run-id>/` 分开保存 `spec.json`、`samples.json`、`manifest.json`、`result.json`、`report.html` 和 `netlists/`。清单记录输入哈希、版本、模型来源及摘要、种子、样本 ID 和耗时。保留标称、最差及失败点的 `.cir` 与原始数据，其他工况可按样本表再生成。受限模型只记录本地配置说明与摘要。
 
 ### 2.3 数值判定规则
@@ -195,7 +195,7 @@ SDK 通过 `src/index.ts` 保留低层求解接口，逐步增加 `validateProje
 
 ### 4.1 自动化测试矩阵
 
-沿用 `node:test`、`node:assert/strict` 和 `tsx`。从 [WASM 原型测试](../tests/wasm-spice.test.ts) 的四项用例起步，扩展为下表。测试文件命名为 `<行为>.test.ts`，每个失败都打印测试编号、输入标识、预期、实际值和误差。
+沿用 `node:test`、`node:assert/strict` 和 `tsx`。当前 W1 基线（`2026-12-18`）已包含 **22 项自动化测试**（[golden-calibration.test.ts](../tests/golden-calibration.test.ts) 5 项、[netlist.test.ts](../tests/netlist.test.ts) 10 项、[wasm-spice.test.ts](../tests/wasm-spice.test.ts) 7 项，全部 22/22 通过），覆盖 I01–I03、分压器校准、电阻/二极管温漂验证、网表参考地与指令注入拦截及 Worker 硬超时/取消恢复；后续按里程碑扩展至下表全集。测试文件命名为 `<行为>.test.ts`，每个失败都打印测试编号、输入标识、预期、实际值和误差。
 
 | 编号与目标 | 层级与输入 | 通过条件 | 执行时机 |
 |---|---|---|---|
@@ -238,7 +238,7 @@ SDK 通过 `src/index.ts` 保留低层求解接口，逐步增加 `validateProje
 
 | 试算 | 复现条件 | 观测结果 |
 |---|---|---|
-| 现有测试 | `node --import tsx --test tests/wasm-spice.test.ts` | 4 项通过，0 失败，0 跳过 |
+| 现有自动化测试（W1 基线，`2026-12-18`） | `npm run check`（`tsc --noEmit` + `tsup` + `tsx --test "tests/**/*.test.ts"`） | 22 项通过（黄金校准 5 + 网表安全 10 + WASM Worker 7），0 失败，0 跳过 |
 | I01 / I02 | `node --input-type=module` 从 `dist/index.js` 调用 `WasmSpiceSolver.run`，瞬态用 1 µs 上升沿、10 µs 步长和 25 ℃。交流用每十倍频 20 点 | 1 ms 为 3.159679 V，5 ms 为 4.966295 V。1 kHz 幅值 0.707107，相位 −45.00001° |
 | RC 参数扰动 | 按第 2.2 节的种子和范围，在内存中生成 200 份网表，单实例串行求解，逐个比较 `5(1−exp(−0.005/(RC)))` | 200 份均有有效读数。5 ms 输出范围 4.946648–4.981196 V，最大绝对偏差约 22.6 µV |
 | Case 2 分压器 | `node --input-type=module` 调用 SDK，按 `.dc V1 5 5 1` 求解初值两端点、7 个二分点和候选值的 4 个极限组合 | 共 13 次。初始输出为 1.913580 V 和 2.727273 V，边界落在 [665.3125, 669.84375] Ω。910 Ω 候选的四角最低输出为 2.014164 V |
@@ -253,7 +253,7 @@ SDK 通过 `src/index.ts` 保留低层求解接口，逐步增加 `validateProje
 
 | 流程文件 / 脚本 | 触发与运行环境 | 按顺序执行的任务 | 阻断条件与留证产物 |
 |---|---|---|---|
-| `.github/workflows/ci.yml` | `pull_request` 与推送 `main`；Ubuntu & Windows | 干净检出 → `npm ci` → `npm run check`（`typecheck` + `build` + 离线/WASM 测试）→ `node dist/cli.js doctor --json` → `npm pack --dry-run` 检包 | 任一必测平台失败、跳过 WASM 测试或构建产物缺文件则阻断合并 |
+| `.github/workflows/ci.yml`（W1 已落盘，`2026-12-18`） | `pull_request` 与推送 `main`；Ubuntu & Windows × Node 20 / 24 | 干净检出 → `npm ci` → `npm run typecheck` + `npm run build` + `npm test`（当前 22/22）→ `node dist/cli.js doctor --json` → `npm pack --dry-run` 检包 | 任一必测平台失败、跳过 WASM 测试或构建产物缺文件则阻断合并 |
 | `.github/workflows/regression.yml`（可选） | 手动触发或每周定时；Ubuntu | 运行 ≥200 次蒙特卡洛回归、离线单文件 HTML 外网零请求检查（E02）及包安装冒烟（E03） | 数值超出容差或报告存在外部依赖请求则标红并保留失败 `.cir` |
 | `scripts/verify-eda-local.mjs`（本地受控实机） | 人工在本机 Windows 运行（需已启动 `lceda-pro 4.1.128+`） | `doctor` + `mode query` → 导出网表对账 → 仅对隔离副本写回修正属性 → `waitForPersistReady` + `format validate` 0 Error → 复跑仿真并脱敏归档 | 检验结果、摘要对比与截图固定提交至 `docs/evidence/` 供评审复核 |
 
@@ -261,13 +261,13 @@ SDK 通过 `src/index.ts` 保留低层求解接口，逐步增加 `validateProje
 
 ## 六、7 周绝对日期排期（`2026-12-18` 起步，`2027-02-04` 春节前封版）
 
-> **关键时间节点**：`2027-02-04` 为内部封版日（赶在 `2027-02-05` 除夕、`2027-02-06` 春节前完成验收冻结），`2027-02-12` 为官网作品提交硬截止。
+> **关键时间节点**：`2026-12-18` 已完成热身赛官网项目报名；`2027-02-04` 为内部封版日（赶在 `2027-02-05` 除夕、`2027-02-06` 春节前完成验收冻结），`2027-02-12` 为官网作品提交硬截止。
 
 | 周次与日期窗口 | 核心任务与实现顺序 | 本周可演示 / 验收产物 | 对应目标 |
 |---|---|---|---|
-| **W1 · `2026-12-18 ~ 12-24`** | 统一 Node 20/24 构建兼容方案；搭建 `.github/workflows/ci.yml`；沉淀 `tests/fixtures/` 中 RC 低通与分压器黄金解析解测试（I01–I03 + 200 次试算回归） | `ci.yml` 绿灯；CLI 与 SDK 在断网下高精度跑通黄金基准 | T2 基线 |
-| **W2 · `2026-12-25 ~ 12-31`** | 固定 `CircuitIR`、`SimSpec` 与诊断码；完成 `.esch2`/`.ecfg` 静态解析、地节点/注入安全预检（U01–U03）、电阻 `tc1`/MLCC 温漂编译与 Case 3 异常拦截 | `validate` 精准识别拓扑并在求解前拦截 Case 3 三类异常 | T1 + Case 3 |
-| **W3 · `2027-01-01 ~ 01-07`** | 将 `WasmSpiceSolver` 迁入 `worker_threads`（解决主线程 `fetch` 污染与死循环强杀）；在黄金基准打通 Corner、蒙特卡洛（I04）、二分边界搜寻（U05）、OAT/Spearman 归因（U06）与 E24/E96 推荐（U07） | 离线 `analyze` 跑通完整统计、边界区间与灵敏度排序 | T2 / T3 |
+| **W1 · `2026-12-18 ~ 12-24`（✅ 已完成 `2026-12-18`）** | 统一 Node 20/24 构建兼容方案（`tsup@8` + `typescript@5.x`）；提前落盘 `netlist.ts` 参考地 `0`/指令注入安全校验与 `worker.ts` `worker_threads` 线程隔离；搭建 `.github/workflows/ci.yml`；沉淀 `tests/fixtures/` 中 RC 低通与分压器黄金解析解及温漂测试（I01–I03 + 温漂 + 安全与恢复共 22/22） | `ci.yml` 跨平台四矩阵验证；CLI 与 SDK 在断网与独立线程下高精度跑通黄金基准（22/22 通过） | T2 基线 |
+| **W2 · `2026-12-25 ~ 12-31`** | 固定 `CircuitIR`、`SimSpec` 与诊断码；完成 `.esch2`/`.ecfg` 静态解析、工程级模型/接地预检（U01–U03）、电阻 `tc1`/MLCC 温漂编译与 Case 3 异常拦截 | `validate` 精准识别拓扑并在求解前拦截 Case 3 三类异常 | T1 + Case 3 |
+| **W3 · `2027-01-01 ~ 01-07`** | 基于 W1 已落盘的 `worker_threads` 隔离求解器，在黄金基准打通 Corner、蒙特卡洛（I04）、二分边界搜寻（U05）、OAT/Spearman 归因（U06）与 E24/E96 推荐（U07） | 离线 `analyze` 跑通完整统计、边界区间与灵敏度排序 | T2 / T3 |
 | **W4 · `2027-01-08 ~ 01-14`** | 补齐 NE555、通用运放与稳压基准宏模型库；复制 555 自包含工程入 `examples/01-555-breathing/`，实机制作 `examples/02-active-filter-ref/` 并跑通两者全角与蒙特卡洛闭环 | 正式 Case 1 与 Case 2 全指标数值校准与越限/修复验证通过 | Case 1 / Case 2 |
 | **W5 · `2027-01-15 ~ 01-21`** | 实现 `lceda-pro` 双向网表对账与 `get`+`update` 副本安全写回（E01，证据入 `docs/evidence/`）；交付零外网单文件 HTML 交互波形/直方图/龙卷风图工作台（E02） | 完整演示“仿真越限 → 写回副本 → `format validate` 0 Error → 复验 100% 达标”闭环 | T4 / T5 |
 | **W6 · `2027-01-22 ~ 01-28`** | 完成 T6（`src/llm/` `SimSpec` 转译与无 Key 确定性规则降级），在 3 个标准案例上实测多家主流模型（目标 8 家）登记对照表；发布使用指南收集社区试用反馈 | `docs/evidence/` 留存多模型兼容性实测矩阵与社区反馈 | T6 + 社区 |
@@ -281,9 +281,9 @@ SDK 通过 `src/index.ts` 保留低层求解接口，逐步增加 `validateProje
 | 实机 `lceda-pro` 会话超时或版本差异 | 写回前强制校验文件哈希并仅操作新副本；若桥接不可用则降级为输出参数修正清单（`ChangeSet`）并如实标明 |
 | 特定模型厂商测试受限或输出非法 JSON | 自动重试 1 次后无缝退化为确定性规则解释，未测厂商不计入实测通过列表，不影响核心 T1–T5 交付 |
 
-### 下一批独立 PR 拆解（接续当前原型）
+### 下一批独立 PR 拆解（接续当前基线）
 
-- [ ] **PR 1（W1）**：解决 Node 20/24 构建兼容，落盘 `.github/workflows/ci.yml` 与 `tests/fixtures/` 中 RC/分压器黄金解析解校准测试。
-- [ ] **PR 2（W2）**：定义 `CircuitIR`、`SimSpec` 与诊断规范，完成 `.esch2` 静态解析、安全/接地校验、温漂参数编译与 Case 3 三类异常拦截。
-- [ ] **PR 3（W3）**：完成 `worker_threads` 求解器隔离与批量分析引擎（Corner / 蒙特卡洛 / 二分边界 / Spearman 归因 / E24-E96 建议）。
+- [x] **PR 1（W1，已完成 `2026-12-18`）**：解决 Node 20/24 构建兼容（`tsup@^8.5.1` + `typescript@^5.9.3`），提前完成 `netlist.ts` 参考地 `0` 与外部指令/控制块注入安全校验及 `worker.ts` `worker_threads` 线程隔离，落盘 `.github/workflows/ci.yml` 与 `tests/fixtures/` 中 RC/分压器/温漂黄金校准测试（全量 22/22 通过）。
+- [ ] **PR 2（W2）**：定义 `CircuitIR`、`SimSpec` 与诊断规范，完成 `.esch2`/`.ecfg` 静态解析、工程级接地与缺模型预检、温漂参数编译与 Case 3 三类异常拦截。
+- [ ] **PR 3（W3）**：基于独立 Worker 求解器落地批量分析引擎（Corner / 蒙特卡洛 / 二分边界 / Spearman 归因 / E24-E96 建议）。
 - [ ] **PR 4（W4–W5）**：接入 555 与二阶有源滤波+基准宏模型案例，完成 `lceda-pro` 副本安全写回与单文件 HTML 交互报告。
