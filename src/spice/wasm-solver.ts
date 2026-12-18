@@ -69,12 +69,56 @@ function filterWorkerExecArgv(execArgv: readonly string[]): string[] {
   return filtered;
 }
 
-function resolveWorkerEntry(): { url: URL; execArgv: string[] } {
+type ResolvedWorkerTarget =
+  | { kind: "url"; url: URL; execArgv: string[] }
+  | { kind: "eval"; code: string; execArgv: string[] };
+
+function resolveTsxEsmApiUrl(): string | null {
+  const meta = import.meta as ImportMeta & {
+    resolve?: (specifier: string, parent?: string | URL) => string;
+  };
+  if (typeof meta.resolve !== "function") {
+    return null;
+  }
+
+  try {
+    // Keep the specifier dynamic so tsup never treats dev-only tsx as a bundled runtime dependency.
+    const specifier = ["tsx", "esm", "api"].join("/");
+    return meta.resolve(specifier);
+  } catch {
+    return null;
+  }
+}
+
+function buildTsxWorkerBootstrap(tsxEsmApiUrl: string, workerUrl: URL): string {
+  return [
+    "(async () => {",
+    `  const { register } = await import(${JSON.stringify(tsxEsmApiUrl)});`,
+    "  register();",
+    `  await import(${JSON.stringify(workerUrl.href)});`,
+    "})().catch((error) => {",
+    "  setImmediate(() => {",
+    "    throw error;",
+    "  });",
+    "});",
+  ].join("\n");
+}
+
+function resolveWorkerEntry(): ResolvedWorkerTarget {
   const currentFile = fileURLToPath(import.meta.url);
   if (currentFile.endsWith(".ts") || currentFile.endsWith(".mts")) {
     const tsWorkerUrl = new URL("./worker.ts", import.meta.url);
     if (existsSync(tsWorkerUrl)) {
+      const tsxEsmApiUrl = resolveTsxEsmApiUrl();
+      if (tsxEsmApiUrl) {
+        return {
+          kind: "eval",
+          code: buildTsxWorkerBootstrap(tsxEsmApiUrl, tsWorkerUrl),
+          execArgv: [],
+        };
+      }
       return {
+        kind: "url",
         url: tsWorkerUrl,
         execArgv: filterWorkerExecArgv(process.execArgv),
       };
@@ -84,12 +128,14 @@ function resolveWorkerEntry(): { url: URL; execArgv: string[] } {
   const siblingJsUrl = new URL("./worker.js", import.meta.url);
   if (existsSync(siblingJsUrl)) {
     return {
+      kind: "url",
       url: siblingJsUrl,
       execArgv: [],
     };
   }
 
   return {
+    kind: "url",
     url: new URL("./spice/worker.js", import.meta.url),
     execArgv: [],
   };
@@ -229,9 +275,15 @@ export class WasmSpiceSolver implements SpiceSolver {
     }
 
     const entry = resolveWorkerEntry();
-    const worker = new Worker(entry.url, {
-      execArgv: entry.execArgv,
-    });
+    const worker =
+      entry.kind === "eval"
+        ? new Worker(entry.code, {
+            eval: true,
+            execArgv: entry.execArgv,
+          })
+        : new Worker(entry.url, {
+            execArgv: entry.execArgv,
+          });
     worker.unref();
 
     // Prevent unhandled worker error crashes while idle between requests.
