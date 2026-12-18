@@ -1,0 +1,6 @@
+Divider Load Min 620 Ohm
+V1 in 0 DC 5
+R1 in out 1k
+R2 out 0 620
+.dc V1 5 5 1
+.end

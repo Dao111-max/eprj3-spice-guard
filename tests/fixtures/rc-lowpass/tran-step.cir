@@ -1,0 +1,7 @@
+RC Low-Pass Transient Step Response
+V1 in 0 PULSE(0 5 0 1u 1u 10m 20m)
+R1 in out 1k
+C1 out 0 1u
+.temp 25
+.tran 10u 5m uic
+.end

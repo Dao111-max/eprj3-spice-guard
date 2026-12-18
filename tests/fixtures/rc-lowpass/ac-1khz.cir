@@ -1,0 +1,6 @@
+RC Low-Pass Filter AC Sweep
+V1 in 0 AC 1
+R1 in out 1k
+C1 out 0 159.155n
+.ac dec 20 10 100k
+.end

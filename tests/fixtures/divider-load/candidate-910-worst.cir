@@ -1,0 +1,6 @@
+Divider Candidate 910 Worst Case
+V1 in 0 DC 5
+R1 in out 919.1
+R2 out 0 620
+.dc V1 5 5 1
+.end

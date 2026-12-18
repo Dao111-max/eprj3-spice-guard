@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 import {
   SpiceSimulationError,
   WasmSpiceSolver,
   findVariable,
 } from "../src/index.js";
+
+const initialFetch = globalThis.fetch;
 
 function findClosestIndex(values: number[], target: number): number {
   let bestIndex = -1;
@@ -21,7 +23,47 @@ function findClosestIndex(values: number[], target: number): number {
   return bestIndex;
 }
 
+const RECOVERY_DIVIDER_NETLIST = [
+  "Post-Failure Recovery Divider",
+  "V1 in 0 DC 12",
+  "R1 in out 1k",
+  "R2 out 0 1k",
+  ".dc V1 12 12 1",
+  ".end",
+].join("\n");
+
+const HEAVY_TRAN_NETLIST = [
+  "Heavy RC Transient Netlist",
+  "V1 in 0 PULSE(0 5 0 1u 1u 10m 20m)",
+  "R1 in out 1k",
+  "C1 out 0 1u",
+  ".tran 20n 50m uic",
+  ".end",
+].join("\n");
+
 const solver = new WasmSpiceSolver({ defaultTimeoutMs: 15_000 });
+
+after(async () => {
+  await solver.dispose();
+});
+
+async function assertRecoveryDivider(label: string): Promise<void> {
+  const recovered = await solver.run(RECOVERY_DIVIDER_NETLIST);
+  assert.equal(recovered.dataType, "real");
+  const vOut = findVariable(recovered, "v(out)")?.values[0];
+  assert.ok(
+    vOut !== undefined && Math.abs(vOut - 6.0) <= 0.01,
+    `Expected 6.0V (${label}), got ${vOut}`
+  );
+}
+
+test("does not mutate main-thread globalThis.fetch before or after running WasmSpiceSolver", async () => {
+  assert.equal(globalThis.fetch, initialFetch);
+  await solver.init();
+  assert.equal(globalThis.fetch, initialFetch);
+  await assertRecoveryDivider("fetch-check");
+  assert.equal(globalThis.fetch, initialFetch);
+});
 
 test("runs transient (.tran) RC step response accurately", async () => {
   const netlist = [
@@ -104,7 +146,7 @@ test("runs AC sweep (.ac) RC low-pass filter and returns complex data", async ()
   );
 });
 
-test("serializes concurrent Promise.all runs without cross-run state pollution", async () => {
+test("I03: serializes concurrent Promise.all runs without cross-run state pollution", async () => {
   const netlistA = [
     "Divider A (5.0V)",
     "V1 in 0 DC 10",
@@ -140,7 +182,7 @@ test("serializes concurrent Promise.all runs without cross-run state pollution",
   assert.ok(outB !== undefined && Math.abs(outB - 7.5) <= 0.01, `Expected 7.5V, got ${outB}`);
 });
 
-test("validates netlist structure and recovers cleanly from solver failures", async () => {
+test("validates netlist structure, recovers from missing subckt SOLVER_ERROR, and strips UTF-8 BOM", async () => {
   await assert.rejects(
     () => solver.run("Missing end\nV1 in 0 DC 5\nR1 in 0 1k\n.op"),
     (err: unknown) =>
@@ -164,31 +206,73 @@ test("validates netlist structure and recovers cleanly from solver failures", as
   await assert.rejects(
     () => solver.run(brokenNetlist, { timeoutMs: 3000 }),
     (err: unknown) =>
-      err instanceof SpiceSimulationError &&
-      (err.code === "SOLVER_ERROR" || err.code === "RUN_TIMEOUT")
+      err instanceof SpiceSimulationError && err.code === "SOLVER_ERROR"
   );
 
-  // Subsequent valid run on the same solver must recover cleanly.
-  const recoveryNetlist = [
-    "Post-Failure Recovery Divider",
-    "V1 in 0 DC 12",
-    "R1 in out 1k",
-    "R2 out 0 1k",
-    ".dc V1 12 12 1",
-    ".end",
-  ].join("\n");
-
-  const recovered = await solver.run(recoveryNetlist);
-  assert.equal(recovered.dataType, "real");
-  const vOut = findVariable(recovered, "v(out)")?.values[0];
-  assert.ok(vOut !== undefined && Math.abs(vOut - 6.0) <= 0.01, `Expected 6.0V, got ${vOut}`);
+  await assertRecoveryDivider("post-solver-error");
 
   // UTF-8 BOM (common on Windows) must be stripped before sending to ngspice.
-  const bomResult = await solver.run(`\uFEFF${recoveryNetlist}`);
+  const bomResult = await solver.run(`\uFEFF${RECOVERY_DIVIDER_NETLIST}`);
   assert.equal(bomResult.dataType, "real");
   const vOutBom = findVariable(bomResult, "v(out)")?.values[0];
   assert.ok(
     vOutBom !== undefined && Math.abs(vOutBom - 6.0) <= 0.01,
     `Expected 6.0V with BOM, got ${vOutBom}`
   );
+  assert.equal(globalThis.fetch, initialFetch);
+});
+
+test("enforces hard RUN_TIMEOUT on heavy transient simulation and recovers immediately", async () => {
+  await solver.init();
+
+  const startedAt = performance.now();
+  await assert.rejects(
+    () => solver.run(HEAVY_TRAN_NETLIST, { timeoutMs: 250 }),
+    (err: unknown) =>
+      err instanceof SpiceSimulationError && err.code === "RUN_TIMEOUT"
+  );
+  const elapsedMs = performance.now() - startedAt;
+  assert.ok(
+    elapsedMs < 3000,
+    `Expected RUN_TIMEOUT to settle well under 3000ms, got ${elapsedMs.toFixed(1)}ms`
+  );
+
+  await assertRecoveryDivider("post-timeout");
+});
+
+test("supports pre-aborted and mid-flight AbortSignal cancellation and recovers immediately", async () => {
+  const preAborted = new AbortController();
+  preAborted.abort();
+
+  await assert.rejects(
+    () => solver.run(RECOVERY_DIVIDER_NETLIST, { signal: preAborted.signal }),
+    (err: unknown) =>
+      err instanceof SpiceSimulationError && err.code === "CANCELLED"
+  );
+
+  await assertRecoveryDivider("post-pre-aborted");
+
+  const controller = new AbortController();
+  const abortTimer = setTimeout(() => controller.abort(), 100);
+  const startedAt = performance.now();
+  try {
+    await assert.rejects(
+      () =>
+        solver.run(HEAVY_TRAN_NETLIST, {
+          signal: controller.signal,
+          timeoutMs: 10_000,
+        }),
+      (err: unknown) =>
+        err instanceof SpiceSimulationError && err.code === "CANCELLED"
+    );
+  } finally {
+    clearTimeout(abortTimer);
+  }
+  const elapsedMs = performance.now() - startedAt;
+  assert.ok(
+    elapsedMs < 3000,
+    `Expected mid-flight abort to settle well under 3000ms, got ${elapsedMs.toFixed(1)}ms`
+  );
+
+  await assertRecoveryDivider("post-midflight-abort");
 });
