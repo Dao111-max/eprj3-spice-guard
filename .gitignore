@@ -1,0 +1,18 @@
+# Dependencies & build output
+node_modules/
+dist/
+out/
+tmp/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Logs & OS artifacts
+*.log
+*.bak
+*.tmp
+.DS_Store
+Thumbs.db
+Desktop.ini

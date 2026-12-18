@@ -1,0 +1,18 @@
+{
+  "name": "eprj3-spice-guard",
+  "version": "0.1.0",
+  "description": "SpiceGuard电路极限仿真助手：面向嘉立创EDA专业版 .eprj3 工程的电路极限边界搜寻、蒙特卡洛良率分析与 CLI 参数修正闭环工具 #嘉立创EDA AI生态热身赛",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "spice-guard": "dist/src/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "node dist/src/cli.js",
+    "test": "node --test dist/tests/*.test.js"
+  }
+}
