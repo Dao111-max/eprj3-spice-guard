@@ -1,6 +1,6 @@
-import { readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { Simulation, type ResultType } from "eecircuit-engine";
+import { Worker } from "node:worker_threads";
 import { validateNetlist } from "./netlist.js";
 import {
   SpiceSimulationError,
@@ -13,201 +13,153 @@ import {
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 
-const FATAL_NGSPICE_ERROR_PATTERNS: ReadonlyArray<RegExp> = [
-  /run simulation\(s\) aborted/i,
-  /\bfatal\b/i,
-  /\berror:/i,
-  /couldn't find/i,
-  /cannot find/i,
-  /\bno such\b/i,
-  /syntax error/i,
-  /singular matrix/i,
-  /timestep too small/i,
-  /unknown subckt/i,
-  /unrecognized/i,
-  /unable to find definition of model/i,
-  /no circuit loaded/i,
-];
+const ALLOWED_WORKER_FLAGS_WITH_VALUE = new Set([
+  "--require",
+  "-r",
+  "--import",
+  "--loader",
+  "--experimental-loader",
+  "--conditions",
+  "-C",
+]);
 
-let fileFetchPatched = false;
+type WorkerRequest =
+  | { id: number; type: "init" }
+  | { id: number; type: "run"; netlist: string; analysis: SpiceAnalysisKind };
 
-/**
- * Installs a minimal idempotent `fetch` shim in Node.js for `file://` URLs so
- * `eecircuit-engine` can load local WASM assets if its runtime fetches via `file://`,
- * while delegating all non-`file://` requests to the original `globalThis.fetch`.
- */
-export function ensureNodeFileFetch(): void {
-  if (fileFetchPatched || typeof globalThis.fetch !== "function") {
-    return;
-  }
-
-  const originalFetch = globalThis.fetch.bind(globalThis);
-  type FetchInput = Parameters<typeof fetch>[0];
-  type FetchInit = Parameters<typeof fetch>[1];
-  type ResponseBodyInit = ConstructorParameters<typeof Response>[0];
-
-  globalThis.fetch = (async (input: FetchInput, init?: FetchInit) => {
-    const target =
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.href
-          : input.url;
-
-    if (target.startsWith("file://")) {
-      const buffer = await readFile(fileURLToPath(target));
-      const body = new Uint8Array(
-        buffer.buffer,
-        buffer.byteOffset,
-        buffer.byteLength
-      );
-      const headers = new Headers();
-      if (target.toLowerCase().endsWith(".wasm")) {
-        headers.set("content-type", "application/wasm");
-      }
-      return new Response(body as unknown as ResponseBodyInit, {
-        status: 200,
-        headers,
-      });
-    }
-
-    return originalFetch(input, init);
-  }) as typeof fetch;
-
-  fileFetchPatched = true;
-}
+type WorkerResponse =
+  | { id: number; ok: true; initInfo: string; result?: SpiceSimulationResult }
+  | {
+      id: number;
+      ok: false;
+      error: {
+        code: "SOLVER_ERROR";
+        message: string;
+        errors: string[];
+        info: string;
+      };
+    };
 
 export interface WasmSpiceSolverOptions {
   defaultTimeoutMs?: number;
 }
 
-function isFatalNgspiceError(errors: string[], info: string): boolean {
-  const combined = [...errors, info].join("\n");
-  return FATAL_NGSPICE_ERROR_PATTERNS.some((pattern) => pattern.test(combined));
+function filterWorkerExecArgv(execArgv: readonly string[]): string[] {
+  const filtered: string[] = [];
+  for (let i = 0; i < execArgv.length; i++) {
+    const arg = execArgv[i];
+    if (arg === undefined) {
+      continue;
+    }
+
+    if (ALLOWED_WORKER_FLAGS_WITH_VALUE.has(arg)) {
+      const value = execArgv[i + 1];
+      if (value !== undefined) {
+        filtered.push(arg, value);
+        i++;
+      }
+      continue;
+    }
+
+    const eqIndex = arg.indexOf("=");
+    if (eqIndex > 0 && ALLOWED_WORKER_FLAGS_WITH_VALUE.has(arg.slice(0, eqIndex))) {
+      filtered.push(arg);
+    }
+  }
+  return filtered;
 }
 
-function withTimeout<T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-  code: SpiceSolverErrorCode,
-  message: string,
-  onTimeout: () => void
-): Promise<T> {
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
-    return promise;
+function resolveWorkerEntry(): { url: URL; execArgv: string[] } {
+  const currentFile = fileURLToPath(import.meta.url);
+  if (currentFile.endsWith(".ts") || currentFile.endsWith(".mts")) {
+    const tsWorkerUrl = new URL("./worker.ts", import.meta.url);
+    if (existsSync(tsWorkerUrl)) {
+      return {
+        url: tsWorkerUrl,
+        execArgv: filterWorkerExecArgv(process.execArgv),
+      };
+    }
   }
 
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      onTimeout();
-      reject(new SpiceSimulationError(code, message));
-    }, timeoutMs);
-    timer.unref();
-
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (err) => {
-        clearTimeout(timer);
-        reject(err);
-      }
-    );
-  });
-}
-
-function mapRawResult(
-  raw: ResultType,
-  analysis: SpiceAnalysisKind,
-  info: string,
-  errors: string[],
-  durationMs: number
-): SpiceSimulationResult {
-  if (raw.dataType === "complex") {
+  const siblingJsUrl = new URL("./worker.js", import.meta.url);
+  if (existsSync(siblingJsUrl)) {
     return {
-      header: raw.header,
-      analysis,
-      numVariables: raw.numVariables,
-      numPoints: raw.numPoints,
-      variableNames: raw.variableNames,
-      dataType: "complex",
-      data: raw.data,
-      info,
-      errors,
-      durationMs,
+      url: siblingJsUrl,
+      execArgv: [],
     };
   }
 
   return {
-    header: raw.header,
-    analysis,
-    numVariables: raw.numVariables,
-    numPoints: raw.numPoints,
-    variableNames: raw.variableNames,
-    dataType: "real",
-    data: raw.data,
-    info,
-    errors,
-    durationMs,
+    url: new URL("./spice/worker.js", import.meta.url),
+    execArgv: [],
   };
 }
 
+function createCancelledError(reason?: unknown): SpiceSimulationError {
+  const detail =
+    reason instanceof Error && reason.message
+      ? `: ${reason.message}`
+      : typeof reason === "string" && reason.length > 0
+        ? `: ${reason}`
+        : ".";
+  return new SpiceSimulationError(
+    "CANCELLED",
+    `WASM SPICE simulation cancelled${detail}`,
+    reason !== undefined ? { cause: reason } : undefined
+  );
+}
+
 /**
- * Serialized, timeout-guarded wrapper around `eecircuit-engine`'s WASM ngspice `Simulation`.
+ * Serialized, timeout- and abort-guarded `worker_threads` wrapper around
+ * `eecircuit-engine`'s WASM ngspice `Simulation`.
  */
 export class WasmSpiceSolver implements SpiceSolver {
   private readonly defaultTimeoutMs: number;
-  private sim: Simulation | null = null;
+  private worker: Worker | null = null;
+  private initialized = false;
+  private initInfo = "";
+  private nextRequestId = 1;
   private queue: Promise<void> = Promise.resolve();
+  private terminationPromise: Promise<void> | null = null;
 
   public constructor(options: WasmSpiceSolverOptions = {}) {
     this.defaultTimeoutMs = options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
   }
 
   public isReady(): boolean {
-    return this.sim?.isInitialized() ?? false;
+    return this.worker !== null && this.initialized;
   }
 
   public getInitInfo(): string {
-    return this.sim?.getInitInfo() ?? "";
+    return this.initInfo;
   }
 
   /**
-   * Drops the underlying WASM simulation instance so the next call starts cleanly.
+   * Drops the underlying worker thread so the next call starts with a fresh WASM instance.
    */
   public reset(): void {
-    this.sim = null;
+    void this.terminateWorker();
   }
 
-  public async init(timeoutMs = this.defaultTimeoutMs): Promise<void> {
-    ensureNodeFileFetch();
-    if (!this.sim) {
-      this.sim = new Simulation();
-    }
-    if (this.sim.isInitialized()) {
-      return;
-    }
+  /**
+   * Terminates the underlying worker thread and resets solver state.
+   */
+  public async dispose(): Promise<void> {
+    await this.terminateWorker();
+  }
 
-    const activeSim = this.sim;
-    await withTimeout(
-      activeSim.start(),
-      timeoutMs,
-      "INIT_TIMEOUT",
-      `WASM SPICE initialization timed out after ${timeoutMs} ms.`,
-      () => {
-        if (this.sim === activeSim) {
-          this.sim = null;
-        }
-      }
-    );
+  public init(timeoutMs = this.defaultTimeoutMs): Promise<void> {
+    return this.enqueue(() => this.initExclusive(timeoutMs));
   }
 
   public run(
     netlist: string,
     options: SpiceRunOptions = {}
   ): Promise<SpiceSimulationResult> {
-    const validation = validateNetlist(netlist);
+    const validation = validateNetlist(netlist, {
+      allowControl: options.allowControl,
+      allowExternalDirectives: options.allowExternalDirectives,
+    });
     if (!validation.valid) {
       return Promise.reject(
         new SpiceSimulationError(
@@ -218,10 +170,23 @@ export class WasmSpiceSolver implements SpiceSolver {
       );
     }
 
+    if (options.signal?.aborted) {
+      return Promise.reject(createCancelledError(options.signal.reason));
+    }
+
     const timeoutMs = options.timeoutMs ?? this.defaultTimeoutMs;
-    const task = this.queue.then(() =>
-      this.runExclusive(validation.normalizedNetlist, validation.analysis, timeoutMs)
+    return this.enqueue(() =>
+      this.runExclusive(
+        validation.normalizedNetlist,
+        validation.analysis,
+        timeoutMs,
+        options.signal
+      )
     );
+  }
+
+  private enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const task = this.queue.then(fn);
     // Keep the shared queue alive even if an individual run rejects.
     this.queue = task.then(
       () => undefined,
@@ -230,61 +195,261 @@ export class WasmSpiceSolver implements SpiceSolver {
     return task;
   }
 
+  private async terminateWorker(): Promise<void> {
+    const activeWorker = this.worker;
+    this.worker = null;
+    this.initialized = false;
+    this.initInfo = "";
+
+    if (activeWorker) {
+      activeWorker.unref();
+      const pending = activeWorker
+        .terminate()
+        .then(() => undefined)
+        .catch(() => undefined);
+      this.terminationPromise = pending;
+      try {
+        await pending;
+      } finally {
+        if (this.terminationPromise === pending) {
+          this.terminationPromise = null;
+        }
+      }
+      return;
+    }
+
+    if (this.terminationPromise) {
+      await this.terminationPromise;
+    }
+  }
+
+  private ensureWorker(): Worker {
+    if (this.worker) {
+      return this.worker;
+    }
+
+    const entry = resolveWorkerEntry();
+    const worker = new Worker(entry.url, {
+      execArgv: entry.execArgv,
+    });
+    worker.unref();
+
+    // Prevent unhandled worker error crashes while idle between requests.
+    worker.on("error", () => {
+      if (this.worker === worker) {
+        this.worker = null;
+        this.initialized = false;
+        this.initInfo = "";
+      }
+    });
+    worker.on("exit", () => {
+      if (this.worker === worker) {
+        this.worker = null;
+        this.initialized = false;
+        this.initInfo = "";
+      }
+    });
+
+    this.worker = worker;
+    return worker;
+  }
+
+  private async sendWorkerRequest(
+    request: WorkerRequest,
+    timeoutMs: number,
+    timeoutCode: SpiceSolverErrorCode,
+    timeoutMessage: string,
+    signal?: AbortSignal
+  ): Promise<Extract<WorkerResponse, { ok: true }>> {
+    if (signal?.aborted) {
+      throw createCancelledError(signal.reason);
+    }
+
+    if (this.terminationPromise) {
+      await this.terminationPromise;
+    }
+
+    const worker = this.ensureWorker();
+    const requestId = request.id;
+
+    return new Promise<Extract<WorkerResponse, { ok: true }>>((resolve, reject) => {
+      let settled = false;
+      let timer: NodeJS.Timeout | undefined;
+
+      const cleanup = () => {
+        if (timer !== undefined) {
+          clearTimeout(timer);
+          timer = undefined;
+        }
+        worker.off("message", onMessage);
+        worker.off("error", onError);
+        worker.off("exit", onExit);
+        if (signal) {
+          signal.removeEventListener("abort", onAbort);
+        }
+        worker.unref();
+      };
+
+      const failAndTerminate = (error: SpiceSimulationError) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        cleanup();
+        void this.terminateWorker().finally(() => {
+          reject(error);
+        });
+      };
+
+      const onMessage = (message: unknown) => {
+        if (settled || !message || typeof message !== "object") {
+          return;
+        }
+        const candidate = message as Partial<WorkerResponse>;
+        if (candidate.id !== requestId) {
+          return;
+        }
+
+        if (candidate.ok === true) {
+          settled = true;
+          cleanup();
+          resolve(candidate as Extract<WorkerResponse, { ok: true }>);
+          return;
+        }
+
+        if (candidate.ok === false && candidate.error) {
+          failAndTerminate(
+            new SpiceSimulationError(candidate.error.code, candidate.error.message, {
+              errors: candidate.error.errors,
+              info: candidate.error.info,
+            })
+          );
+        }
+      };
+
+      const onError = (err: Error) => {
+        failAndTerminate(
+          new SpiceSimulationError(
+            "SOLVER_ERROR",
+            `WASM SPICE worker crashed: ${err.message}`,
+            { cause: err }
+          )
+        );
+      };
+
+      const onExit = (code: number) => {
+        failAndTerminate(
+          new SpiceSimulationError(
+            "SOLVER_ERROR",
+            `WASM SPICE worker exited unexpectedly with code ${code}.`
+          )
+        );
+      };
+
+      const onAbort = () => {
+        failAndTerminate(createCancelledError(signal?.reason));
+      };
+
+      worker.ref();
+      worker.on("message", onMessage);
+      worker.on("error", onError);
+      worker.on("exit", onExit);
+
+      if (signal) {
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
+
+      if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+        timer = setTimeout(() => {
+          failAndTerminate(new SpiceSimulationError(timeoutCode, timeoutMessage));
+        }, timeoutMs);
+        timer.unref();
+      }
+
+      try {
+        worker.postMessage(request);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        failAndTerminate(
+          new SpiceSimulationError(
+            "SOLVER_ERROR",
+            `Failed to post request to WASM SPICE worker: ${message}`,
+            { cause: err }
+          )
+        );
+      }
+    });
+  }
+
+  private async initExclusive(
+    timeoutMs: number,
+    signal?: AbortSignal
+  ): Promise<void> {
+    if (signal?.aborted) {
+      throw createCancelledError(signal.reason);
+    }
+
+    if (this.worker && this.initialized) {
+      return;
+    }
+
+    const requestId = this.nextRequestId++;
+    const response = await this.sendWorkerRequest(
+      { id: requestId, type: "init" },
+      timeoutMs,
+      "INIT_TIMEOUT",
+      `WASM SPICE initialization timed out after ${timeoutMs} ms.`,
+      signal
+    );
+
+    this.initialized = true;
+    this.initInfo = response.initInfo;
+  }
+
   private async runExclusive(
     normalizedNetlist: string,
     analysis: SpiceAnalysisKind,
-    timeoutMs: number
+    timeoutMs: number,
+    signal?: AbortSignal
   ): Promise<SpiceSimulationResult> {
-    const startedAt = performance.now();
-    await this.init(timeoutMs);
-
-    const activeSim = this.sim;
-    if (!activeSim) {
-      throw new SpiceSimulationError(
-        "SOLVER_ERROR",
-        "WASM SPICE instance was not available after initialization."
-      );
+    if (signal?.aborted) {
+      throw createCancelledError(signal.reason);
     }
 
-    activeSim.setNetList(normalizedNetlist);
+    if (!this.worker || !this.initialized) {
+      await this.initExclusive(timeoutMs, signal);
+    }
 
-    const rawResult = await withTimeout(
-      activeSim.runSim(),
+    if (signal?.aborted) {
+      throw createCancelledError(signal.reason);
+    }
+
+    const requestId = this.nextRequestId++;
+    const response = await this.sendWorkerRequest(
+      {
+        id: requestId,
+        type: "run",
+        netlist: normalizedNetlist,
+        analysis,
+      },
       timeoutMs,
       "RUN_TIMEOUT",
       `WASM SPICE simulation timed out after ${timeoutMs} ms.`,
-      () => {
-        if (this.sim === activeSim) {
-          this.sim = null;
-        }
-      }
+      signal
     );
 
-    const errors = [...activeSim.getError()];
-    const info = activeSim.getInfo();
-    const hasValidShape =
-      Array.isArray(rawResult.data) &&
-      rawResult.data.length === rawResult.numVariables &&
-      rawResult.numPoints > 0;
+    this.initialized = true;
+    this.initInfo = response.initInfo;
 
-    if (!hasValidShape || isFatalNgspiceError(errors, info)) {
-      // Resetting clears both Asyncify state and any stale `out.raw` inside MEMFS.
-      if (this.sim === activeSim) {
-        this.sim = null;
-      }
-      const detail =
-        errors.length > 0
-          ? errors.join(" | ")
-          : "ngspice did not produce valid simulation points.";
+    if (!response.result) {
+      await this.terminateWorker();
       throw new SpiceSimulationError(
         "SOLVER_ERROR",
-        `WASM SPICE simulation failed: ${detail}`,
-        { errors, info }
+        "WASM SPICE worker returned an empty simulation result."
       );
     }
 
-    const durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
-    return mapRawResult(rawResult, analysis, info, errors, durationMs);
+    return response.result;
   }
 }
 

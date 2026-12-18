@@ -3,6 +3,7 @@ export {
   findVariable,
   normalizeNetlist,
   validateNetlist,
+  type SpiceNetlistValidationOptions,
 } from "./spice/netlist.js";
 export {
   SpiceSimulationError,
@@ -22,6 +23,5 @@ export {
 export {
   WasmSpiceSolver,
   createWasmSpiceSolver,
-  ensureNodeFileFetch,
   type WasmSpiceSolverOptions,
 } from "./spice/wasm-solver.js";

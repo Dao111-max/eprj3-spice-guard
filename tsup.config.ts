@@ -4,6 +4,7 @@ export default defineConfig({
   entry: {
     index: "src/index.ts",
     cli: "src/cli.ts",
+    worker: "src/spice/worker.ts",
   },
   format: ["esm"],
   target: "node20",

@@ -162,6 +162,8 @@ async function runDoctor(args: string[]): Promise<number> {
       console.error(`[FAIL] doctor check failed: ${message}`);
     }
     return 1;
+  } finally {
+    await solver.dispose();
   }
 }
 
@@ -230,6 +232,8 @@ async function runSimCommand(args: string[]): Promise<number> {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`[ERROR] ${message}`);
     return 1;
+  } finally {
+    await solver.dispose();
   }
 }
 
@@ -263,13 +267,8 @@ async function main(): Promise<void> {
   process.exitCode = 1;
 }
 
-const keepAlive = setInterval(() => {}, 60_000);
-void main()
-  .catch((error) => {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(`[ERROR] ${message}`);
-    process.exitCode = 1;
-  })
-  .finally(() => {
-    clearInterval(keepAlive);
-  });
+void main().catch((error) => {
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(`[ERROR] ${message}`);
+  process.exitCode = 1;
+});

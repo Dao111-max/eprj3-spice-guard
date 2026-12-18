@@ -49,6 +49,9 @@ export type SpiceSimulationResult =
 
 export interface SpiceRunOptions {
   timeoutMs?: number;
+  signal?: AbortSignal;
+  allowControl?: boolean;
+  allowExternalDirectives?: boolean;
 }
 
 export interface SpiceNetlistValidation {
@@ -62,6 +65,7 @@ export type SpiceSolverErrorCode =
   | "INVALID_NETLIST"
   | "INIT_TIMEOUT"
   | "RUN_TIMEOUT"
+  | "CANCELLED"
   | "SOLVER_ERROR";
 
 export interface SpiceSimulationErrorOptions {
@@ -96,4 +100,5 @@ export interface SpiceSolver {
   run(netlist: string, options?: SpiceRunOptions): Promise<SpiceSimulationResult>;
   isReady(): boolean;
   getInitInfo(): string;
+  dispose(): Promise<void>;
 }
