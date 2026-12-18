@@ -4,7 +4,7 @@
 
 > **面向嘉立创 EDA 专业版 `.eprj3` 工程的电路极限边界搜寻、蒙特卡洛良率分析与 CLI 参数修正闭环工具。**  
 > 参赛赛道：**工具生态赛道（插件 / CLI / SDK / 脚本）** ｜ 对标官方选题：**AI 辅助电路仿真**  
-> 仓库基线：`v0.1.0` 工程骨架初始化（`2026-12-18`），完整交付规划与模块契约见 [项目研发规划](docs/project-plan.md)。
+> `v0.1.0` 已跑通 WASM 单网表求解原型（`doctor` / `sim`）。后续按双层测试演进：先以 RC 低通与带负载分压器作为微伏级黄金解析解校准基线，再全面落地立项承诺的 **555 呼吸灯**、**二阶有源滤波+稳压基准** 与 **异常安全拦截** 三大 `.eprj3` 案例，详见 [开发规划与目录结构](docs/project-plan.md)。
 
 ---
 
@@ -20,24 +20,27 @@
 
 ---
 
-## 二、 环境要求与规划命令（待立项确认后装包落地）
+## 二、开发环境与命令
 
-- **运行环境**：Node.js `>= 20.0.0`（本机验证基线 Node `v24.21.0`）
+- **源码开发与构建**：当前构建依赖 `tsup@9.0.0`，推荐 Node.js `>= 22.18`（本机验证环境为 `v24.21.0`，`npm run check` 全通）；`package.json` 目标运行引擎 `engines.node >= 20.0.0` 将在 W1 统一工具链兼容方案后由 CI 实测把关。
 - **EDA 联动（可选增强）**：嘉立创 EDA 专业版 `lceda-pro` CLI（已在本机验证 `4.1.128.eafc08c8`）；纯离线仿真核可在无桌面客户端环境下独立运行 `.cir` 求解与 HTML 报告生成。
 
 ```powershell
-# 规划中的仓库初始化与命令入口（当前处于 v0.1.0 骨架阶段，核心模块按 docs/project-plan.md 推进）
+# 仓库初始化、类型检查、打包与测试命令
 npm install
+npm run typecheck
 npm run build
 npm test
 
-# 规划 CLI 核心子命令：
-# 1. 探测本机 lceda-pro 与 SPICE 求解器状态
-#    node dist/src/cli.js doctor
-# 2. 对真实 .eprj3 工程执行极限角、蒙特卡洛与边界搜索
-#    node dist/src/cli.js analyze <eprj3_dir> --spec <sim_spec.json> --html out/report.html
-# 3. 将推荐 E24/E96 参数写回工程副本并跑 format validate + 复验对比
-#    node dist/src/cli.js fix <eprj3_dir> --out-project out/fixed_copy --verify
+# CLI 子命令：
+# 1. 探测本机 SPICE WASM 求解器与运行环境（已可用）
+#    node dist/cli.js doctor
+# 2. 直接运行标准 SPICE 网表（.cir / .sp）
+#    node dist/cli.js sim <netlist.cir>
+# 3. 规划中：对真实 .eprj3 工程执行极限角、蒙特卡洛与边界搜索
+#    node dist/cli.js analyze <eprj3_dir> --spec <sim_spec.json> --html out/report.html
+# 4. 规划中：将推荐 E24/E96 参数写回工程副本并跑 format validate + 复验对比
+#    node dist/cli.js fix <eprj3_dir> --spec <sim_spec.json> --out-project out/fixed_copy --verify
 ```
 
 ---
@@ -55,16 +58,26 @@ npm test
 
 ---
 
-## 四、 仓库目录结构
+## 四、仓库目录结构
+
+当前原型的主要文件如下。完整的 [目标目录树](docs/project-plan.md#一目标目录结构)、[双层测试用例](docs/project-plan.md#42-双层工程测试与正式验收案例) 和 [CI/CD 精简策略](docs/project-plan.md#五cicd-与实机验证策略热身赛轻量精简版) 随 7 周排期逐步落地：
 
 ```text
 eprj3-spice-guard/
-├── README.md               # 项目说明与目标验收表（含统一参赛话题）
-├── LICENSE                 # MIT 开源许可证
-├── package.json            # Node.js >= 20 ESM 工程配置
-├── tsconfig.json           # 严格模式 TypeScript 配置
-└── docs/
-    └── project-plan.md     # 模块契约、CLI 设计、3 大案例与里程碑排期
+├── src/
+│   ├── cli.ts              # doctor 与 sim 命令入口
+│   ├── index.ts            # SDK 公开入口
+│   └── spice/              # 网表校验、求解器接口、WASM 适配器
+├── tests/
+│   └── wasm-spice.test.ts  # 真实 WASM SPICE 求解器测试（4/4 通过）
+├── docs/
+│   └── project-plan.md     # 架构契约、双层案例、CI/CD 与 7 周绝对日期排期
+├── package.json            # ESM、CLI、SDK 与 npm 脚本
+├── package-lock.json       # 依赖版本锁文件
+├── tsconfig.json           # TypeScript 严格检查
+├── tsup.config.ts          # CLI 与 SDK 打包配置
+├── README.md
+└── LICENSE
 ```
 
 > 开源协议：[MIT License](LICENSE)
