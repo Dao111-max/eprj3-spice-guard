@@ -1,0 +1,19 @@
+{
+  "caseId": "case3-01-missing-model-ic",
+  "description": "Contains valid GND and passive components plus unmodeled specialized IC U1 (CUSTOM_PMIC_X99)",
+  "expected": {
+    "ok": false,
+    "exitCode": 2,
+    "solverCalls": 0,
+    "requiredDiagnosticCodes": ["UNMODELED_COMPONENT"],
+    "expectedRef": "U1",
+    "expectedDeviceName": "CUSTOM_PMIC_X99",
+    "expectedPins": [
+      { "pinNumber": "1", "pinName": "VIN", "net": "VIN" },
+      { "pinNumber": "2", "pinName": "GND", "net": "GND" },
+      { "pinNumber": "3", "pinName": "VOUT", "net": "VOUT" },
+      { "pinNumber": "4", "pinName": "EN", "net": "EN" }
+    ],
+    "requiresSubcktTemplate": true
+  }
+}

@@ -1,0 +1,13 @@
+{"type":"DOCHEAD","ticket":10}||{"docType":"SYMBOL","client":"spiceguard-case3","uuid":"sym-res-03","updateTime":1797600000000,"version":"1797600000000","editVersion":"4.1.128","user":{}}|
+{"type":"META","ticket":10,"id":"META"}||{"title":"RES_0603","description":"Chip Resistor","tags":["电阻","贴片电阻"],"docType":2,"source":""}|
+{"type":"PART","ticket":10,"id":"RES_0603.1"}||{"BBOX":[-10,-4,10,4],"title":"RES_0603.1"}|
+{"type":"PIN","ticket":13,"id":"res-p1"}||{"partId":"RES_0603.1","groupId":"","locked":false,"zIndex":3,"display":true,"x":-20,"y":0,"length":10,"rotation":0,"color":null,"pinShape":"NONE","yAxisDirection":"up"}|
+{"type":"ATTR","ticket":14,"id":"res-p1-name"}||{"partId":"RES_0603.1","parentId":"res-p1","key":"Pin Name","value":"1","x":-5,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":15,"id":"res-p1-num"}||{"partId":"RES_0603.1","parentId":"res-p1","key":"Pin Number","value":"1","x":-15,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"PIN","ticket":17,"id":"res-p2"}||{"partId":"RES_0603.1","groupId":"","locked":false,"zIndex":4,"display":true,"x":20,"y":0,"length":10,"rotation":180,"color":null,"pinShape":"NONE","yAxisDirection":"up"}|
+{"type":"ATTR","ticket":18,"id":"res-p2-name"}||{"partId":"RES_0603.1","parentId":"res-p2","key":"Pin Name","value":"2","x":5,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":19,"id":"res-p2-num"}||{"partId":"RES_0603.1","parentId":"res-p2","key":"Pin Number","value":"2","x":15,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"DOCHEAD","ticket":80}||{"docType":"DEVICE","client":"spiceguard-case3","uuid":"dev-r-1k-03","updateTime":1797600000000,"version":"1797600000000","editVersion":"4.1.128","user":{}}|
+{"type":"META","ticket":80,"id":"META"}||{"title":"0603WAF1001T5E","tags":["电阻","贴片电阻"],"source":"","attributes":{"Symbol":"sym-res-03","Designator":"R?","Manufacturer Part":"0603WAF1001T5E","Value":"1kΩ","Tolerance":"±1%","Temperature Coefficient":"±100ppm/℃","Name":"={Value}","Footprint":"R0603"}}|
+{"type":"DOCHEAD","ticket":100}||{"docType":"SCH_PAGE","client":"spiceguard-case3","uuid":BROKEN_DOCHEAD_STREAM
+{"type":"META","ticket":100,"id":"META"}||{"title":"P1","schematic":"sch-case3-03","source":"","zIndex":1}|

@@ -1,0 +1,453 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Dao111-max/eprj3-spice-guard/schemas/sim-spec.v1.schema.json",
+  "title": "SpiceGuard SimSpec v1",
+  "description": "Simulation specification contract (v1) covering reference ground, analysis directives, excitation sources, switch states, subcircuit/peripheral substitutions, tolerance and temperature-drift provenance, corners, Monte Carlo, and acceptance limits.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "ground", "analysis", "limits"],
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "description": "Schema version discriminator. Must be 1."
+    },
+    "ground": {
+      "$ref": "#/$defs/groundSpec"
+    },
+    "analysis": {
+      "$ref": "#/$defs/analysisSpec"
+    },
+    "sources": {
+      "type": "array",
+      "description": "Excitation voltage or current sources injected during compilation.",
+      "items": {
+        "$ref": "#/$defs/sourceSpec"
+      }
+    },
+    "switches": {
+      "type": "array",
+      "description": "Explicit open/closed switch state declarations.",
+      "items": {
+        "$ref": "#/$defs/switchSpec"
+      }
+    },
+    "substitutions": {
+      "type": "array",
+      "description": "Subcircuit or peripheral component replacement declarations (must not contain unsafe SPICE directives).",
+      "items": {
+        "$ref": "#/$defs/substitutionSpec"
+      }
+    },
+    "tolerances": {
+      "type": "array",
+      "description": "Per-component or class-level tolerance declarations with explicit provenance.",
+      "items": {
+        "$ref": "#/$defs/toleranceSpec"
+      }
+    },
+    "temperatureDrift": {
+      "$ref": "#/$defs/temperatureDriftSpec"
+    },
+    "corners": {
+      "$ref": "#/$defs/cornersSpec"
+    },
+    "monteCarlo": {
+      "$ref": "#/$defs/monteCarloSpec"
+    },
+    "limits": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Acceptance window criteria evaluated on simulated waveforms.",
+      "items": {
+        "$ref": "#/$defs/limitSpec"
+      }
+    }
+  },
+  "$defs": {
+    "nonEmptySingleLine": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
+    },
+    "identifier": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^\\S+$"
+    },
+    "provenanceSource": {
+      "type": "string",
+      "enum": ["spec", "schematic", "default-class"]
+    },
+    "toleranceDistribution": {
+      "type": "string",
+      "enum": ["uniform", "gaussian"]
+    },
+    "mlccDielectric": {
+      "type": "string",
+      "enum": ["C0G", "NP0", "X7R", "X5R", "Y5V"]
+    },
+    "groundSpec": {
+      "description": "Reference ground net name mapped to SPICE node 0, optionally with aliases.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/nonEmptySingleLine"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["net"],
+          "properties": {
+            "net": { "$ref": "#/$defs/nonEmptySingleLine" },
+            "aliases": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/nonEmptySingleLine" }
+            }
+          }
+        }
+      ]
+    },
+    "analysisSpec": {
+      "description": "Primary SPICE analysis command.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "stepS", "stopS"],
+          "properties": {
+            "kind": { "const": "tran" },
+            "stepS": { "type": "number", "exclusiveMinimum": 0 },
+            "stopS": { "type": "number", "exclusiveMinimum": 0 },
+            "startS": { "type": "number", "minimum": 0 },
+            "uic": { "type": "boolean" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "sweep", "points", "startHz", "stopHz"],
+          "properties": {
+            "kind": { "const": "ac" },
+            "sweep": { "type": "string", "enum": ["dec", "oct", "lin"] },
+            "points": { "type": "integer", "minimum": 1 },
+            "startHz": { "type": "number", "exclusiveMinimum": 0 },
+            "stopHz": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "source", "start", "stop", "step"],
+          "properties": {
+            "kind": { "const": "dc" },
+            "source": { "$ref": "#/$defs/identifier" },
+            "start": { "type": "number" },
+            "stop": { "type": "number" },
+            "step": { "type": "number", "not": { "const": 0 } }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "op" }
+          }
+        }
+      ]
+    },
+    "sourceWaveform": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": {
+            "kind": { "const": "dc" },
+            "value": { "type": "number" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "initial", "pulsed", "widthS", "periodS"],
+          "properties": {
+            "kind": { "const": "pulse" },
+            "initial": { "type": "number" },
+            "pulsed": { "type": "number" },
+            "delayS": { "type": "number", "minimum": 0 },
+            "riseS": { "type": "number", "minimum": 0 },
+            "fallS": { "type": "number", "minimum": 0 },
+            "widthS": { "type": "number", "exclusiveMinimum": 0 },
+            "periodS": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "offset", "amplitude", "freqHz"],
+          "properties": {
+            "kind": { "const": "sin" },
+            "offset": { "type": "number" },
+            "amplitude": { "type": "number", "minimum": 0 },
+            "freqHz": { "type": "number", "exclusiveMinimum": 0 },
+            "delayS": { "type": "number", "minimum": 0 },
+            "dampingPerS": { "type": "number" },
+            "phaseDeg": { "type": "number" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "points"],
+          "properties": {
+            "kind": { "const": "pwl" },
+            "points": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["timeS", "value"],
+                "properties": {
+                  "timeS": { "type": "number", "minimum": 0 },
+                  "value": { "type": "number" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "magnitude"],
+          "properties": {
+            "kind": { "const": "ac" },
+            "magnitude": { "type": "number", "minimum": 0 },
+            "phaseDeg": { "type": "number" },
+            "dcOffset": { "type": "number" }
+          }
+        }
+      ]
+    },
+    "sourceSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "kind", "posNet", "negNet", "waveform"],
+      "properties": {
+        "name": { "$ref": "#/$defs/identifier" },
+        "kind": { "type": "string", "enum": ["voltage", "current"] },
+        "posNet": { "$ref": "#/$defs/nonEmptySingleLine" },
+        "negNet": { "$ref": "#/$defs/nonEmptySingleLine" },
+        "waveform": { "$ref": "#/$defs/sourceWaveform" },
+        "acMag": { "type": "number", "minimum": 0 },
+        "acPhaseDeg": { "type": "number" }
+      }
+    },
+    "switchSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "state"],
+      "properties": {
+        "ref": { "$ref": "#/$defs/nonEmptySingleLine" },
+        "state": { "type": "string", "enum": ["closed", "open"] },
+        "onResistanceOhm": { "type": "number", "exclusiveMinimum": 0 },
+        "offResistanceOhm": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "substitutionSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "kind"],
+      "properties": {
+        "ref": { "$ref": "#/$defs/nonEmptySingleLine" },
+        "kind": {
+          "type": "string",
+          "enum": ["subckt", "resistor", "source", "open", "short"]
+        },
+        "modelName": { "$ref": "#/$defs/identifier" },
+        "subcktDefinition": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Self-contained .subckt/.ends SPICE definition; unsafe directives (.include/.inc/.lib/.control/.endc/.shell/.system/.exec/.end) are forbidden."
+        },
+        "pinMap": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/nonEmptySingleLine" }
+        },
+        "value": {
+          "oneOf": [
+            { "type": "number" },
+            { "$ref": "#/$defs/nonEmptySingleLine" }
+          ]
+        },
+        "reason": { "type": "string" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "subckt" } }, "required": ["kind"] },
+          "then": { "required": ["modelName"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "resistor" } }, "required": ["kind"] },
+          "then": { "required": ["value"] }
+        }
+      ]
+    },
+    "toleranceSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["distribution", "relativeHalfWidth", "source"],
+      "properties": {
+        "ref": { "$ref": "#/$defs/nonEmptySingleLine" },
+        "componentKind": {
+          "type": "string",
+          "enum": ["resistor", "capacitor", "inductor", "source"]
+        },
+        "distribution": { "$ref": "#/$defs/toleranceDistribution" },
+        "relativeHalfWidth": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "source": { "$ref": "#/$defs/provenanceSource" }
+      },
+      "oneOf": [
+        { "required": ["ref"], "not": { "required": ["componentKind"] } },
+        { "required": ["componentKind"], "not": { "required": ["ref"] } }
+      ]
+    },
+    "componentTemperatureDriftSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref"],
+      "properties": {
+        "ref": { "$ref": "#/$defs/nonEmptySingleLine" },
+        "tc1Ppm": { "type": "number" },
+        "dielectric": { "$ref": "#/$defs/mlccDielectric" },
+        "source": { "$ref": "#/$defs/provenanceSource" }
+      },
+      "anyOf": [
+        { "required": ["tc1Ppm"] },
+        { "required": ["dielectric"] }
+      ]
+    },
+    "temperatureDriftSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "nominalTempC": { "type": "number", "exclusiveMinimum": -273.15 },
+        "defaultResistorTc1Ppm": { "type": "number" },
+        "components": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/componentTemperatureDriftSpec" }
+        }
+      }
+    },
+    "cornersSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "temperatureC": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "number", "exclusiveMinimum": -273.15 }
+        },
+        "supplyScale": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "number", "exclusiveMinimum": 0 }
+        },
+        "loadOhm": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      }
+    },
+    "monteCarloVarySpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "distribution", "relativeHalfWidth"],
+      "properties": {
+        "ref": { "$ref": "#/$defs/nonEmptySingleLine" },
+        "distribution": { "$ref": "#/$defs/toleranceDistribution" },
+        "relativeHalfWidth": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "source": { "$ref": "#/$defs/provenanceSource" }
+      }
+    },
+    "monteCarloSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seed", "samples", "vary"],
+      "properties": {
+        "seed": { "type": "integer" },
+        "samples": { "type": "integer", "minimum": 1 },
+        "temperatureC": { "type": "number", "exclusiveMinimum": -273.15 },
+        "vary": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/monteCarloVarySpec" }
+        }
+      }
+    },
+    "limitMetric": {
+      "type": "string",
+      "enum": [
+        "value",
+        "min",
+        "max",
+        "avg",
+        "rms",
+        "peak-to-peak",
+        "ripple",
+        "period",
+        "frequency",
+        "duty-cycle",
+        "magnitude",
+        "gain-db",
+        "phase-deg",
+        "cutoff-hz"
+      ]
+    },
+    "limitSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["probe"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonEmptySingleLine" },
+        "probe": { "$ref": "#/$defs/nonEmptySingleLine" },
+        "metric": { "$ref": "#/$defs/limitMetric" },
+        "atS": { "type": "number", "minimum": 0 },
+        "windowStartS": { "type": "number", "minimum": 0 },
+        "windowEndS": { "type": "number", "minimum": 0 },
+        "atHz": { "type": "number", "exclusiveMinimum": 0 },
+        "minV": { "type": "number" },
+        "maxV": { "type": "number" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "unit": { "$ref": "#/$defs/nonEmptySingleLine" },
+        "description": { "type": "string" }
+      },
+      "dependentRequired": {
+        "windowStartS": ["windowEndS"],
+        "windowEndS": ["windowStartS"]
+      },
+      "anyOf": [
+        { "required": ["minV"] },
+        { "required": ["maxV"] },
+        { "required": ["min"] },
+        { "required": ["max"] }
+      ],
+      "not": {
+        "allOf": [
+          { "anyOf": [{ "required": ["minV"] }, { "required": ["maxV"] }] },
+          { "anyOf": [{ "required": ["min"] }, { "required": ["max"] }] }
+        ]
+      }
+    }
+  }
+}

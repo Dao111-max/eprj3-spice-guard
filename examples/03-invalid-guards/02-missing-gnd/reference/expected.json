@@ -1,0 +1,11 @@
+{
+  "caseId": "case3-02-missing-gnd",
+  "description": "Passive RC divider wired with VIN, VOUT, RTN nets and no reference GND net",
+  "expected": {
+    "ok": false,
+    "exitCode": 2,
+    "solverCalls": 0,
+    "requiredDiagnosticCodes": ["MISSING_GROUND"],
+    "expectedIsolatedNets": ["RTN", "VIN", "VOUT"]
+  }
+}

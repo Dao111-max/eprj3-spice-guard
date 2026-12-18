@@ -1,0 +1,66 @@
+{"type":"DOCHEAD","ticket":10}||{"docType":"SYMBOL","client":"spiceguard-case3","uuid":"sym-res-02","updateTime":1797600000000,"version":"1797600000000","editVersion":"4.1.128","user":{}}|
+{"type":"META","ticket":10,"id":"META"}||{"title":"RES_0603","description":"Chip Resistor","tags":["电阻","贴片电阻"],"docType":2,"source":""}|
+{"type":"PART","ticket":10,"id":"RES_0603.1"}||{"BBOX":[-10,-4,10,4],"title":"RES_0603.1"}|
+{"type":"ATTR","ticket":11,"id":"res-a1"}||{"partId":"RES_0603.1","parentId":"","key":"Symbol","value":"RES_0603","x":null,"y":null,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":12,"id":"res-a2"}||{"partId":"RES_0603.1","parentId":"","key":"Designator","value":"R?","x":null,"y":null,"rotation":0,"yAxisDirection":"up"}|
+{"type":"PIN","ticket":13,"id":"res-p1"}||{"partId":"RES_0603.1","groupId":"","locked":false,"zIndex":3,"display":true,"x":-20,"y":0,"length":10,"rotation":0,"color":null,"pinShape":"NONE","yAxisDirection":"up"}|
+{"type":"ATTR","ticket":14,"id":"res-p1-name"}||{"partId":"RES_0603.1","parentId":"res-p1","key":"Pin Name","value":"1","x":-5,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":15,"id":"res-p1-num"}||{"partId":"RES_0603.1","parentId":"res-p1","key":"Pin Number","value":"1","x":-15,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":16,"id":"res-p1-type"}||{"partId":"RES_0603.1","parentId":"res-p1","key":"Pin Type","value":"IN","x":-20,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"PIN","ticket":17,"id":"res-p2"}||{"partId":"RES_0603.1","groupId":"","locked":false,"zIndex":4,"display":true,"x":20,"y":0,"length":10,"rotation":180,"color":null,"pinShape":"NONE","yAxisDirection":"up"}|
+{"type":"ATTR","ticket":18,"id":"res-p2-name"}||{"partId":"RES_0603.1","parentId":"res-p2","key":"Pin Name","value":"2","x":5,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":19,"id":"res-p2-num"}||{"partId":"RES_0603.1","parentId":"res-p2","key":"Pin Number","value":"2","x":15,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":20,"id":"res-p2-type"}||{"partId":"RES_0603.1","parentId":"res-p2","key":"Pin Type","value":"IN","x":20,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"DOCHEAD","ticket":30}||{"docType":"SYMBOL","client":"spiceguard-case3","uuid":"sym-cap-02","updateTime":1797600000000,"version":"1797600000000","editVersion":"4.1.128","user":{}}|
+{"type":"META","ticket":30,"id":"META"}||{"title":"CAP_0603","description":"MLCC Capacitor","tags":["电容","贴片电容(MLCC)"],"docType":2,"source":""}|
+{"type":"PART","ticket":30,"id":"CAP_0603.1"}||{"BBOX":[-10,-8,10,8],"title":"CAP_0603.1"}|
+{"type":"ATTR","ticket":31,"id":"cap-a1"}||{"partId":"CAP_0603.1","parentId":"","key":"Symbol","value":"CAP_0603","x":null,"y":null,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":32,"id":"cap-a2"}||{"partId":"CAP_0603.1","parentId":"","key":"Designator","value":"C?","x":null,"y":null,"rotation":0,"yAxisDirection":"up"}|
+{"type":"PIN","ticket":33,"id":"cap-p1"}||{"partId":"CAP_0603.1","groupId":"","locked":false,"zIndex":3,"display":true,"x":-20,"y":0,"length":10,"rotation":0,"color":null,"pinShape":"NONE","yAxisDirection":"up"}|
+{"type":"ATTR","ticket":34,"id":"cap-p1-name"}||{"partId":"CAP_0603.1","parentId":"cap-p1","key":"Pin Name","value":"1","x":-6,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":35,"id":"cap-p1-num"}||{"partId":"CAP_0603.1","parentId":"cap-p1","key":"Pin Number","value":"1","x":-14,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":36,"id":"cap-p1-type"}||{"partId":"CAP_0603.1","parentId":"cap-p1","key":"Pin Type","value":"Undefined","x":-20,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"PIN","ticket":37,"id":"cap-p2"}||{"partId":"CAP_0603.1","groupId":"","locked":false,"zIndex":4,"display":true,"x":20,"y":0,"length":10,"rotation":180,"color":null,"pinShape":"NONE","yAxisDirection":"up"}|
+{"type":"ATTR","ticket":38,"id":"cap-p2-name"}||{"partId":"CAP_0603.1","parentId":"cap-p2","key":"Pin Name","value":"2","x":6,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":39,"id":"cap-p2-num"}||{"partId":"CAP_0603.1","parentId":"cap-p2","key":"Pin Number","value":"2","x":14,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":40,"id":"cap-p2-type"}||{"partId":"CAP_0603.1","parentId":"cap-p2","key":"Pin Type","value":"Undefined","x":20,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"DOCHEAD","ticket":80}||{"docType":"DEVICE","client":"spiceguard-case3","uuid":"dev-r-1k","updateTime":1797600000000,"version":"1797600000000","editVersion":"4.1.128","user":{}}|
+{"type":"META","ticket":80,"id":"META"}||{"title":"0603WAF1001T5E","tags":["电阻","贴片电阻"],"source":"","attributes":{"Symbol":"sym-res-02","Designator":"R?","Manufacturer Part":"0603WAF1001T5E","Value":"1kΩ","Tolerance":"±1%","Temperature Coefficient":"±100ppm/℃","Name":"={Value}","Footprint":"R0603"}}|
+{"type":"DOCHEAD","ticket":81}||{"docType":"DEVICE","client":"spiceguard-case3","uuid":"dev-r-2k","updateTime":1797600000000,"version":"1797600000000","editVersion":"4.1.128","user":{}}|
+{"type":"META","ticket":81,"id":"META"}||{"title":"0603WAF2001T5E","tags":["电阻","贴片电阻"],"source":"","attributes":{"Symbol":"sym-res-02","Designator":"R?","Manufacturer Part":"0603WAF2001T5E","Value":"2kΩ","Tolerance":"±1%","Temperature Coefficient":"±100ppm/℃","Name":"={Value}","Footprint":"R0603"}}|
+{"type":"DOCHEAD","ticket":82}||{"docType":"DEVICE","client":"spiceguard-case3","uuid":"dev-c-100n-02","updateTime":1797600000000,"version":"1797600000000","editVersion":"4.1.128","user":{}}|
+{"type":"META","ticket":82,"id":"META"}||{"title":"CC0603KRX7R9BB104","tags":["电容","贴片电容(MLCC)"],"source":"","attributes":{"Symbol":"sym-cap-02","Designator":"C?","Manufacturer Part":"CC0603KRX7R9BB104","Value":"100nF","Tolerance":"±10%","Temperature Coefficient":"X7R","Name":"={Value}","Footprint":"C0603"}}|
+{"type":"DOCHEAD","ticket":100}||{"docType":"SCH_PAGE","client":"spiceguard-case3","uuid":"sheet-case3-02-p1","updateTime":1797600000000,"version":"1797600000000","editVersion":"4.1.128","user":{}}|
+{"type":"META","ticket":100,"id":"META"}||{"title":"P1","schematic":"sch-case3-02","source":"","zIndex":1}|
+{"type":"COMPONENT","ticket":101,"id":"comp-r1"}||{"partId":"RES_0603.1","x":200,"y":300,"rotation":0,"isMirror":false,"zIndex":1,"attrs":{},"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":101,"id":"r1-sym"}||{"parentId":"comp-r1","key":"Symbol","value":"sym-res-02","x":null,"y":null,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":101,"id":"r1-dev"}||{"parentId":"comp-r1","key":"Device","value":"dev-r-1k","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":101,"id":"r1-uid"}||{"parentId":"comp-r1","key":"Unique ID","value":"gge1","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":101,"id":"r1-des"}||{"parentId":"comp-r1","key":"Designator","value":"R1","x":195,"y":312,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":101,"id":"r1-val"}||{"parentId":"comp-r1","key":"Value","value":"1kΩ","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":101,"id":"r1-name"}||{"parentId":"comp-r1","key":"Name","value":"1kΩ","x":195,"y":285,"rotation":0,"yAxisDirection":"up"}|
+{"type":"COMPONENT","ticket":102,"id":"comp-r2"}||{"partId":"RES_0603.1","x":320,"y":300,"rotation":0,"isMirror":false,"zIndex":2,"attrs":{},"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":102,"id":"r2-sym"}||{"parentId":"comp-r2","key":"Symbol","value":"sym-res-02","x":null,"y":null,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":102,"id":"r2-dev"}||{"parentId":"comp-r2","key":"Device","value":"dev-r-2k","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":102,"id":"r2-uid"}||{"parentId":"comp-r2","key":"Unique ID","value":"gge2","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":102,"id":"r2-des"}||{"parentId":"comp-r2","key":"Designator","value":"R2","x":315,"y":312,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":102,"id":"r2-val"}||{"parentId":"comp-r2","key":"Value","value":"2kΩ","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":102,"id":"r2-name"}||{"parentId":"comp-r2","key":"Name","value":"2kΩ","x":315,"y":285,"rotation":0,"yAxisDirection":"up"}|
+{"type":"COMPONENT","ticket":103,"id":"comp-c1"}||{"partId":"CAP_0603.1","x":320,"y":240,"rotation":0,"isMirror":false,"zIndex":3,"attrs":{},"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":103,"id":"c1-sym"}||{"parentId":"comp-c1","key":"Symbol","value":"sym-cap-02","x":null,"y":null,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":103,"id":"c1-dev"}||{"parentId":"comp-c1","key":"Device","value":"dev-c-100n-02","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":103,"id":"c1-uid"}||{"parentId":"comp-c1","key":"Unique ID","value":"gge3","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":103,"id":"c1-des"}||{"parentId":"comp-c1","key":"Designator","value":"C1","x":315,"y":252,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":103,"id":"c1-val"}||{"parentId":"comp-c1","key":"Value","value":"100nF","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":103,"id":"c1-name"}||{"parentId":"comp-c1","key":"Name","value":"100nF","x":315,"y":225,"rotation":0,"yAxisDirection":"up"}|
+{"type":"WIRE","ticket":110,"id":"wire-vin"}||{"groupId":"","locked":false,"zIndex":10}|
+{"type":"LINE","ticket":110,"id":"line-vin-1"}||{"lineGroup":"wire-vin","startX":140,"startY":300,"endX":180,"endY":300,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":110,"id":"net-vin"}||{"parentId":"wire-vin","key":"NET","value":"VIN","x":160,"y":300,"rotation":0,"yAxisDirection":"up"}|
+{"type":"WIRE","ticket":111,"id":"wire-vout"}||{"groupId":"","locked":false,"zIndex":11}|
+{"type":"LINE","ticket":111,"id":"line-vout-1"}||{"lineGroup":"wire-vout","startX":220,"startY":300,"endX":300,"endY":300,"yAxisDirection":"up"}|
+{"type":"LINE","ticket":111,"id":"line-vout-2"}||{"lineGroup":"wire-vout","startX":300,"startY":300,"endX":300,"endY":240,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":111,"id":"net-vout"}||{"parentId":"wire-vout","key":"NET","value":"VOUT","x":260,"y":300,"rotation":0,"yAxisDirection":"up"}|
+{"type":"WIRE","ticket":112,"id":"wire-rtn"}||{"groupId":"","locked":false,"zIndex":12}|
+{"type":"LINE","ticket":112,"id":"line-rtn-1"}||{"lineGroup":"wire-rtn","startX":340,"startY":300,"endX":340,"endY":240,"yAxisDirection":"up"}|
+{"type":"LINE","ticket":112,"id":"line-rtn-2"}||{"lineGroup":"wire-rtn","startX":340,"startY":240,"endX":380,"endY":240,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":112,"id":"net-rtn"}||{"parentId":"wire-rtn","key":"NET","value":"RTN","x":360,"y":240,"rotation":0,"yAxisDirection":"up"}|

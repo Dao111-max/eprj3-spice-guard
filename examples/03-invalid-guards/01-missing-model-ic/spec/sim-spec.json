@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "ground": "GND",
+  "analysis": {
+    "kind": "tran",
+    "stepS": 0.00001,
+    "stopS": 0.005,
+    "uic": true
+  },
+  "sources": [
+    {
+      "name": "V1",
+      "kind": "voltage",
+      "posNet": "VIN",
+      "negNet": "GND",
+      "waveform": {
+        "kind": "dc",
+        "value": 5
+      }
+    }
+  ],
+  "corners": {
+    "temperatureC": [25, 85]
+  },
+  "limits": [
+    {
+      "id": "vout-3v3-window",
+      "probe": "v(VOUT)",
+      "atS": 0.005,
+      "minV": 3.2,
+      "maxV": 3.4,
+      "description": "PMIC output voltage window at 5 ms"
+    }
+  ]
+}

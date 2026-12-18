@@ -1,0 +1,62 @@
+{
+  "name": "missing-gnd",
+  "owner_uuid": "00000000000000000000000000000001",
+  "creator_uuid": "00000000000000000000000000000001",
+  "created_at": "2026-12-18 18:00:00",
+  "updated_at": "2026-12-18 18:00:00",
+  "modifier_uuid": "00000000000000000000000000000001",
+  "content": "Case 3-2: Missing reference ground (GND) guard example",
+  "archive": false,
+  "cbb_project": 0,
+  "thumb": "",
+  "ticket": 1,
+  "g_ticket": 1,
+  "boards": [],
+  "block_symbol_attrs_groups": {},
+  "default_sheet": "",
+  "branch_uuid": "",
+  "pcb_count": 0,
+  "format": "folder",
+  "profile": {
+    "boards": {
+      "board-case3-02": {
+        "uuid": "board-case3-02",
+        "title": "Board1",
+        "zIndex": 1
+      }
+    },
+    "schematics": {
+      "sch-case3-02": {
+        "uuid": "sch-case3-02",
+        "name": "Schematic1",
+        "board": "board-case3-02",
+        "source": "",
+        "version": "1797600000000",
+        "updateTime": 1797600000000
+      }
+    },
+    "sheets": {
+      "sheet-case3-02-p1": {
+        "uuid": "sheet-case3-02-p1",
+        "title": "P1",
+        "schematic_uuid": "sch-case3-02",
+        "zIndex": 1,
+        "source": "",
+        "version": "1797600000000",
+        "updateTime": 1797600000000
+      }
+    },
+    "pcbs": {},
+    "panels": {},
+    "blockSymbols": {},
+    "owner": {
+      "uuid": "00000000000000000000000000000001"
+    },
+    "simSchematics": {},
+    "simulations": {}
+  },
+  "config": {
+    "defaultSheet": "",
+    "settings": {}
+  }
+}

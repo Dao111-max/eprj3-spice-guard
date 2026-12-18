@@ -1,0 +1,14 @@
+{
+  "caseId": "case3-03-corrupted-dochead",
+  "description": "Corrupted DOCHEAD payload on line 12 of sch/Schematic1/P1.esch2",
+  "expected": {
+    "ok": false,
+    "exitCode": 2,
+    "solverCalls": 0,
+    "requiredDiagnosticCodes": ["CORRUPTED_DOCHEAD"],
+    "expectedLocation": {
+      "file": "sch/Schematic1/P1.esch2",
+      "line": 12
+    }
+  }
+}

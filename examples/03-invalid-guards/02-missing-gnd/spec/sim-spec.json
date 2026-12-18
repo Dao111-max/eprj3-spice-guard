@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "ground": "GND",
+  "analysis": {
+    "kind": "tran",
+    "stepS": 0.00001,
+    "stopS": 0.005,
+    "uic": true
+  },
+  "sources": [
+    {
+      "name": "V1",
+      "kind": "voltage",
+      "posNet": "VIN",
+      "negNet": "RTN",
+      "waveform": {
+        "kind": "dc",
+        "value": 5
+      }
+    }
+  ],
+  "limits": [
+    {
+      "id": "vout-divider-window",
+      "probe": "v(VOUT)",
+      "atS": 0.005,
+      "minV": 3.0,
+      "maxV": 3.6,
+      "description": "Passive divider node VOUT check"
+    }
+  ]
+}

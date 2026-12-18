@@ -1,0 +1,128 @@
+{"type":"DOCHEAD","ticket":1}||{"docType":"SYMBOL","client":"spiceguard-case3","uuid":"sym-gnd-01","updateTime":1797600000000,"version":"1797600000000","editVersion":"4.1.128","user":{}}|
+{"type":"META","ticket":1,"id":"META"}||{"title":"Ground-GND","description":"Reference Ground","tags":["特殊器件","网络标识"],"docType":18,"source":""}|
+{"type":"PART","ticket":1,"id":"gnd.1"}||{"BBOX":[-10,0,10,-19],"title":""}|
+{"type":"ATTR","ticket":2,"id":"gnd-a1"}||{"partId":"gnd.1","parentId":"gnd.1","key":"Name","value":"GND","x":0,"y":-25,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":3,"id":"gnd-a2"}||{"partId":"gnd.1","parentId":"gnd.1","key":"Global Net Name","value":"GND","x":0,"y":-25,"rotation":0,"yAxisDirection":"up"}|
+{"type":"PIN","ticket":4,"id":"gnd-p1"}||{"partId":"gnd.1","groupId":"","locked":false,"zIndex":4,"display":true,"x":0,"y":0,"length":10,"rotation":270,"color":null,"pinShape":"NONE","yAxisDirection":"up"}|
+{"type":"ATTR","ticket":5,"id":"gnd-p1-name"}||{"partId":"gnd.1","parentId":"gnd-p1","key":"Pin Name","value":"Pin1","x":0,"y":-10,"rotation":90,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":6,"id":"gnd-p1-num"}||{"partId":"gnd.1","parentId":"gnd-p1","key":"Pin Number","value":"1","x":-1,"y":-10,"rotation":90,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":7,"id":"gnd-p1-type"}||{"partId":"gnd.1","parentId":"gnd-p1","key":"Pin Type","value":"IN","x":0,"y":0,"rotation":90,"yAxisDirection":"up"}|
+{"type":"DOCHEAD","ticket":10}||{"docType":"SYMBOL","client":"spiceguard-case3","uuid":"sym-res-01","updateTime":1797600000000,"version":"1797600000000","editVersion":"4.1.128","user":{}}|
+{"type":"META","ticket":10,"id":"META"}||{"title":"RES_0603","description":"Chip Resistor","tags":["电阻","贴片电阻"],"docType":2,"source":""}|
+{"type":"PART","ticket":10,"id":"RES_0603.1"}||{"BBOX":[-10,-4,10,4],"title":"RES_0603.1"}|
+{"type":"ATTR","ticket":11,"id":"res-a1"}||{"partId":"RES_0603.1","parentId":"","key":"Symbol","value":"RES_0603","x":null,"y":null,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":12,"id":"res-a2"}||{"partId":"RES_0603.1","parentId":"","key":"Designator","value":"R?","x":null,"y":null,"rotation":0,"yAxisDirection":"up"}|
+{"type":"PIN","ticket":13,"id":"res-p1"}||{"partId":"RES_0603.1","groupId":"","locked":false,"zIndex":3,"display":true,"x":-20,"y":0,"length":10,"rotation":0,"color":null,"pinShape":"NONE","yAxisDirection":"up"}|
+{"type":"ATTR","ticket":14,"id":"res-p1-name"}||{"partId":"RES_0603.1","parentId":"res-p1","key":"Pin Name","value":"1","x":-5,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":15,"id":"res-p1-num"}||{"partId":"RES_0603.1","parentId":"res-p1","key":"Pin Number","value":"1","x":-15,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":16,"id":"res-p1-type"}||{"partId":"RES_0603.1","parentId":"res-p1","key":"Pin Type","value":"IN","x":-20,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"PIN","ticket":17,"id":"res-p2"}||{"partId":"RES_0603.1","groupId":"","locked":false,"zIndex":4,"display":true,"x":20,"y":0,"length":10,"rotation":180,"color":null,"pinShape":"NONE","yAxisDirection":"up"}|
+{"type":"ATTR","ticket":18,"id":"res-p2-name"}||{"partId":"RES_0603.1","parentId":"res-p2","key":"Pin Name","value":"2","x":5,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":19,"id":"res-p2-num"}||{"partId":"RES_0603.1","parentId":"res-p2","key":"Pin Number","value":"2","x":15,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":20,"id":"res-p2-type"}||{"partId":"RES_0603.1","parentId":"res-p2","key":"Pin Type","value":"IN","x":20,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"DOCHEAD","ticket":30}||{"docType":"SYMBOL","client":"spiceguard-case3","uuid":"sym-cap-01","updateTime":1797600000000,"version":"1797600000000","editVersion":"4.1.128","user":{}}|
+{"type":"META","ticket":30,"id":"META"}||{"title":"CAP_0603","description":"MLCC Capacitor","tags":["电容","贴片电容(MLCC)"],"docType":2,"source":""}|
+{"type":"PART","ticket":30,"id":"CAP_0603.1"}||{"BBOX":[-10,-8,10,8],"title":"CAP_0603.1"}|
+{"type":"ATTR","ticket":31,"id":"cap-a1"}||{"partId":"CAP_0603.1","parentId":"","key":"Symbol","value":"CAP_0603","x":null,"y":null,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":32,"id":"cap-a2"}||{"partId":"CAP_0603.1","parentId":"","key":"Designator","value":"C?","x":null,"y":null,"rotation":0,"yAxisDirection":"up"}|
+{"type":"PIN","ticket":33,"id":"cap-p1"}||{"partId":"CAP_0603.1","groupId":"","locked":false,"zIndex":3,"display":true,"x":-20,"y":0,"length":10,"rotation":0,"color":null,"pinShape":"NONE","yAxisDirection":"up"}|
+{"type":"ATTR","ticket":34,"id":"cap-p1-name"}||{"partId":"CAP_0603.1","parentId":"cap-p1","key":"Pin Name","value":"1","x":-6,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":35,"id":"cap-p1-num"}||{"partId":"CAP_0603.1","parentId":"cap-p1","key":"Pin Number","value":"1","x":-14,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":36,"id":"cap-p1-type"}||{"partId":"CAP_0603.1","parentId":"cap-p1","key":"Pin Type","value":"Undefined","x":-20,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"PIN","ticket":37,"id":"cap-p2"}||{"partId":"CAP_0603.1","groupId":"","locked":false,"zIndex":4,"display":true,"x":20,"y":0,"length":10,"rotation":180,"color":null,"pinShape":"NONE","yAxisDirection":"up"}|
+{"type":"ATTR","ticket":38,"id":"cap-p2-name"}||{"partId":"CAP_0603.1","parentId":"cap-p2","key":"Pin Name","value":"2","x":6,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":39,"id":"cap-p2-num"}||{"partId":"CAP_0603.1","parentId":"cap-p2","key":"Pin Number","value":"2","x":14,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":40,"id":"cap-p2-type"}||{"partId":"CAP_0603.1","parentId":"cap-p2","key":"Pin Type","value":"Undefined","x":20,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"DOCHEAD","ticket":50}||{"docType":"SYMBOL","client":"spiceguard-case3","uuid":"sym-pmic-01","updateTime":1797600000000,"version":"1797600000000","editVersion":"4.1.128","user":{}}|
+{"type":"META","ticket":50,"id":"META"}||{"title":"CUSTOM_PMIC_X99","description":"Proprietary Power Management IC","tags":["电源管理","专用芯片"],"docType":2,"source":""}|
+{"type":"PART","ticket":50,"id":"CUSTOM_PMIC_X99.1"}||{"BBOX":[-30,-30,30,30],"title":"CUSTOM_PMIC_X99.1"}|
+{"type":"ATTR","ticket":51,"id":"pmic-a1"}||{"partId":"CUSTOM_PMIC_X99.1","parentId":"","key":"Symbol","value":"CUSTOM_PMIC_X99","x":null,"y":null,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":52,"id":"pmic-a2"}||{"partId":"CUSTOM_PMIC_X99.1","parentId":"","key":"Designator","value":"U?","x":null,"y":null,"rotation":0,"yAxisDirection":"up"}|
+{"type":"PIN","ticket":53,"id":"pmic-p1"}||{"partId":"CUSTOM_PMIC_X99.1","groupId":"","locked":false,"zIndex":3,"display":true,"x":-40,"y":20,"length":10,"rotation":0,"color":null,"pinShape":"NONE","yAxisDirection":"up"}|
+{"type":"ATTR","ticket":54,"id":"pmic-p1-name"}||{"partId":"CUSTOM_PMIC_X99.1","parentId":"pmic-p1","key":"Pin Name","value":"VIN","x":-28,"y":20,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":55,"id":"pmic-p1-num"}||{"partId":"CUSTOM_PMIC_X99.1","parentId":"pmic-p1","key":"Pin Number","value":"1","x":-35,"y":20,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":56,"id":"pmic-p1-type"}||{"partId":"CUSTOM_PMIC_X99.1","parentId":"pmic-p1","key":"Pin Type","value":"POWER","x":-40,"y":20,"rotation":0,"yAxisDirection":"up"}|
+{"type":"PIN","ticket":57,"id":"pmic-p2"}||{"partId":"CUSTOM_PMIC_X99.1","groupId":"","locked":false,"zIndex":4,"display":true,"x":-40,"y":-20,"length":10,"rotation":0,"color":null,"pinShape":"NONE","yAxisDirection":"up"}|
+{"type":"ATTR","ticket":58,"id":"pmic-p2-name"}||{"partId":"CUSTOM_PMIC_X99.1","parentId":"pmic-p2","key":"Pin Name","value":"GND","x":-28,"y":-20,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":59,"id":"pmic-p2-num"}||{"partId":"CUSTOM_PMIC_X99.1","parentId":"pmic-p2","key":"Pin Number","value":"2","x":-35,"y":-20,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":60,"id":"pmic-p2-type"}||{"partId":"CUSTOM_PMIC_X99.1","parentId":"pmic-p2","key":"Pin Type","value":"POWER","x":-40,"y":-20,"rotation":0,"yAxisDirection":"up"}|
+{"type":"PIN","ticket":61,"id":"pmic-p3"}||{"partId":"CUSTOM_PMIC_X99.1","groupId":"","locked":false,"zIndex":5,"display":true,"x":40,"y":20,"length":10,"rotation":180,"color":null,"pinShape":"NONE","yAxisDirection":"up"}|
+{"type":"ATTR","ticket":62,"id":"pmic-p3-name"}||{"partId":"CUSTOM_PMIC_X99.1","parentId":"pmic-p3","key":"Pin Name","value":"VOUT","x":28,"y":20,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":63,"id":"pmic-p3-num"}||{"partId":"CUSTOM_PMIC_X99.1","parentId":"pmic-p3","key":"Pin Number","value":"3","x":35,"y":20,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":64,"id":"pmic-p3-type"}||{"partId":"CUSTOM_PMIC_X99.1","parentId":"pmic-p3","key":"Pin Type","value":"OUT","x":40,"y":20,"rotation":0,"yAxisDirection":"up"}|
+{"type":"PIN","ticket":65,"id":"pmic-p4"}||{"partId":"CUSTOM_PMIC_X99.1","groupId":"","locked":false,"zIndex":6,"display":true,"x":-40,"y":0,"length":10,"rotation":0,"color":null,"pinShape":"NONE","yAxisDirection":"up"}|
+{"type":"ATTR","ticket":66,"id":"pmic-p4-name"}||{"partId":"CUSTOM_PMIC_X99.1","parentId":"pmic-p4","key":"Pin Name","value":"EN","x":-28,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":67,"id":"pmic-p4-num"}||{"partId":"CUSTOM_PMIC_X99.1","parentId":"pmic-p4","key":"Pin Number","value":"4","x":-35,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":68,"id":"pmic-p4-type"}||{"partId":"CUSTOM_PMIC_X99.1","parentId":"pmic-p4","key":"Pin Type","value":"IN","x":-40,"y":0,"rotation":0,"yAxisDirection":"up"}|
+{"type":"DOCHEAD","ticket":80}||{"docType":"DEVICE","client":"spiceguard-case3","uuid":"dev-gnd-01","updateTime":1797600000000,"version":"1797600000000","editVersion":"4.1.128","user":{}}|
+{"type":"META","ticket":80,"id":"META"}||{"title":"Ground-GND","tags":["特殊器件","网络标识"],"source":"","attributes":{"Global Net Name":"GND","Name":"GND","Description":"Reference Ground","Symbol":"sym-gnd-01","Footprint":""}}|
+{"type":"DOCHEAD","ticket":81}||{"docType":"DEVICE","client":"spiceguard-case3","uuid":"dev-r-10k","updateTime":1797600000000,"version":"1797600000000","editVersion":"4.1.128","user":{}}|
+{"type":"META","ticket":81,"id":"META"}||{"title":"0603WAF1002T5E","tags":["电阻","贴片电阻"],"source":"","attributes":{"Symbol":"sym-res-01","Designator":"R?","Manufacturer Part":"0603WAF1002T5E","Value":"10kΩ","Tolerance":"±1%","Temperature Coefficient":"±100ppm/℃","Name":"={Value}","Footprint":"R0603"}}|
+{"type":"DOCHEAD","ticket":82}||{"docType":"DEVICE","client":"spiceguard-case3","uuid":"dev-r-4k7","updateTime":1797600000000,"version":"1797600000000","editVersion":"4.1.128","user":{}}|
+{"type":"META","ticket":82,"id":"META"}||{"title":"0603WAF4701T5E","tags":["电阻","贴片电阻"],"source":"","attributes":{"Symbol":"sym-res-01","Designator":"R?","Manufacturer Part":"0603WAF4701T5E","Value":"4.7kΩ","Tolerance":"±1%","Temperature Coefficient":"±100ppm/℃","Name":"={Value}","Footprint":"R0603"}}|
+{"type":"DOCHEAD","ticket":83}||{"docType":"DEVICE","client":"spiceguard-case3","uuid":"dev-c-100n","updateTime":1797600000000,"version":"1797600000000","editVersion":"4.1.128","user":{}}|
+{"type":"META","ticket":83,"id":"META"}||{"title":"CC0603KRX7R9BB104","tags":["电容","贴片电容(MLCC)"],"source":"","attributes":{"Symbol":"sym-cap-01","Designator":"C?","Manufacturer Part":"CC0603KRX7R9BB104","Value":"100nF","Tolerance":"±10%","Temperature Coefficient":"X7R","Name":"={Value}","Footprint":"C0603"}}|
+{"type":"DOCHEAD","ticket":84}||{"docType":"DEVICE","client":"spiceguard-case3","uuid":"dev-pmic-01","updateTime":1797600000000,"version":"1797600000000","editVersion":"4.1.128","user":{}}|
+{"type":"META","ticket":84,"id":"META"}||{"title":"CUSTOM_PMIC_X99","tags":["电源管理","专用芯片"],"source":"","attributes":{"Symbol":"sym-pmic-01","Designator":"U?","Manufacturer Part":"CUSTOM_PMIC_X99","Name":"CUSTOM_PMIC_X99","Value":"CUSTOM_PMIC_X99","Footprint":"QFN-16"}}|
+{"type":"DOCHEAD","ticket":100}||{"docType":"SCH_PAGE","client":"spiceguard-case3","uuid":"sheet-case3-01-p1","updateTime":1797600000000,"version":"1797600000000","editVersion":"4.1.128","user":{}}|
+{"type":"META","ticket":100,"id":"META"}||{"title":"P1","schematic":"sch-case3-01","source":"","zIndex":1}|
+{"type":"COMPONENT","ticket":101,"id":"comp-u1"}||{"partId":"CUSTOM_PMIC_X99.1","x":300,"y":300,"rotation":0,"isMirror":false,"zIndex":1,"attrs":{},"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":101,"id":"u1-sym"}||{"parentId":"comp-u1","key":"Symbol","value":"sym-pmic-01","x":null,"y":null,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":101,"id":"u1-dev"}||{"parentId":"comp-u1","key":"Device","value":"dev-pmic-01","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":101,"id":"u1-uid"}||{"parentId":"comp-u1","key":"Unique ID","value":"gge1","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":101,"id":"u1-des"}||{"parentId":"comp-u1","key":"Designator","value":"U1","x":285,"y":340,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":101,"id":"u1-name"}||{"parentId":"comp-u1","key":"Name","value":"CUSTOM_PMIC_X99","x":285,"y":255,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":101,"id":"u1-val"}||{"parentId":"comp-u1","key":"Value","value":"CUSTOM_PMIC_X99","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"COMPONENT","ticket":102,"id":"comp-r1"}||{"partId":"RES_0603.1","x":180,"y":300,"rotation":0,"isMirror":false,"zIndex":2,"attrs":{},"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":102,"id":"r1-sym"}||{"parentId":"comp-r1","key":"Symbol","value":"sym-res-01","x":null,"y":null,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":102,"id":"r1-dev"}||{"parentId":"comp-r1","key":"Device","value":"dev-r-10k","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":102,"id":"r1-uid"}||{"parentId":"comp-r1","key":"Unique ID","value":"gge2","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":102,"id":"r1-des"}||{"parentId":"comp-r1","key":"Designator","value":"R1","x":175,"y":312,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":102,"id":"r1-val"}||{"parentId":"comp-r1","key":"Value","value":"10kΩ","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":102,"id":"r1-name"}||{"parentId":"comp-r1","key":"Name","value":"10kΩ","x":175,"y":285,"rotation":0,"yAxisDirection":"up"}|
+{"type":"COMPONENT","ticket":103,"id":"comp-r2"}||{"partId":"RES_0603.1","x":440,"y":320,"rotation":0,"isMirror":false,"zIndex":3,"attrs":{},"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":103,"id":"r2-sym"}||{"parentId":"comp-r2","key":"Symbol","value":"sym-res-01","x":null,"y":null,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":103,"id":"r2-dev"}||{"parentId":"comp-r2","key":"Device","value":"dev-r-4k7","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":103,"id":"r2-uid"}||{"parentId":"comp-r2","key":"Unique ID","value":"gge3","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":103,"id":"r2-des"}||{"parentId":"comp-r2","key":"Designator","value":"R2","x":435,"y":332,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":103,"id":"r2-val"}||{"parentId":"comp-r2","key":"Value","value":"4.7kΩ","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":103,"id":"r2-name"}||{"parentId":"comp-r2","key":"Name","value":"4.7kΩ","x":435,"y":305,"rotation":0,"yAxisDirection":"up"}|
+{"type":"COMPONENT","ticket":104,"id":"comp-c1"}||{"partId":"CAP_0603.1","x":440,"y":260,"rotation":0,"isMirror":false,"zIndex":4,"attrs":{},"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":104,"id":"c1-sym"}||{"parentId":"comp-c1","key":"Symbol","value":"sym-cap-01","x":null,"y":null,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":104,"id":"c1-dev"}||{"parentId":"comp-c1","key":"Device","value":"dev-c-100n","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":104,"id":"c1-uid"}||{"parentId":"comp-c1","key":"Unique ID","value":"gge4","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":104,"id":"c1-des"}||{"parentId":"comp-c1","key":"Designator","value":"C1","x":435,"y":272,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":104,"id":"c1-val"}||{"parentId":"comp-c1","key":"Value","value":"100nF","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":104,"id":"c1-name"}||{"parentId":"comp-c1","key":"Name","value":"100nF","x":435,"y":245,"rotation":0,"yAxisDirection":"up"}|
+{"type":"COMPONENT","ticket":105,"id":"comp-gnd1"}||{"partId":"gnd.1","x":260,"y":240,"rotation":0,"isMirror":false,"zIndex":5,"attrs":{},"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":105,"id":"gnd1-sym"}||{"parentId":"comp-gnd1","key":"Symbol","value":"sym-gnd-01","x":null,"y":null,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":105,"id":"gnd1-dev"}||{"parentId":"comp-gnd1","key":"Device","value":"dev-gnd-01","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":105,"id":"gnd1-uid"}||{"parentId":"comp-gnd1","key":"Unique ID","value":"","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":105,"id":"gnd1-des"}||{"parentId":"comp-gnd1","key":"Designator","value":null,"x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":105,"id":"gnd1-gnet"}||{"parentId":"comp-gnd1","key":"Global Net Name","value":"GND","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":105,"id":"gnd1-name"}||{"parentId":"comp-gnd1","key":"Name","value":"GND","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"COMPONENT","ticket":106,"id":"comp-gnd2"}||{"partId":"gnd.1","x":460,"y":220,"rotation":0,"isMirror":false,"zIndex":6,"attrs":{},"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":106,"id":"gnd2-sym"}||{"parentId":"comp-gnd2","key":"Symbol","value":"sym-gnd-01","x":null,"y":null,"rotation":0,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":106,"id":"gnd2-dev"}||{"parentId":"comp-gnd2","key":"Device","value":"dev-gnd-01","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":106,"id":"gnd2-uid"}||{"parentId":"comp-gnd2","key":"Unique ID","value":"","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":106,"id":"gnd2-des"}||{"parentId":"comp-gnd2","key":"Designator","value":null,"x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":106,"id":"gnd2-gnet"}||{"parentId":"comp-gnd2","key":"Global Net Name","value":"GND","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":106,"id":"gnd2-name"}||{"parentId":"comp-gnd2","key":"Name","value":"GND","x":null,"y":null,"rotation":null,"yAxisDirection":"up"}|
+{"type":"WIRE","ticket":110,"id":"wire-vin"}||{"groupId":"","locked":false,"zIndex":10}|
+{"type":"LINE","ticket":110,"id":"line-vin-1"}||{"lineGroup":"wire-vin","startX":160,"startY":300,"endX":160,"endY":320,"yAxisDirection":"up"}|
+{"type":"LINE","ticket":110,"id":"line-vin-2"}||{"lineGroup":"wire-vin","startX":160,"startY":320,"endX":260,"endY":320,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":110,"id":"net-vin"}||{"parentId":"wire-vin","key":"NET","value":"VIN","x":210,"y":320,"rotation":0,"yAxisDirection":"up"}|
+{"type":"WIRE","ticket":111,"id":"wire-en"}||{"groupId":"","locked":false,"zIndex":11}|
+{"type":"LINE","ticket":111,"id":"line-en-1"}||{"lineGroup":"wire-en","startX":200,"startY":300,"endX":260,"endY":300,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":111,"id":"net-en"}||{"parentId":"wire-en","key":"NET","value":"EN","x":230,"y":300,"rotation":0,"yAxisDirection":"up"}|
+{"type":"WIRE","ticket":112,"id":"wire-gnd-left"}||{"groupId":"","locked":false,"zIndex":12}|
+{"type":"LINE","ticket":112,"id":"line-gnd-l1"}||{"lineGroup":"wire-gnd-left","startX":260,"startY":280,"endX":260,"endY":240,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":112,"id":"net-gnd-l"}||{"parentId":"wire-gnd-left","key":"NET","value":"GND","x":260,"y":260,"rotation":90,"yAxisDirection":"up"}|
+{"type":"WIRE","ticket":113,"id":"wire-vout"}||{"groupId":"","locked":false,"zIndex":13}|
+{"type":"LINE","ticket":113,"id":"line-vout-1"}||{"lineGroup":"wire-vout","startX":340,"startY":320,"endX":420,"endY":320,"yAxisDirection":"up"}|
+{"type":"LINE","ticket":113,"id":"line-vout-2"}||{"lineGroup":"wire-vout","startX":420,"startY":320,"endX":420,"endY":260,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":113,"id":"net-vout"}||{"parentId":"wire-vout","key":"NET","value":"VOUT","x":380,"y":320,"rotation":0,"yAxisDirection":"up"}|
+{"type":"WIRE","ticket":114,"id":"wire-gnd-right"}||{"groupId":"","locked":false,"zIndex":14}|
+{"type":"LINE","ticket":114,"id":"line-gnd-r1"}||{"lineGroup":"wire-gnd-right","startX":460,"startY":320,"endX":460,"endY":260,"yAxisDirection":"up"}|
+{"type":"LINE","ticket":114,"id":"line-gnd-r2"}||{"lineGroup":"wire-gnd-right","startX":460,"startY":260,"endX":460,"endY":220,"yAxisDirection":"up"}|
+{"type":"ATTR","ticket":114,"id":"net-gnd-r"}||{"parentId":"wire-gnd-right","key":"NET","value":"GND","x":460,"y":240,"rotation":90,"yAxisDirection":"up"}|

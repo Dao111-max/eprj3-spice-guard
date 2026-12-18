@@ -5,8 +5,12 @@ import { resolve } from "node:path";
 import {
   SpiceSimulationError,
   WasmSpiceSolver,
+  createDiagnostic,
   findVariable,
+  validateProject,
+  type Diagnostic,
   type SpiceSimulationResult,
+  type ValidationReport,
 } from "./index.js";
 
 const DOCTOR_SELF_TEST_NETLIST = [
@@ -35,6 +39,7 @@ function printUsage(): void {
 Usage:
   spice-guard doctor [--json]
   spice-guard sim <netlist-path> [--json] [--timeout <ms>]
+  spice-guard validate <eprj3> [--spec <json>] [--json]
   spice-guard --help | -h
   spice-guard --version | -v`);
 }
@@ -82,6 +87,151 @@ function summarizeResult(result: SpiceSimulationResult): Record<string, unknown>
     durationMs: result.durationMs,
     variables,
   };
+}
+
+function formatDiagnosticLine(diag: Diagnostic): string {
+  const loc =
+    diag.location !== undefined
+      ? diag.location.line !== undefined
+        ? `${diag.location.file}:${diag.location.line}`
+        : diag.location.file
+      : undefined;
+
+  const parts = [`[${diag.code}] ${diag.message}`];
+  if (loc !== undefined) {
+    parts.push(`(${loc})`);
+  }
+  if (diag.ref !== undefined) {
+    parts.push(`[ref=${diag.ref}]`);
+  }
+  if (diag.net !== undefined) {
+    parts.push(`[net=${diag.net}]`);
+  }
+  return `  ${diag.severity.toUpperCase()} ${parts.join(" ")}`;
+}
+
+function printValidationReportHuman(report: ValidationReport): void {
+  const status = report.ok ? "[OK] Validation passed" : "[FAIL] Validation failed";
+  const s = report.summary;
+  console.log(
+    `${status} | project=${report.projectPath}${report.specPath ? ` | spec=${report.specPath}` : ""}`
+  );
+  console.log(
+    `  Summary: sheets=${s.sheetCount}, components=${s.componentCount}, nets=${s.netCount}, errors=${s.errorCount}, warnings=${s.warningCount}, missingModels=${s.missingModelCount}, solverCalls=${report.solverCalls}`
+  );
+
+  if (report.diagnostics.length > 0) {
+    console.log("Diagnostics:");
+    for (const diag of report.diagnostics) {
+      console.log(formatDiagnosticLine(diag));
+      if (
+        diag.details !== undefined &&
+        Array.isArray(diag.details.isolatedNets) &&
+        diag.details.isolatedNets.length > 0
+      ) {
+        const nets = (diag.details.isolatedNets as unknown[]).map((n) => String(n));
+        console.log(`    Isolated nets: ${nets.join(", ")}`);
+      }
+      if (diag.suggestion !== undefined) {
+        console.log(`    Suggestion: ${diag.suggestion}`);
+      }
+    }
+  }
+
+  if (report.missingModelTemplates.length > 0) {
+    console.log(`Missing SPICE Model Templates (${report.missingModelTemplates.length}):`);
+    for (const tpl of report.missingModelTemplates) {
+      console.log(`--- ${tpl.ref} (${tpl.deviceName}) ---`);
+      console.log(tpl.template);
+    }
+  }
+
+  if (report.ok && report.compiledNetlistPreview !== undefined) {
+    console.log("  Dry-run SPICE netlist compiled cleanly (solverCalls=0).");
+  }
+}
+
+async function runValidateCommand(args: string[]): Promise<number> {
+  let asJson = false;
+  let specPath: string | undefined;
+  let projectPath: string | undefined;
+  let usageError: string | undefined;
+
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
+    if (token === undefined) continue;
+    if (token === "--json") {
+      asJson = true;
+    } else if (token === "--spec") {
+      const next = args[++i];
+      if (!next || next.startsWith("-")) {
+        usageError = "Missing <json> path after --spec.";
+      } else {
+        specPath = next;
+      }
+    } else if (token.startsWith("-")) {
+      usageError = `Unknown option: ${token}`;
+    } else if (!projectPath) {
+      projectPath = token;
+    } else {
+      usageError = `Unexpected argument: ${token}`;
+    }
+  }
+
+  if (!usageError && !projectPath) {
+    usageError = "Missing <eprj3>. Usage: spice-guard validate <eprj3> [--spec <json>] [--json]";
+  }
+
+  if (usageError) {
+    const diag = createDiagnostic({
+      code: "INVALID_MANIFEST",
+      severity: "error",
+      stage: "manifest",
+      message: usageError,
+      suggestion: "Usage: spice-guard validate <eprj3> [--spec <json>] [--json]",
+    });
+    const errorReport: ValidationReport = {
+      schemaVersion: 1,
+      ok: false,
+      exitCode: 2,
+      solverCalls: 0,
+      projectPath: projectPath ?? "",
+      ...(specPath !== undefined ? { specPath } : {}),
+      summary: {
+        sheetCount: 0,
+        componentCount: 0,
+        netCount: 0,
+        unconnectedPinCount: 0,
+        errorCount: 1,
+        warningCount: 0,
+        infoCount: 0,
+        missingModelCount: 0,
+        specValidated: false,
+        netlistCompiled: false,
+      },
+      missingModelTemplates: [],
+      diagnostics: [diag],
+    };
+    if (asJson) {
+      console.log(JSON.stringify(errorReport, null, 2));
+    } else {
+      console.error(`[FAIL] ${usageError}`);
+    }
+    return 2;
+  }
+
+  const report = await validateProject(
+    projectPath!,
+    specPath !== undefined ? { specPath } : undefined
+  );
+
+  if (asJson) {
+    console.log(JSON.stringify(report, null, 2));
+  } else {
+    printValidationReportHuman(report);
+  }
+
+  return report.exitCode;
 }
 
 async function runDoctor(args: string[]): Promise<number> {
@@ -259,6 +409,11 @@ async function main(): Promise<void> {
 
   if (command === "sim") {
     process.exitCode = await runSimCommand(rest);
+    return;
+  }
+
+  if (command === "validate") {
+    process.exitCode = await runValidateCommand(rest);
     return;
   }
 
