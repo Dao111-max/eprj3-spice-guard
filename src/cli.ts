@@ -5,9 +5,11 @@ import { resolve } from "node:path";
 import {
   SpiceSimulationError,
   WasmSpiceSolver,
+  analyzeProject,
   createDiagnostic,
   findVariable,
   validateProject,
+  type AnalysisResult,
   type Diagnostic,
   type SpiceSimulationResult,
   type ValidationReport,
@@ -40,6 +42,7 @@ Usage:
   spice-guard doctor [--json]
   spice-guard sim <netlist-path> [--json] [--timeout <ms>]
   spice-guard validate <eprj3> [--spec <json>] [--json]
+  spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--json] [--mc-samples <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>]
   spice-guard --help | -h
   spice-guard --version | -v`);
 }
@@ -234,6 +237,286 @@ async function runValidateCommand(args: string[]): Promise<number> {
   return report.exitCode;
 }
 
+function formatNum(value: number | undefined, digits = 6): string {
+  if (value === undefined || !Number.isFinite(value)) {
+    return "n/a";
+  }
+  return Number(value.toFixed(digits)).toString();
+}
+
+function printAnalysisResultHuman(result: AnalysisResult): void {
+  const badge =
+    result.status === "pass"
+      ? "[PASS]"
+      : result.status === "fail"
+        ? "[FAIL]"
+        : result.status === "invalid"
+          ? "[INVALID]"
+          : "[INCOMPLETE]";
+
+  console.log(
+    `${badge} Analysis ${result.status} | project=${result.projectPath}${
+      result.specPath ? ` | spec=${result.specPath}` : ""
+    } | exitCode=${result.exitCode} | solverCalls=${result.solverCalls}`
+  );
+
+  const v = result.validation;
+  console.log(
+    `  Validation: sheets=${v.sheetCount}, components=${v.componentCount}, nets=${v.netCount}, errors=${v.errorCount}, warnings=${v.warningCount}, missingModels=${v.missingModelCount}`
+  );
+
+  if (result.nominal !== undefined) {
+    console.log(
+      `  Nominal (${result.nominal.id}): status=${result.nominal.status}, worstMargin=${formatNum(
+        result.nominal.worstMargin
+      )}`
+    );
+  }
+
+  if (result.corners !== undefined) {
+    const y = result.corners.yield;
+    console.log(
+      `  Corners: passed=${y.passed}/${y.planned}, failed=${y.failed}, unknown=${y.unknown}, worstCase=${
+        result.corners.worstCaseId ?? "n/a"
+      }, worstMargin=${formatNum(result.corners.worstMargin)}`
+    );
+  }
+
+  if (result.monteCarlo !== undefined) {
+    const mc = result.monteCarlo;
+    const y = mc.yield;
+    console.log(
+      `  Monte Carlo (seed=${mc.seed}, ${mc.algorithmVersion}): passed=${y.passed}/${y.planned}, failed=${y.failed}, unknown=${y.unknown}, worstMargin=${formatNum(
+        mc.worstMargin
+      )}`
+    );
+    for (const metric of mc.metrics) {
+      const cpkStr = metric.cpk.available ? formatNum(metric.cpk.value, 4) : "n/a";
+      console.log(
+        `    Metric ${metric.limitId}: min=${formatNum(metric.min)}, p05=${formatNum(
+          metric.p05
+        )}, p50=${formatNum(metric.p50)}, p95=${formatNum(metric.p95)}, max=${formatNum(
+          metric.max
+        )}, Cpk=${cpkStr}`
+      );
+    }
+  }
+
+  if (result.boundarySearches.length > 0) {
+    console.log(`  Boundary Searches (${result.boundarySearches.length}):`);
+    for (const bs of result.boundarySearches) {
+      const intervalSummary =
+        bs.intervals.length > 0
+          ? bs.intervals
+              .map(
+                (iv) =>
+                  `[${formatNum(iv.lowerBound)}, ${formatNum(iv.upperBound)}]${
+                    bs.unit ? ` ${bs.unit}` : ""
+                  } (w=${formatNum(iv.width)})`
+              )
+              .join(", ")
+          : "none";
+      console.log(
+        `    ${bs.id} (${bs.parameterLabel}): status=${bs.status}, evals=${bs.evaluationsUsed}/${bs.budget}, intervals=${intervalSummary}`
+      );
+    }
+  }
+
+  if (result.sensitivity.length > 0) {
+    console.log(`  Sensitivity (${result.sensitivity.length}):`);
+    for (const s of result.sensitivity) {
+      const replay = s.topReplayConfirmation
+        ? ` | replay(${s.topReplayConfirmation.ref})=${
+            s.topReplayConfirmation.confirmed ? "confirmed" : "unconfirmed"
+          }`
+        : "";
+      console.log(
+        `    ${s.limitId}: top=[${s.topCandidates.join(", ") || "none"}]${replay}`
+      );
+    }
+  }
+
+  if (result.fixProposal !== undefined) {
+    const fp = result.fixProposal;
+    if (fp.feasible && fp.bestCandidate !== undefined) {
+      const changes = fp.bestCandidate.changeSet.changes
+        .map((ch) => `${ch.ref}: ${ch.originalRaw} -> ${ch.candidateFormatted}`)
+        .join(", ");
+      console.log(
+        `  Fix Proposal (${fp.series}, read-only): FEASIBLE | best=[${changes}] | worstMargin=${formatNum(
+          fp.bestCandidate.worstMargin
+        )} (${fp.evaluatedCandidates} evaluated)`
+      );
+    } else {
+      console.log(
+        `  Fix Proposal (${fp.series}, read-only): INFEASIBLE | ${
+          fp.failureReason ?? "No feasible candidate found."
+        }`
+      );
+    }
+  }
+
+  if (result.outDir !== undefined) {
+    const netlistCount = result.manifest?.exportedNetlists.length ?? 0;
+    console.log(`  Output Bundle: ${result.outDir} (${netlistCount} exported .cir netlist(s))`);
+  }
+
+  if (result.diagnostics.length > 0) {
+    console.log("Diagnostics:");
+    for (const diag of result.diagnostics) {
+      console.log(formatDiagnosticLine(diag));
+      if (diag.suggestion !== undefined) {
+        console.log(`    Suggestion: ${diag.suggestion}`);
+      }
+    }
+  }
+
+  if (result.missingModelTemplates.length > 0) {
+    console.log(`Missing SPICE Model Templates (${result.missingModelTemplates.length}):`);
+    for (const tpl of result.missingModelTemplates) {
+      console.log(`--- ${tpl.ref} (${tpl.deviceName}) ---`);
+      console.log(tpl.template);
+    }
+  }
+}
+
+async function runAnalyzeCommand(args: string[]): Promise<number> {
+  const usageHint =
+    "Usage: spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--json] [--mc-samples <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>]";
+
+  let asJson = false;
+  let specPath: string | undefined;
+  let outDir: string | undefined;
+  let mcSamples: number | undefined;
+  let proposeFixesFlag = false;
+  let concurrency: number | undefined;
+  let timeoutMs: number | undefined;
+  let projectPath: string | undefined;
+  let usageError: string | undefined;
+
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
+    if (token === undefined) continue;
+    if (token === "--json") {
+      asJson = true;
+    } else if (token === "--propose-fixes") {
+      proposeFixesFlag = true;
+    } else if (token === "--spec") {
+      const next = args[++i];
+      if (!next || next.startsWith("-")) {
+        usageError = "Missing <json> path after --spec.";
+      } else {
+        specPath = next;
+      }
+    } else if (token === "--out") {
+      const next = args[++i];
+      if (!next || next.startsWith("-")) {
+        usageError = "Missing <dir> path after --out.";
+      } else {
+        outDir = next;
+      }
+    } else if (token === "--mc-samples") {
+      const next = args[++i];
+      const parsed = next !== undefined ? Number(next) : Number.NaN;
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        usageError = `Invalid --mc-samples value (expected positive integer >= 1): ${
+          next ?? "(missing)"
+        }`;
+      } else {
+        mcSamples = parsed;
+      }
+    } else if (token === "--concurrency") {
+      const next = args[++i];
+      const parsed = next !== undefined ? Number(next) : Number.NaN;
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        usageError = `Invalid --concurrency value (expected positive integer >= 1): ${
+          next ?? "(missing)"
+        }`;
+      } else {
+        concurrency = parsed;
+      }
+    } else if (token === "--timeout") {
+      const next = args[++i];
+      const parsed = next !== undefined ? Number(next) : Number.NaN;
+      if (!Number.isFinite(parsed) || parsed <= 0) {
+        usageError = `Invalid --timeout value (expected finite number > 0): ${
+          next ?? "(missing)"
+        }`;
+      } else {
+        timeoutMs = parsed;
+      }
+    } else if (token.startsWith("-")) {
+      usageError = `Unknown option: ${token}`;
+    } else if (!projectPath) {
+      projectPath = token;
+    } else {
+      usageError = `Unexpected argument: ${token}`;
+    }
+  }
+
+  if (!usageError && !projectPath) {
+    usageError = `Missing <eprj3>. ${usageHint}`;
+  }
+
+  if (usageError) {
+    const diag = createDiagnostic({
+      code: "INVALID_SPEC_SCHEMA",
+      severity: "error",
+      stage: "spec",
+      message: usageError,
+      suggestion: usageHint,
+    });
+    const errorResult: AnalysisResult = {
+      schemaVersion: 1,
+      ok: false,
+      status: "invalid",
+      exitCode: 2,
+      solverCalls: 0,
+      projectPath: projectPath || "(missing)",
+      ...(specPath !== undefined ? { specPath } : {}),
+      validation: {
+        sheetCount: 0,
+        componentCount: 0,
+        netCount: 0,
+        unconnectedPinCount: 0,
+        errorCount: 1,
+        warningCount: 0,
+        infoCount: 0,
+        missingModelCount: 0,
+        specValidated: false,
+        netlistCompiled: false,
+      },
+      missingModelTemplates: [],
+      boundarySearches: [],
+      sensitivity: [],
+      diagnostics: [diag],
+    };
+    if (asJson) {
+      console.log(JSON.stringify(errorResult, null, 2));
+    } else {
+      console.error(`[INVALID] ${usageError}`);
+    }
+    return 2;
+  }
+
+  const result = await analyzeProject(projectPath!, {
+    ...(specPath !== undefined ? { specPath } : {}),
+    ...(outDir !== undefined ? { outDir } : {}),
+    ...(mcSamples !== undefined ? { mcSamples } : {}),
+    ...(proposeFixesFlag ? { proposeFixes: true } : {}),
+    ...(concurrency !== undefined ? { concurrency } : {}),
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+  });
+
+  if (asJson) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    printAnalysisResultHuman(result);
+  }
+
+  return result.exitCode;
+}
+
 async function runDoctor(args: string[]): Promise<number> {
   const asJson = args.includes("--json");
   const solver = new WasmSpiceSolver();
@@ -414,6 +697,11 @@ async function main(): Promise<void> {
 
   if (command === "validate") {
     process.exitCode = await runValidateCommand(rest);
+    return;
+  }
+
+  if (command === "analyze") {
+    process.exitCode = await runAnalyzeCommand(rest);
     return;
   }
 

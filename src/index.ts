@@ -40,3 +40,18 @@ export * from "./spice/compile.js";
 
 // Stage 1 application use cases
 export { validateProject, type ValidateProjectOptions } from "./app/validate.js";
+
+// Stage 3 analysis engine (sampling, metrics, boundary search, OAT/Spearman sensitivity)
+export * from "./analysis/index.js";
+
+// Stage 3 E24/E96 standard-series fix proposal & ranking engine
+export * from "./fixer/index.js";
+
+// Stage 3 application use cases (analyzeProject, proposeFixes)
+export {
+  analyzeProject,
+  proposeFixes,
+  type AnalyzeProjectOptions,
+  type ProposeFixesOptions,
+  type ProposeFixesResult,
+} from "./app/analyze.js";
