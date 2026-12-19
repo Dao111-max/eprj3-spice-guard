@@ -53,6 +53,8 @@ function parseArgs(argv) {
       opts.useSrc = true;
     } else if (tok === "--skip-reconcile") {
       opts.skipReconcile = true;
+    } else if (tok === "--require-ngspice") {
+      opts.requireNgspice = true;
     } else if (tok === "--no-require-ngspice") {
       opts.requireNgspice = false;
     } else if (tok === "--timeout") {
@@ -105,7 +107,69 @@ async function loadSdk(useSrc) {
   return { ...cliBridgeMod, ...fixMod };
 }
 
-export function buildMarkdownSummary(evidence) {
+function check(ok, reason) {
+  return ok ? { status: "PASS" } : { status: "FAIL", reason };
+}
+
+function skipped(reason) {
+  return { status: "SKIPPED", reason };
+}
+
+function assessReconciliation(rec, options) {
+  const mismatch = (source) => rec.mismatches.find((entry) => entry.source === source);
+  const normal = check(
+    rec.normalExported && rec.comparedComponentCount > 0 && rec.comparedNetCount > 0 && !mismatch("normal"),
+    mismatch("normal")?.message ?? "普通网表未成功导出或缺少器件、网络"
+  );
+  const ngspice = !rec.ngspiceExported && !options.requireNgspice && !mismatch("ngspice")
+    ? skipped("标准 PCB 原理图未提供可用的仿真网表，本次未要求 Ngspice 导出")
+    : check(rec.ngspiceExported && !mismatch("ngspice"), mismatch("ngspice")?.message ?? "未导出仿真网表");
+  const ok = rec.ok && normal.status === "PASS" && ngspice.status !== "FAIL" && !rec.mismatches.length;
+  return { ...rec, ok, checks: { normal, ngspice } };
+}
+
+function assessCase(c, options) {
+  const cmp = c.comparison;
+  const reconciliation = options.skipReconcile
+    ? skipped("指定了 --skip-reconcile，未执行副本写回前对账")
+    : check(c.reconciled === true, "副本写回前对账失败或无结果");
+  const writeback = !c.writebackItems?.length && reconciliation.status === "FAIL"
+    ? skipped("写回前对账未通过")
+    : check(c.writebackItems?.length && c.writebackItems.every((x) => x.applied)
+        && c.originalUnchanged && c.persistReady && c.docsConsistent, "写回、原件哈希或持久化检查失败");
+  const formatValidate = c.formatValidate
+    ? check(c.formatValidate.ok && c.formatValidate.errorCount === 0, "格式检查失败")
+    : skipped("副本写回未完成，缺少格式检查记录");
+  const diskReparse = c.formatValidate
+    ? check(c.diskReparseVerified, "重解析或拓扑校验失败")
+    : skipped("未进入磁盘验证阶段");
+  const beforeAfter = cmp
+    ? check(cmp.sameSpecDigest && cmp.sameMonteCarloSeed && cmp.beforeStatus === "fail"
+        && cmp.afterStatus === "pass" && cmp.allPassedAfter, "规格、种子或修正前后结论不符合预期")
+    : skipped("没有可比较的修正前后仿真结果");
+  const checks = { reconciliation, writeback, formatValidate, diskReparse, beforeAfter };
+  const ok = c.ok && Object.values(checks).every((item) => item.status === "PASS");
+  return { ...c, checks, ok };
+}
+
+export function evaluateEvidence(data) {
+  const reconciliations = data.reconciliations.map((r) => assessReconciliation(r, data.options));
+  const cases = data.cases.map((c) => assessCase(c, data.options));
+  const complete = (rows, ids) => rows.length === ids.length
+    && ids.every((id) => rows.some((r) => r.id === id && r.ok));
+  const ok = data.safetyGuards.length === 3 && data.safetyGuards.every((g) => g.passed)
+    && complete(reconciliations, ["case1-reconcile", "case2-reconcile"])
+    && complete(cases, ["case1-555-breathing", "case2-ac-filter", "case2-tran-ref"]);
+  return { ...data, reconciliations, cases, ok };
+}
+
+function displayCheck(item) {
+  const reason = item.reason?.replaceAll("|", "&#124;").replace(/[\r\n]+/g, " ");
+  return reason ? `${item.status}（${reason}）` : item.status;
+}
+
+export function buildMarkdownSummary(data) {
+  const evidence = evaluateEvidence(data);
   const lines = [
     "# E01 · 本地受控 Windows `lceda-pro` 实机对账与副本写回验证证据",
     "",
@@ -125,9 +189,23 @@ export function buildMarkdownSummary(evidence) {
 
   lines.push(
     "",
-    "## 2. 隔离副本写回、Format Validate 与修正前后复验（同规格同种子）",
+    "## 2. 普通网表双向对账与 Ngspice 仿真网表导出",
     "",
-    "| 案例 | 修改项 | 原件 SHA-256 不变 | Persist & Consistent | Format Validate | 磁盘重解析 | Before Corners · MC | After Corners · MC | 结论 |",
+    "| 工程 | 普通网表对账 | 器件 / 网络 | 差异数 | 已用地网别名 | Ngspice 导出 | 结论 |",
+    "|---|---|---|---|---|---|---|"
+  );
+  for (const r of evidence.reconciliations) {
+    lines.push(
+      `| **${r.label}** | ${r.normalFormat ?? "-"} ${displayCheck(r.checks.normal)} | ${r.comparedComponentCount} / ${r.comparedNetCount} | ${r.mismatches.length} | ${r.groundAliases.join(", ") || "无"} | ${displayCheck(r.checks.ngspice)} | ${r.ok ? "PASS" : "FAIL"} |`
+    );
+  }
+  lines.push(
+    "",
+    "## 3. 隔离副本写回与复验",
+    "",
+    "副本写回通过要求原件 SHA-256 不变、属性已更新、持久化和文档一致性等待均成功。复验要求同规格、同种子，修正前失败且修正后通过。",
+    "",
+    "| 案例 | 修改项 | 写回前对账 | 副本写回 | Format Validate | 磁盘重解析 | Before/After 复验 | 角点 · MC（前 → 后） | 结论 |",
     "|---|---|---|---|---|---|---|---|---|"
   );
 
@@ -136,12 +214,13 @@ export function buildMarkdownSummary(evidence) {
       .map((x) => `${x.ref}: ${x.originalRaw} -> ${x.candidateFormatted}`)
       .join("; ") || "-";
     const fv = c.formatValidate
-      ? `ok=${c.formatValidate.ok}, err=${c.formatValidate.errorCount}, warn=${c.formatValidate.warningCount}`
-      : "n/a";
+      ? ` err=${c.formatValidate.errorCount}, warn=${c.formatValidate.warningCount}`
+      : "";
+    const checks = c.checks;
     const beforeStr = `${c.comparison?.beforeCornersPassed ?? "-"}/${c.comparison?.beforeCornersPlanned ?? "-"} · ${c.comparison?.beforeMcPassed ?? "-"}/${c.comparison?.beforeMcPlanned ?? "-"}`;
     const afterStr = `${c.comparison?.afterCornersPassed ?? "-"}/${c.comparison?.afterCornersPlanned ?? "-"} · ${c.comparison?.afterMcPassed ?? "-"}/${c.comparison?.afterMcPlanned ?? "-"}`;
     lines.push(
-      `| ${c.label} | ${changes} | ${c.originalUnchanged ? "YES" : "NO"} | ${c.persistReady && c.docsConsistent ? "YES" : "NO"} | ${fv} | ${c.diskReparseVerified ? "YES" : "NO"} | ${beforeStr} | ${afterStr} | ${c.ok ? "PASS" : "FAIL"} |`
+      `| ${c.label} | ${changes} | ${displayCheck(checks.reconciliation)} | ${displayCheck(checks.writeback)} | ${displayCheck(checks.formatValidate)}${fv} | ${displayCheck(checks.diskReparse)} | ${displayCheck(checks.beforeAfter)} | ${beforeStr} → ${afterStr} | ${c.ok ? "PASS" : "FAIL"} |`
     );
   }
 
@@ -279,22 +358,18 @@ async function main() {
         label: "Case 1 · 555 Breathing LED (R6 E24)",
         project: case1Project,
         spec: case1Spec,
-        skipReconcile: opts.skipReconcile,
       },
       {
         id: "case2-ac-filter",
         label: "Case 2 · Sallen-Key LPF AC (R1 E96)",
         project: case2Project,
         spec: case2AcSpec,
-        // Case 2 synthetic .esch2 omits "Convert to PCB": "yes", so lceda-pro PCB netlist returns 0 components (recorded in reconciliations[])
-        skipReconcile: true,
       },
       {
         id: "case2-tran-ref",
         label: "Case 2 · TL431 Ref Load Step (R_TOP E96)",
         project: case2Project,
         spec: case2TranSpec,
-        skipReconcile: true,
       },
     ];
 
@@ -313,7 +388,7 @@ async function main() {
         mcSamples: opts.mcSamples,
         concurrency: opts.concurrency,
         headless: opts.headless,
-        skipReconcile: sc.skipReconcile,
+        skipReconcile: opts.skipReconcile,
         requireNgspice: opts.requireNgspice,
         timeoutMs: opts.timeoutMs,
         bridge,
@@ -359,6 +434,8 @@ async function main() {
           originalRaw: ch.originalRaw,
           candidateFormatted: ch.candidateFormatted,
           series: ch.series,
+          bomActionRequired: ch.bomActionRequired,
+          bomTarget: ch.bomTarget,
         })),
         writebackItems: res.writeback?.items,
         comparison: res.comparison,
@@ -380,23 +457,9 @@ async function main() {
     }
   }
 
-  const allGuardsOk = safetyGuards.every((g) => g.passed);
-  const allCasesOk = caseResults.every(
-    (c) =>
-      c.ok &&
-      c.originalUnchanged &&
-      c.persistReady &&
-      c.docsConsistent &&
-      c.diskReparseVerified &&
-      c.formatValidate?.ok === true &&
-      c.formatValidate?.errorCount === 0 &&
-      c.comparison?.allPassedAfter === true
-  );
-
-  const evidence = sanitizeDeep({
+  const evidence = evaluateEvidence(sanitizeDeep({
     schemaVersion: 1,
     executedAt: new Date().toISOString(),
-    ok: allGuardsOk && allCasesOk,
     options: {
       mcSamples: opts.mcSamples,
       concurrency: opts.concurrency,
@@ -413,7 +476,11 @@ async function main() {
     safetyGuards,
     reconciliations,
     cases: caseResults,
-  });
+  }));
+  for (const row of [...evidence.reconciliations, ...evidence.cases]) {
+    const checks = Object.entries(row.checks).map(([name, item]) => `${name}=${displayCheck(item)}`);
+    console.log(`[E01] ${row.id} ${row.ok ? "PASS" : "FAIL"}: ${checks.join(", ")}`);
+  }
 
   if (opts.writeEvidence) {
     const evidenceDir = join(REPO_ROOT, "docs", "evidence");
@@ -431,7 +498,7 @@ async function main() {
     return;
   }
 
-  console.log("[E01] ALL local EDA verification checks PASSED.");
+  console.log("[E01] All required local EDA verification checks PASSED.");
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) void main().catch((err) => {

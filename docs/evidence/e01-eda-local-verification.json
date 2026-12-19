@@ -1,7 +1,6 @@
 {
   "schemaVersion": 1,
-  "executedAt": "2026-12-19T11:40:03.121Z",
-  "ok": true,
+  "executedAt": "2026-12-19T21:51:43.340Z",
   "options": {
     "mcSamples": 200,
     "concurrency": 4,
@@ -59,18 +58,7 @@
       "ngspiceExported": false,
       "comparedComponentCount": 25,
       "comparedNetCount": 19,
-      "groundAliases": [
-        "0",
-        "AGND",
-        "DGND",
-        "EARTH",
-        "GND",
-        "GNDA",
-        "GNDD",
-        "GNDP",
-        "PGND",
-        "SGND"
-      ],
+      "groundAliases": [],
       "exclusions": [
         {
           "ref": "J1",
@@ -101,52 +89,47 @@
           "stage": "reconcile",
           "message": "Ngspice simulation netlist export returned empty (expected on standard non-simulation-mode PCB schematics); reconciled against normal EDA netlist."
         }
-      ]
+      ],
+      "checks": {
+        "normal": {
+          "status": "PASS"
+        },
+        "ngspice": {
+          "status": "SKIPPED",
+          "reason": "标准 PCB 原理图未提供可用的仿真网表，本次未要求 Ngspice 导出"
+        }
+      }
     },
     {
       "id": "case2-reconcile",
       "label": "Case 2 (Active Filter + TL431)",
       "project": "examples/02-active-filter-ref/project/active-filter-ref.eprj3",
-      "ok": false,
-      "normalExported": false,
+      "ok": true,
+      "normalExported": true,
+      "normalFormat": "Protel2",
       "ngspiceExported": false,
-      "comparedComponentCount": 0,
-      "comparedNetCount": 0,
-      "groundAliases": [
-        "0",
-        "AGND",
-        "DGND",
-        "EARTH",
-        "GND",
-        "GNDA",
-        "GNDD",
-        "GNDP",
-        "PGND",
-        "SGND"
-      ],
+      "comparedComponentCount": 11,
+      "comparedNetCount": 8,
+      "groundAliases": [],
       "exclusions": [],
-      "mismatches": [
-        {
-          "source": "normal",
-          "kind": "export-empty",
-          "message": "Normal netlist export is missing or empty."
-        }
-      ],
+      "mismatches": [],
       "diagnostics": [
-        {
-          "code": "NETLIST_EXPORT_FAILED",
-          "severity": "error",
-          "stage": "reconcile",
-          "message": "Normal netlist export is missing or empty.",
-          "suggestion": "Ensure a schematic page is open and consistent (waitForAllDocsConsistent) before exporting getNetlistFile."
-        },
         {
           "code": "NETLIST_EXPORT_FAILED",
           "severity": "info",
           "stage": "reconcile",
           "message": "Ngspice simulation netlist export returned empty (expected on standard non-simulation-mode PCB schematics); reconciled against normal EDA netlist."
         }
-      ]
+      ],
+      "checks": {
+        "normal": {
+          "status": "PASS"
+        },
+        "ngspice": {
+          "status": "SKIPPED",
+          "reason": "标准 PCB 原理图未提供可用的仿真网表，本次未要求 Ngspice 导出"
+        }
+      }
     }
   ],
   "cases": [
@@ -161,7 +144,7 @@
       "exitCode": 0,
       "mode": "applied",
       "degraded": false,
-      "solverCalls": 746,
+      "solverCalls": 750,
       "originalUnchanged": true,
       "persistReady": true,
       "docsConsistent": true,
@@ -203,7 +186,19 @@
           "ref": "R6",
           "originalRaw": "47kΩ",
           "candidateFormatted": "62 kΩ",
-          "series": "E24"
+          "series": "E24",
+          "bomActionRequired": true,
+          "bomTarget": {
+            "lcscPart": "C25819",
+            "manufacturerPart": "0603WAF4702T5E",
+            "partName": "厚膜电阻 47kΩ ±1%",
+            "footprint": "R0603",
+            "originalTolerance": 0.01,
+            "recommendedTolerance": 0.01,
+            "tc1Ppm": 100,
+            "targetValue": 62000,
+            "unit": "ohm"
+          }
         }
       ],
       "writebackItems": [
@@ -218,6 +213,18 @@
           "candidateFormatted": "62 kΩ",
           "applied": true,
           "fixedPartConflict": true,
+          "bomActionRequired": true,
+          "bomTarget": {
+            "lcscPart": "C25819",
+            "manufacturerPart": "0603WAF4702T5E",
+            "partName": "厚膜电阻 47kΩ ±1%",
+            "footprint": "R0603",
+            "originalTolerance": 0.01,
+            "recommendedTolerance": 0.01,
+            "tc1Ppm": 100,
+            "targetValue": 62000,
+            "unit": "ohm"
+          },
           "preservedProperties": [
             "3D Model",
             "3D Model Title",
@@ -262,8 +269,8 @@
         "afterMcPassed": 200,
         "afterMcPlanned": 200,
         "beforeWorstMargin": -0.6100000000951233,
-        "afterWorstMargin": 0.02745562459272921,
-        "worstMarginDelta": 0.637456,
+        "afterWorstMargin": 0.0015043360364215162,
+        "worstMarginDelta": 0.611504,
         "metricDeltas": [
           {
             "limitId": "breathing-period",
@@ -309,6 +316,30 @@
             "beforeCpk": 30.50787825465482,
             "afterCpk": 40.746229711843355,
             "cpkDelta": 10.238351
+          },
+          {
+            "limitId": "led3-peak",
+            "probe": "i(LED3)",
+            "metric": "max",
+            "unit": "A",
+            "beforeMean": 0.009181909368960921,
+            "afterMean": 0.00918451033061968,
+            "beforeP50": 0.009182309490651446,
+            "afterP50": 0.009184303086742672,
+            "beforeP95": 0.009204840181452466,
+            "afterP95": 0.009207064207620732
+          },
+          {
+            "limitId": "led3-modulation",
+            "probe": "i(LED3)",
+            "metric": "peak-to-peak",
+            "unit": "A",
+            "beforeMean": 0.008891251021972005,
+            "afterMean": 0.00889697250936745,
+            "beforeP50": 0.008891504912831872,
+            "afterP50": 0.00889790853734175,
+            "beforeP95": 0.008918184155822906,
+            "afterP95": 0.008922736574908784
           }
         ],
         "improved": true,
@@ -318,10 +349,27 @@
         {
           "code": "FIXED_PART_VALUE_CONFLICT",
           "ref": "R6",
-          "message": "Component \"R6\" Value updated (47kΩ -> 62 kΩ) while bound to fixed-value part (C25819 / 0603WAF4702T5E); 值已更新、料号需同步核对。"
+          "message": "Component \"R6\" Value updated (47kΩ -> 62 kΩ) while bound to fixed-value part (C25819 / 0603WAF4702T5E / 厚膜电阻 47kΩ ±1%); 值已更新、料号需同步核对。"
         }
       ],
-      "errors": []
+      "errors": [],
+      "checks": {
+        "reconciliation": {
+          "status": "PASS"
+        },
+        "writeback": {
+          "status": "PASS"
+        },
+        "formatValidate": {
+          "status": "PASS"
+        },
+        "diskReparse": {
+          "status": "PASS"
+        },
+        "beforeAfter": {
+          "status": "PASS"
+        }
+      }
     },
     {
       "id": "case2-ac-filter",
@@ -339,7 +387,7 @@
       "persistReady": true,
       "docsConsistent": true,
       "diskReparseVerified": true,
-      "reconciled": null,
+      "reconciled": true,
       "formatValidate": {
         "ok": true,
         "errorCount": 0,
@@ -369,14 +417,24 @@
           "ref": "R1",
           "originalRaw": "14.3kΩ",
           "candidateFormatted": "17.4 kΩ",
-          "series": "E96"
+          "series": "E96",
+          "bomActionRequired": true,
+          "bomTarget": {
+            "manufacturerPart": "0603WAF1432T5E",
+            "footprint": "R0603",
+            "originalTolerance": 0.01,
+            "recommendedTolerance": 0.01,
+            "tc1Ppm": 100,
+            "targetValue": 17400,
+            "unit": "ohm"
+          }
         }
       ],
       "writebackItems": [
         {
           "ref": "R1",
           "uniqueId": "gge2",
-          "primitiveId": "comp-r1",
+          "primitiveId": "00000000000002be",
           "sheetName": "P1",
           "file": "sch/Schematic1/P1.esch2",
           "property": "Value",
@@ -384,7 +442,19 @@
           "candidateFormatted": "17.4 kΩ",
           "applied": true,
           "fixedPartConflict": true,
+          "bomActionRequired": true,
+          "bomTarget": {
+            "manufacturerPart": "0603WAF1432T5E",
+            "footprint": "R0603",
+            "originalTolerance": 0.01,
+            "recommendedTolerance": 0.01,
+            "tc1Ppm": 100,
+            "targetValue": 17400,
+            "unit": "ohm"
+          },
           "preservedProperties": [
+            "Add into BOM",
+            "Convert to PCB",
             "Manufacturer Part",
             "Name",
             "Temperature Coefficient",
@@ -451,7 +521,24 @@
           "message": "Component \"R1\" Value updated (14.3kΩ -> 17.4 kΩ) while bound to fixed-value part (0603WAF1432T5E); 值已更新、料号需同步核对。"
         }
       ],
-      "errors": []
+      "errors": [],
+      "checks": {
+        "reconciliation": {
+          "status": "PASS"
+        },
+        "writeback": {
+          "status": "PASS"
+        },
+        "formatValidate": {
+          "status": "PASS"
+        },
+        "diskReparse": {
+          "status": "PASS"
+        },
+        "beforeAfter": {
+          "status": "PASS"
+        }
+      }
     },
     {
       "id": "case2-tran-ref",
@@ -469,7 +556,7 @@
       "persistReady": true,
       "docsConsistent": true,
       "diskReparseVerified": true,
-      "reconciled": null,
+      "reconciled": true,
       "formatValidate": {
         "ok": true,
         "errorCount": 0,
@@ -499,14 +586,24 @@
           "ref": "R_TOP",
           "originalRaw": "9.76kΩ",
           "candidateFormatted": "10 kΩ",
-          "series": "E96"
+          "series": "E96",
+          "bomActionRequired": true,
+          "bomTarget": {
+            "manufacturerPart": "0603WAF9761T5E",
+            "footprint": "R0603",
+            "originalTolerance": 0.01,
+            "recommendedTolerance": 0.005,
+            "tc1Ppm": 100,
+            "targetValue": 10000,
+            "unit": "ohm"
+          }
         }
       ],
       "writebackItems": [
         {
           "ref": "R_TOP",
           "uniqueId": "gge8",
-          "primitiveId": "comp-rtop",
+          "primitiveId": "00000000000002c7",
           "sheetName": "P1",
           "file": "sch/Schematic1/P1.esch2",
           "property": "Value",
@@ -514,7 +611,19 @@
           "candidateFormatted": "10 kΩ",
           "applied": true,
           "fixedPartConflict": true,
+          "bomActionRequired": true,
+          "bomTarget": {
+            "manufacturerPart": "0603WAF9761T5E",
+            "footprint": "R0603",
+            "originalTolerance": 0.01,
+            "recommendedTolerance": 0.005,
+            "tc1Ppm": 100,
+            "targetValue": 10000,
+            "unit": "ohm"
+          },
           "preservedProperties": [
+            "Add into BOM",
+            "Convert to PCB",
             "Manufacturer Part",
             "Name",
             "Temperature Coefficient",
@@ -596,7 +705,25 @@
           "message": "Component \"R_TOP\" Value updated (9.76kΩ -> 10 kΩ) while bound to fixed-value part (0603WAF9761T5E); 值已更新、料号需同步核对。"
         }
       ],
-      "errors": []
+      "errors": [],
+      "checks": {
+        "reconciliation": {
+          "status": "PASS"
+        },
+        "writeback": {
+          "status": "PASS"
+        },
+        "formatValidate": {
+          "status": "PASS"
+        },
+        "diskReparse": {
+          "status": "PASS"
+        },
+        "beforeAfter": {
+          "status": "PASS"
+        }
+      }
     }
-  ]
+  ],
+  "ok": true
 }
