@@ -44,7 +44,10 @@ import {
   type MissingModelTemplate,
   type MonteCarloSummary,
   type ParsedQuantity,
+  type ProbeWaveformBundle,
   type QuantityUnit,
+  type ReportComponentMeta,
+  type ReproducibleNetlist,
   type RunManifest,
   type RunManifestModelProvenance,
   type RunManifestNetlistRecord,
@@ -68,12 +71,21 @@ import {
   type LoadedManifest,
 } from "../parser/index.js";
 import { compileToNetlist, type CompileResult } from "../spice/compile.js";
-import { SpiceSimulationError, type SpiceSolver } from "../spice/types.js";
+import {
+  SpiceSimulationError,
+  type SpiceSimulationResult,
+  type SpiceSolver,
+} from "../spice/types.js";
 import {
   preflightValidate,
   type PreflightValidationResult,
 } from "../spice/validate.js";
 import { createWasmSpiceSolver } from "../spice/wasm-solver.js";
+import {
+  AnalysisWaveformCollector,
+  renderHtmlReport,
+  writeHtmlReport,
+} from "../render/index.js";
 
 const DEFAULT_MAX_EXPORTED_FAILED_NETLISTS = 25;
 const DEFAULT_ENGINE_LABEL = "eecircuit-engine (ngspice WASM)";
@@ -82,6 +94,8 @@ export interface AnalyzeProjectOptions {
   readonly specPath?: string;
   readonly spec?: SimSpec;
   readonly outDir?: string;
+  readonly htmlPath?: string;
+  readonly captureWaveforms?: boolean;
   readonly mcSamples?: number;
   readonly concurrency?: number;
   readonly timeoutMs?: number;
@@ -181,15 +195,9 @@ function canonicalJsonStringify(value: unknown): string {
   return JSON.stringify(canonicalizeForJson(value));
 }
 
-async function computeProjectDigests(
-  manifest: LoadedManifest,
-  effectiveSpec: SimSpec,
-  componentValueOverrides?: Readonly<Record<string, number>>
-): Promise<{
-  readonly projectFiles: Readonly<Record<string, string>>;
-  readonly specDigest: string;
-  readonly inputDigest: string;
-}> {
+export async function hashProjectFiles(
+  manifest: LoadedManifest
+): Promise<Readonly<Record<string, string>>> {
   const entries = new Map<string, string>();
   entries.set(manifest.manifestRelativePath, manifest.manifestPath);
   for (const cfg of manifest.configs) {
@@ -206,7 +214,19 @@ async function computeProjectDigests(
     const content = await readFile(absPath);
     projectFiles[relPath] = sha256Hex(content);
   }
+  return projectFiles;
+}
 
+export async function computeProjectDigests(
+  manifest: LoadedManifest,
+  effectiveSpec: SimSpec,
+  componentValueOverrides?: Readonly<Record<string, number>>
+): Promise<{
+  readonly projectFiles: Readonly<Record<string, string>>;
+  readonly specDigest: string;
+  readonly inputDigest: string;
+}> {
+  const projectFiles = await hashProjectFiles(manifest);
   const specDigest = sha256Hex(canonicalJsonStringify(effectiveSpec));
   const hasOverrides =
     componentValueOverrides !== undefined && Object.keys(componentValueOverrides).length > 0;
@@ -288,6 +308,7 @@ interface PreflightGateInput {
 type PreflightGateResult =
   | {
       readonly ok: false;
+      readonly projectName?: string;
       readonly validation: ValidationSummary;
       readonly missingModelTemplates: readonly MissingModelTemplate[];
       readonly diagnostics: readonly Diagnostic[];
@@ -959,8 +980,10 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
     dryRunCompile === undefined ||
     !dryRunCompile.ok
   ) {
+    const parsedProjectName = (effectiveCircuitIr ?? circuitIr)?.project.name;
     return {
       ok: false,
+      ...(parsedProjectName !== undefined ? { projectName: parsedProjectName } : {}),
       validation,
       missingModelTemplates,
       diagnostics,
@@ -1047,6 +1070,11 @@ interface ExecutionContext {
   readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
   readonly diagnostics: Diagnostic[];
+  readonly onCaseSolved?: (
+    caseEval: CaseEvaluation,
+    simResult: SpiceSimulationResult,
+    compiled: CompileResult
+  ) => void;
   solverCalls: number;
   peakMemoryBytes: number;
   cancelled: boolean;
@@ -1176,6 +1204,7 @@ async function executeSinglePlan(
       }
     }
 
+    ctx.onCaseSolved?.(evaluated, simResult, compiled);
     return evaluated;
   } catch (error: unknown) {
     trackMemory(ctx);
@@ -1578,6 +1607,133 @@ function annotateCaseWithNetlist(
   };
 }
 
+function findAttributeCaseInsensitive(
+  attrs: Readonly<Record<string, string>>,
+  candidates: readonly string[]
+): string | undefined {
+  const byLower = new Map<string, string>();
+  for (const [key, val] of Object.entries(attrs)) {
+    const trimmed = val.trim();
+    if (trimmed.length > 0) {
+      byLower.set(key.trim().toLowerCase(), trimmed);
+    }
+  }
+  for (const candidate of candidates) {
+    const hit = byLower.get(candidate.toLowerCase());
+    if (hit !== undefined) {
+      return hit;
+    }
+  }
+  return undefined;
+}
+
+function extractComponentMetaByRef(
+  ir: CircuitIR
+): Readonly<Record<string, ReportComponentMeta>> | undefined {
+  const entries: Array<readonly [string, ReportComponentMeta]> = [];
+  for (const comp of ir.components) {
+    const lcscPart = findAttributeCaseInsensitive(comp.attributes, [
+      "Supplier Part",
+      "LCSC Part",
+      "LCSC Part Name",
+      "LCSC",
+      "Manufacturer Part",
+    ]);
+    const deviceName = comp.deviceName?.trim() || undefined;
+    const footprint = comp.footprint?.trim() || undefined;
+    if (lcscPart === undefined && deviceName === undefined && footprint === undefined) {
+      continue;
+    }
+    entries.push([
+      comp.ref,
+      {
+        ...(lcscPart !== undefined ? { lcscPart } : {}),
+        ...(deviceName !== undefined ? { deviceName } : {}),
+        ...(footprint !== undefined ? { footprint } : {}),
+      },
+    ]);
+  }
+  if (entries.length === 0) {
+    return undefined;
+  }
+  entries.sort((a, b) => compareCanonicalRef(a[0], b[0]));
+  const out: Record<string, ReportComponentMeta> = {};
+  for (const [ref, meta] of entries) {
+    out[ref] = meta;
+  }
+  return out;
+}
+
+function selectOverallWorstCase(
+  corners: CornerSummary | undefined,
+  monteCarlo: MonteCarloSummary | undefined
+): CaseEvaluation | undefined {
+  const sweepCases: CaseEvaluation[] = [
+    ...(corners?.cases ?? []),
+    ...(monteCarlo?.cases ?? []),
+  ];
+  let worstCase: CaseEvaluation | undefined;
+  for (const c of sweepCases) {
+    if (c.worstMargin !== undefined && Number.isFinite(c.worstMargin)) {
+      if (
+        worstCase === undefined ||
+        c.worstMargin < (worstCase.worstMargin ?? Number.POSITIVE_INFINITY)
+      ) {
+        worstCase = c;
+      }
+    }
+  }
+  return worstCase;
+}
+
+function collectRepresentativeNetlists(
+  circuitIr: CircuitIR,
+  effectiveSpec: SimSpec,
+  preflight: PreflightValidationResult,
+  nominal: CaseEvaluation | undefined,
+  corners: CornerSummary | undefined,
+  monteCarlo: MonteCarloSummary | undefined,
+  baseComponentValueOverrides?: Readonly<Record<string, number>>
+): readonly ReproducibleNetlist[] {
+  const selected: Array<{
+    readonly caseEval: CaseEvaluation;
+    readonly role: ReproducibleNetlist["role"];
+  }> = [];
+  const seen = new Set<string>();
+  const add = (caseEval: CaseEvaluation | undefined, role: ReproducibleNetlist["role"]): void => {
+    if (!caseEval || seen.has(caseEval.id)) return;
+    seen.add(caseEval.id);
+    selected.push({ caseEval, role });
+  };
+
+  add(nominal, "nominal");
+  add(selectOverallWorstCase(corners, monteCarlo), "worst");
+
+  const netlists: ReproducibleNetlist[] = [];
+  for (const entry of selected) {
+    const plan = entry.caseEval.parameters;
+    const compiled = compileToNetlist(circuitIr, effectiveSpec, {
+      preflightResult: preflight,
+      temperatureC: plan.temperatureC,
+      supplyScale: plan.supplyScale,
+      componentValueOverrides: mergeComponentValueOverrides(
+        baseComponentValueOverrides,
+        plan.componentValues
+      ),
+      title: `${circuitIr.project.name} [${plan.id}]`,
+    });
+    if (!compiled.ok || compiled.netlist === undefined) {
+      continue;
+    }
+    netlists.push({
+      caseId: plan.id,
+      role: entry.role,
+      content: `${compiled.netlist}\n`,
+    });
+  }
+  return netlists;
+}
+
 async function exportReproducibilityNetlists(
   outDir: string,
   circuitIr: CircuitIR,
@@ -1590,6 +1746,7 @@ async function exportReproducibilityNetlists(
 ): Promise<{
   readonly exportedNetlists: readonly RunManifestNetlistRecord[];
   readonly netlistByCaseId: ReadonlyMap<string, string>;
+  readonly reproducibleNetlists: readonly ReproducibleNetlist[];
 }> {
   const netlistsDir = join(outDir, "netlists");
   await mkdir(netlistsDir, { recursive: true });
@@ -1619,15 +1776,7 @@ async function exportReproducibilityNetlists(
     ...(corners?.cases ?? []),
     ...(monteCarlo?.cases ?? []),
   ];
-  let worstCase: CaseEvaluation | undefined;
-  for (const c of sweepCases) {
-    if (c.worstMargin !== undefined && Number.isFinite(c.worstMargin)) {
-      if (worstCase === undefined || c.worstMargin < (worstCase.worstMargin ?? Number.POSITIVE_INFINITY)) {
-        worstCase = c;
-      }
-    }
-  }
-  addSelection(worstCase, "worst");
+  addSelection(selectOverallWorstCase(corners, monteCarlo), "worst");
 
   // 3. Export failed / unknown cases (capped at 25 additional to keep bundle compact)
   let failedExports = 0;
@@ -1643,6 +1792,7 @@ async function exportReproducibilityNetlists(
 
   const exportedNetlists: RunManifestNetlistRecord[] = [];
   const netlistByCaseId = new Map<string, string>();
+  const reproducibleNetlists: ReproducibleNetlist[] = [];
 
   for (const entry of selected) {
     const plan = entry.caseEval.parameters;
@@ -1661,16 +1811,25 @@ async function exportReproducibilityNetlists(
     }
     const fileName = `${sanitizeCaseFileName(plan.id)}.cir`;
     const relativePath = `netlists/${fileName}`;
-    await writeFile(join(netlistsDir, fileName), `${compiled.netlist}\n`, "utf8");
+    const content = `${compiled.netlist}\n`;
+    await writeFile(join(netlistsDir, fileName), content, "utf8");
     exportedNetlists.push({
       caseId: plan.id,
       role: entry.role,
       relativePath,
     });
     netlistByCaseId.set(plan.id, relativePath);
+    if (entry.role === "nominal" || entry.role === "worst") {
+      reproducibleNetlists.push({
+        caseId: plan.id,
+        role: entry.role,
+        relativePath,
+        content,
+      });
+    }
   }
 
-  return { exportedNetlists, netlistByCaseId };
+  return { exportedNetlists, netlistByCaseId, reproducibleNetlists };
 }
 
 /**
@@ -1718,13 +1877,14 @@ export async function analyzeProject(
   });
 
   if (!gate.ok) {
-    return {
+    const invalidResult: AnalysisResult = {
       schemaVersion: 1,
       ok: false,
       status: "invalid",
       exitCode: 2,
       solverCalls: 0,
       projectPath,
+      ...(gate.projectName !== undefined ? { projectName: gate.projectName } : {}),
       ...(options.specPath !== undefined ? { specPath: options.specPath } : {}),
       validation: gate.validation,
       missingModelTemplates: gate.missingModelTemplates,
@@ -1732,6 +1892,15 @@ export async function analyzeProject(
       sensitivity: [],
       diagnostics: gate.diagnostics,
     };
+    if (options.htmlPath !== undefined) {
+      const html = renderHtmlReport(invalidResult);
+      const writtenHtmlPath = await writeHtmlReport(options.htmlPath, html);
+      return {
+        ...invalidResult,
+        htmlReportPath: writtenHtmlPath,
+      };
+    }
+    return invalidResult;
   }
 
   const {
@@ -1774,6 +1943,12 @@ export async function analyzeProject(
       ));
   const pool = new SolverPool(concurrency, solverFactory);
 
+  const waveformCollector =
+    options.captureWaveforms === false
+      ? undefined
+      : new AnalysisWaveformCollector(effectiveSpec.limits);
+  let captureBaselineWaveforms = waveformCollector !== undefined;
+
   const ctx: ExecutionContext = {
     circuitIr,
     effectiveSpec,
@@ -1786,6 +1961,20 @@ export async function analyzeProject(
     ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
     ...(options.signal !== undefined ? { signal: options.signal } : {}),
     diagnostics,
+    ...(waveformCollector !== undefined
+      ? {
+          onCaseSolved: (caseEval, simResult, compiled) => {
+            if (!captureBaselineWaveforms) {
+              return;
+            }
+            if (caseEval.kind === "nominal") {
+              waveformCollector.recordNominal(caseEval, simResult, compiled.nodeMap);
+            } else if (caseEval.kind === "corner") {
+              waveformCollector.recordCorner(caseEval, simResult, compiled.nodeMap);
+            }
+          },
+        }
+      : {}),
     solverCalls: 0,
     peakMemoryBytes: process.memoryUsage().rss,
     cancelled: false,
@@ -1823,6 +2012,9 @@ export async function analyzeProject(
         effectiveSpec.limits
       );
     }
+
+    // Stop baseline waveform capture before MC / boundary / sensitivity / fix-candidate sweeps
+    captureBaselineWaveforms = false;
 
     // 3. Monte Carlo batch
     if (mcPlanResult !== undefined && !isRunCancelled(ctx)) {
@@ -2175,6 +2367,7 @@ export async function analyzeProject(
 
   // Export reproducibility bundle when outDir is requested
   let exportedNetlists: readonly RunManifestNetlistRecord[] = [];
+  let reproducibleNetlists: readonly ReproducibleNetlist[] = [];
   let annotatedNominal = nominal;
   let annotatedCorners = corners;
   let annotatedMonteCarlo = monteCarlo;
@@ -2193,6 +2386,7 @@ export async function analyzeProject(
       normalizedOverrides
     );
     exportedNetlists = exported.exportedNetlists;
+    reproducibleNetlists = exported.reproducibleNetlists;
     if (nominal !== undefined) {
       annotatedNominal = annotateCaseWithNetlist(nominal, exported.netlistByCaseId);
     }
@@ -2208,7 +2402,25 @@ export async function analyzeProject(
         cases: monteCarlo.cases.map((c) => annotateCaseWithNetlist(c, exported.netlistByCaseId)),
       };
     }
+  } else {
+    reproducibleNetlists = collectRepresentativeNetlists(
+      circuitIr,
+      effectiveSpec,
+      preflight,
+      nominal,
+      corners,
+      monteCarlo,
+      normalizedOverrides
+    );
   }
+
+  const capturedWaveforms: readonly ProbeWaveformBundle[] | undefined =
+    waveformCollector !== undefined ? waveformCollector.finalize() : undefined;
+  const componentMetaByRef = extractComponentMetaByRef(circuitIr);
+  const resolvedOutDir = options.outDir !== undefined ? resolve(options.outDir) : undefined;
+  const outDirHtmlPath = resolvedOutDir !== undefined ? join(resolvedOutDir, "report.html") : undefined;
+  const explicitHtmlPath = options.htmlPath !== undefined ? resolve(options.htmlPath) : undefined;
+  const finalHtmlReportPath = explicitHtmlPath ?? outDirHtmlPath;
 
   const createdAt = new Date().toISOString();
   const totalDurationMs = Math.max(0, Number((performance.now() - startMs).toFixed(3)));
@@ -2245,8 +2457,10 @@ export async function analyzeProject(
     exitCode,
     solverCalls: ctx.solverCalls,
     projectPath,
+    ...(circuitIr.project.name ? { projectName: circuitIr.project.name } : {}),
     ...(options.specPath !== undefined ? { specPath: options.specPath } : {}),
     ...(options.outDir !== undefined ? { outDir: options.outDir } : {}),
+    ...(finalHtmlReportPath !== undefined ? { htmlReportPath: finalHtmlReportPath } : {}),
     validation,
     missingModelTemplates,
     ...(annotatedNominal !== undefined ? { nominal: annotatedNominal } : {}),
@@ -2255,12 +2469,21 @@ export async function analyzeProject(
     boundarySearches,
     sensitivity,
     ...(fixProposal !== undefined ? { fixProposal } : {}),
+    ...(capturedWaveforms !== undefined && capturedWaveforms.length > 0
+      ? { waveforms: capturedWaveforms }
+      : {}),
+    ...(reproducibleNetlists.length > 0 ? { reproducibleNetlists } : {}),
+    ...(componentMetaByRef !== undefined ? { componentMetaByRef } : {}),
     manifest,
     diagnostics,
   };
 
-  if (options.outDir !== undefined) {
-    const resolvedOutDir = resolve(options.outDir);
+  const htmlContent =
+    outDirHtmlPath !== undefined || explicitHtmlPath !== undefined
+      ? renderHtmlReport(result)
+      : undefined;
+
+  if (resolvedOutDir !== undefined) {
     const cornerPlans = cornerExpansion?.plans ?? [];
     const mcPlans = mcPlanResult?.plans ?? [];
     const samplesPayload = {
@@ -2278,7 +2501,7 @@ export async function analyzeProject(
       plans: [nominalPlan, ...cornerPlans, ...mcPlans],
     };
 
-    await Promise.all([
+    const writes: Array<Promise<unknown>> = [
       writeFile(
         join(resolvedOutDir, "spec.json"),
         `${JSON.stringify(effectiveSpec, null, 2)}\n`,
@@ -2299,7 +2522,19 @@ export async function analyzeProject(
         `${JSON.stringify(result, null, 2)}\n`,
         "utf8"
       ),
-    ]);
+    ];
+    if (outDirHtmlPath !== undefined && htmlContent !== undefined) {
+      writes.push(writeHtmlReport(outDirHtmlPath, htmlContent));
+    }
+    await Promise.all(writes);
+  }
+
+  if (
+    explicitHtmlPath !== undefined &&
+    htmlContent !== undefined &&
+    explicitHtmlPath !== outDirHtmlPath
+  ) {
+    await writeHtmlReport(explicitHtmlPath, htmlContent);
   }
 
   return result;

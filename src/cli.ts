@@ -8,9 +8,13 @@ import {
   analyzeProject,
   createDiagnostic,
   findVariable,
+  fixProject,
+  probeEdaClient,
   validateProject,
   type AnalysisResult,
   type Diagnostic,
+  type EdaDoctorStatus,
+  type FixProjectResult,
   type SpiceSimulationResult,
   type ValidationReport,
 } from "./index.js";
@@ -42,7 +46,8 @@ Usage:
   spice-guard doctor [--json]
   spice-guard sim <netlist-path> [--json] [--timeout <ms>]
   spice-guard validate <eprj3> [--spec <json>] [--json]
-  spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--json] [--mc-samples <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>]
+  spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>]
+  spice-guard fix <eprj3> --spec <json> [--out-project <copy>] [--confirm|--yes] [--verify] [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--concurrency <n>] [--strict-part-match] [--skip-reconcile] [--headless] [--timeout <ms>]
   spice-guard --help | -h
   spice-guard --version | -v`);
 }
@@ -361,6 +366,10 @@ function printAnalysisResultHuman(result: AnalysisResult): void {
     console.log(`  Output Bundle: ${result.outDir} (${netlistCount} exported .cir netlist(s))`);
   }
 
+  if (result.htmlReportPath !== undefined) {
+    console.log(`  HTML Report: ${result.htmlReportPath}`);
+  }
+
   if (result.diagnostics.length > 0) {
     console.log("Diagnostics:");
     for (const diag of result.diagnostics) {
@@ -382,11 +391,12 @@ function printAnalysisResultHuman(result: AnalysisResult): void {
 
 async function runAnalyzeCommand(args: string[]): Promise<number> {
   const usageHint =
-    "Usage: spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--json] [--mc-samples <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>]";
+    "Usage: spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>]";
 
   let asJson = false;
   let specPath: string | undefined;
   let outDir: string | undefined;
+  let htmlPath: string | undefined;
   let mcSamples: number | undefined;
   let proposeFixesFlag = false;
   let concurrency: number | undefined;
@@ -414,6 +424,13 @@ async function runAnalyzeCommand(args: string[]): Promise<number> {
         usageError = "Missing <dir> path after --out.";
       } else {
         outDir = next;
+      }
+    } else if (token === "--html") {
+      const next = args[++i];
+      if (!next || next.startsWith("-")) {
+        usageError = "Missing <file> path after --html.";
+      } else {
+        htmlPath = next;
       }
     } else if (token === "--mc-samples") {
       const next = args[++i];
@@ -502,6 +519,7 @@ async function runAnalyzeCommand(args: string[]): Promise<number> {
   const result = await analyzeProject(projectPath!, {
     ...(specPath !== undefined ? { specPath } : {}),
     ...(outDir !== undefined ? { outDir } : {}),
+    ...(htmlPath !== undefined ? { htmlPath } : {}),
     ...(mcSamples !== undefined ? { mcSamples } : {}),
     ...(proposeFixesFlag ? { proposeFixes: true } : {}),
     ...(concurrency !== undefined ? { concurrency } : {}),
@@ -512,6 +530,272 @@ async function runAnalyzeCommand(args: string[]): Promise<number> {
     console.log(JSON.stringify(result, null, 2));
   } else {
     printAnalysisResultHuman(result);
+  }
+
+  return result.exitCode;
+}
+
+function printFixResultHuman(result: FixProjectResult): void {
+  const badge =
+    result.status === "pass"
+      ? "[PASS]"
+      : result.status === "fail"
+        ? "[FAIL]"
+        : result.status === "invalid"
+          ? "[INVALID]"
+          : "[INCOMPLETE]";
+
+  console.log(
+    `${badge} Fix ${result.status} | mode=${result.mode}${
+      result.degraded ? " (degraded: read-only preview)" : ""
+    } | project=${result.projectPath}${
+      result.specPath ? ` | spec=${result.specPath}` : ""
+    } | exitCode=${result.exitCode} | solverCalls=${result.solverCalls}`
+  );
+
+  const activeChangeSet =
+    result.appliedChangeSet ?? result.fixProposal?.bestCandidate?.changeSet;
+  if (activeChangeSet !== undefined && activeChangeSet.changes.length > 0) {
+    const changes = activeChangeSet.changes
+      .map((ch) => `${ch.ref}: ${ch.originalRaw} -> ${ch.candidateFormatted} (${ch.series})`)
+      .join(", ");
+    console.log(`  ChangeSet (${activeChangeSet.id}): ${changes}`);
+  } else if (result.fixProposal !== undefined && !result.fixProposal.feasible) {
+    console.log(
+      `  Fix Proposal (${result.fixProposal.series}): INFEASIBLE | ${
+        result.fixProposal.failureReason ?? "No feasible candidate found."
+      }`
+    );
+  }
+
+  if (result.writeback !== undefined) {
+    const wb = result.writeback;
+    const fv = wb.formatValidate;
+    const fvSummary =
+      fv !== undefined
+        ? `formatValidate=${fv.ok && fv.errorCount === 0 ? "PASS" : "FAIL"} (${fv.errorCount} err, ${fv.warningCount} warn)`
+        : "formatValidate=n/a";
+    console.log(
+      `  Writeback: ok=${wb.ok}, originalUnchanged=${wb.originalUnchanged}, persistReady=${wb.persistReady}, docsConsistent=${wb.docsConsistent}, ${fvSummary}, diskReparse=${wb.diskReparseVerified}`
+    );
+    if (wb.copyProjectPath !== undefined) {
+      console.log(`  Isolated Copy: ${wb.copyProjectPath}`);
+    }
+  }
+
+  if (result.comparison !== undefined) {
+    const cmp = result.comparison;
+    const cornersStr =
+      cmp.beforeCornersPlanned !== undefined && cmp.afterCornersPlanned !== undefined
+        ? `${cmp.beforeCornersPassed ?? 0}/${cmp.beforeCornersPlanned} -> ${
+            cmp.afterCornersPassed ?? 0
+          }/${cmp.afterCornersPlanned}`
+        : "n/a";
+    const mcStr =
+      cmp.beforeMcPlanned !== undefined && cmp.afterMcPlanned !== undefined
+        ? `${cmp.beforeMcPassed ?? 0}/${cmp.beforeMcPlanned} -> ${
+            cmp.afterMcPassed ?? 0
+          }/${cmp.afterMcPlanned}`
+        : "n/a";
+    console.log(
+      `  Verification (Before -> After): status=${cmp.beforeStatus} -> ${cmp.afterStatus} | corners=${cornersStr} | MC=${mcStr} | worstMargin=${formatNum(
+        cmp.beforeWorstMargin
+      )} -> ${formatNum(cmp.afterWorstMargin)}`
+    );
+    for (const delta of cmp.metricDeltas) {
+      console.log(
+        `    Metric ${delta.limitId}: mean=${formatNum(delta.beforeMean)} -> ${formatNum(
+          delta.afterMean
+        )}, Cpk=${formatNum(delta.beforeCpk, 4)} -> ${formatNum(delta.afterCpk, 4)}`
+      );
+    }
+  }
+
+  if (result.outDir !== undefined) {
+    console.log(`  Output Bundle: ${result.outDir}`);
+  }
+
+  if (result.htmlReportPath !== undefined) {
+    console.log(`  HTML Report: ${result.htmlReportPath}`);
+  }
+
+  if (result.diagnostics.length > 0) {
+    console.log("Diagnostics:");
+    for (const diag of result.diagnostics) {
+      console.log(formatDiagnosticLine(diag));
+      if (diag.suggestion !== undefined) {
+        console.log(`    Suggestion: ${diag.suggestion}`);
+      }
+    }
+  }
+}
+
+async function runFixCommand(args: string[]): Promise<number> {
+  const usageHint =
+    "Usage: spice-guard fix <eprj3> --spec <json> [--out-project <copy>] [--confirm|--yes] [--verify] [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--concurrency <n>] [--strict-part-match] [--skip-reconcile] [--headless] [--timeout <ms>]";
+
+  let asJson = false;
+  let specPath: string | undefined;
+  let outProjectDir: string | undefined;
+  let confirm = false;
+  let verify = false;
+  let outDir: string | undefined;
+  let htmlPath: string | undefined;
+  let mcSamples: number | undefined;
+  let concurrency: number | undefined;
+  let timeoutMs: number | undefined;
+  let strictPartMatch = false;
+  let skipReconcile = false;
+  let headless = false;
+  let projectPath: string | undefined;
+  let usageError: string | undefined;
+
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
+    if (token === undefined) continue;
+    if (token === "--json") {
+      asJson = true;
+    } else if (token === "--confirm" || token === "--yes") {
+      confirm = true;
+    } else if (token === "--verify") {
+      verify = true;
+    } else if (token === "--strict-part-match") {
+      strictPartMatch = true;
+    } else if (token === "--skip-reconcile") {
+      skipReconcile = true;
+    } else if (token === "--headless") {
+      headless = true;
+    } else if (token === "--spec") {
+      const next = args[++i];
+      if (!next || next.startsWith("-")) {
+        usageError = "Missing <json> path after --spec.";
+      } else {
+        specPath = next;
+      }
+    } else if (token === "--out-project") {
+      const next = args[++i];
+      if (!next || next.startsWith("-")) {
+        usageError = "Missing <copy> directory path after --out-project.";
+      } else {
+        outProjectDir = next;
+      }
+    } else if (token === "--out") {
+      const next = args[++i];
+      if (!next || next.startsWith("-")) {
+        usageError = "Missing <dir> path after --out.";
+      } else {
+        outDir = next;
+      }
+    } else if (token === "--html") {
+      const next = args[++i];
+      if (!next || next.startsWith("-")) {
+        usageError = "Missing <file> path after --html.";
+      } else {
+        htmlPath = next;
+      }
+    } else if (token === "--mc-samples") {
+      const next = args[++i];
+      const parsed = next !== undefined ? Number(next) : Number.NaN;
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        usageError = `Invalid --mc-samples value (expected positive integer >= 1): ${
+          next ?? "(missing)"
+        }`;
+      } else {
+        mcSamples = parsed;
+      }
+    } else if (token === "--concurrency") {
+      const next = args[++i];
+      const parsed = next !== undefined ? Number(next) : Number.NaN;
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        usageError = `Invalid --concurrency value (expected positive integer >= 1): ${
+          next ?? "(missing)"
+        }`;
+      } else {
+        concurrency = parsed;
+      }
+    } else if (token === "--timeout") {
+      const next = args[++i];
+      const parsed = next !== undefined ? Number(next) : Number.NaN;
+      if (!Number.isFinite(parsed) || parsed <= 0) {
+        usageError = `Invalid --timeout value (expected finite number > 0): ${
+          next ?? "(missing)"
+        }`;
+      } else {
+        timeoutMs = parsed;
+      }
+    } else if (token.startsWith("-")) {
+      usageError = `Unknown option: ${token}`;
+    } else if (!projectPath) {
+      projectPath = token;
+    } else {
+      usageError = `Unexpected argument: ${token}`;
+    }
+  }
+
+  if (!usageError && !projectPath) {
+    usageError = `Missing <eprj3>. ${usageHint}`;
+  }
+
+  if (usageError) {
+    const diag = createDiagnostic({
+      code: "INVALID_SPEC_SCHEMA",
+      severity: "error",
+      stage: "spec",
+      message: usageError,
+      suggestion: usageHint,
+    });
+    const errorResult: FixProjectResult = {
+      schemaVersion: 1,
+      ok: false,
+      status: "invalid",
+      exitCode: 2,
+      mode: "preview",
+      degraded: false,
+      solverCalls: 0,
+      projectPath: projectPath || "(missing)",
+      ...(specPath !== undefined ? { specPath } : {}),
+      validation: {
+        sheetCount: 0,
+        componentCount: 0,
+        netCount: 0,
+        unconnectedPinCount: 0,
+        errorCount: 1,
+        warningCount: 0,
+        infoCount: 0,
+        missingModelCount: 0,
+        specValidated: false,
+        netlistCompiled: false,
+      },
+      missingModelTemplates: [],
+      diagnostics: [diag],
+    };
+    if (asJson) {
+      console.log(JSON.stringify(errorResult, null, 2));
+    } else {
+      console.error(`[INVALID] ${usageError}`);
+    }
+    return 2;
+  }
+
+  const result = await fixProject(projectPath!, {
+    ...(specPath !== undefined ? { specPath } : {}),
+    ...(outProjectDir !== undefined ? { outProjectDir } : {}),
+    ...(confirm ? { confirm: true } : {}),
+    ...(verify ? { verify: true } : {}),
+    ...(outDir !== undefined ? { outDir } : {}),
+    ...(htmlPath !== undefined ? { htmlPath } : {}),
+    ...(mcSamples !== undefined ? { mcSamples } : {}),
+    ...(concurrency !== undefined ? { concurrency } : {}),
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+    ...(strictPartMatch ? { blockOnFixedPartConflict: true } : {}),
+    ...(skipReconcile ? { skipReconcile: true } : {}),
+    ...(headless ? { headless: true } : {}),
+  });
+
+  if (asJson) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    printFixResultHuman(result);
   }
 
   return result.exitCode;
@@ -557,6 +841,17 @@ async function runDoctor(args: string[]): Promise<number> {
       );
     }
 
+    let eda: EdaDoctorStatus;
+    try {
+      eda = await probeEdaClient();
+    } catch (err) {
+      eda = {
+        available: false,
+        warnings: [],
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+
     const payload = {
       ok: true,
       nodeVersion: process.version,
@@ -567,6 +862,7 @@ async function runDoctor(args: string[]): Promise<number> {
         vOutAt5ms: Number(finalVoltage.toFixed(6)),
         durationMs: result.durationMs,
       },
+      eda,
     };
 
     if (asJson) {
@@ -575,6 +871,17 @@ async function runDoctor(args: string[]): Promise<number> {
       console.log(
         `[OK] Node ${payload.nodeVersion} | ${payload.spiceEngine} ready | self-test v(out)@5ms=${payload.selfTest.vOutAt5ms} V (${payload.selfTest.numPoints} pts, ${payload.selfTest.durationMs} ms)`
       );
+      if (eda.available) {
+        console.log(
+          `[OK] EDA CLI (${eda.distribution ?? "lceda-pro"} ${eda.version ?? "unknown"}) | connected=${String(
+            eda.connected ?? false
+          )} | mode=${eda.mode ?? "unknown"} | supported=${String(eda.versionSupported ?? false)}`
+        );
+      } else {
+        console.log(
+          `[INFO] Optional EDA CLI not available (${eda.error ?? "offline mode ready — WASM simulation & HTML reports work without desktop client"})`
+        );
+      }
     }
     return 0;
   } catch (error) {
@@ -702,6 +1009,11 @@ async function main(): Promise<void> {
 
   if (command === "analyze") {
     process.exitCode = await runAnalyzeCommand(rest);
+    return;
+  }
+
+  if (command === "fix") {
+    process.exitCode = await runFixCommand(rest);
     return;
   }
 

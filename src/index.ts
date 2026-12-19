@@ -50,8 +50,30 @@ export * from "./fixer/index.js";
 // Stage 3 application use cases (analyzeProject, proposeFixes)
 export {
   analyzeProject,
+  computeProjectDigests,
+  hashProjectFiles,
   proposeFixes,
   type AnalyzeProjectOptions,
   type ProposeFixesOptions,
   type ProposeFixesResult,
 } from "./app/analyze.js";
+
+// Stage 5 offline single-file HTML report workbench & waveform utilities
+export * from "./render/index.js";
+
+// Stage 5 EasyEDA Pro CLI bridge (netlist reconciliation & safe copy writeback)
+export * from "./cli-bridge/index.js";
+
+// Stage 5 fix orchestration (reconcileProjectNetlists, applyToCopy, fixProject)
+export {
+  applyToCopy,
+  buildFixVerificationComparison,
+  buildReportFixComparison,
+  fixProject,
+  reconcileProjectNetlists,
+  type ApplyToCopyOptions,
+  type ApplyToCopyResult,
+  type FixHtmlReportRenderer,
+  type FixProjectOptions,
+  type ReconcileProjectNetlistsOptions,
+} from "./app/fix.js";
