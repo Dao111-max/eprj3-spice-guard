@@ -9,6 +9,9 @@
     "schemaVersion",
     "ok",
     "status",
+    "specStatus",
+    "completeness",
+    "incompleteReasons",
     "exitCode",
     "solverCalls",
     "projectPath",
@@ -29,6 +32,9 @@
     "status": {
       "$ref": "#/$defs/analysisStatus"
     },
+    "specStatus": { "$ref": "#/$defs/caseStatus" },
+    "completeness": { "enum": ["complete", "incomplete"] },
+    "incompleteReasons": { "type": "array", "items": { "type": "string" } },
     "exitCode": {
       "$ref": "#/$defs/analysisExitCode"
     },
@@ -128,6 +134,10 @@
         "UNSAFE_SPICE_DIRECTIVE",
         "INVALID_NETLIST",
         "BUDGET_EXCEEDED",
+        "BOUNDARY_BUDGET_EXHAUSTED",
+        "BOUNDARY_NOT_CONVERGED",
+        "BOUNDARY_EVALUATION_FAILED",
+        "UNKNOWN_SAMPLE",
         "SOLVER_ERROR",
         "SOLVER_TIMEOUT",
         "ANALYSIS_CANCELLED",

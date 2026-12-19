@@ -56,6 +56,7 @@ import {
   type ValidationSummary,
 } from "../core/index.js";
 import { compareCanonicalRef } from "../fixer/index.js";
+import { decideAnalysis } from "./analysis-status.js";
 import { runFixProposalSearch } from "./fix-evaluator.js";
 import {
   loadEprj3Manifest,
@@ -1692,6 +1693,9 @@ export async function analyzeProject(
 
   if (!gate.ok) {
     const invalidResult: AnalysisResult = {
+      specStatus: "unknown",
+      completeness: "incomplete",
+      incompleteReasons: ["Preflight failed."],
       schemaVersion: 1,
       ok: false,
       status: "invalid",
@@ -2156,30 +2160,7 @@ export async function analyzeProject(
   if (corners !== undefined) primaryCases.push(...corners.cases);
   if (monteCarlo !== undefined) primaryCases.push(...monteCarlo.cases);
 
-  const hasUnknownCase = primaryCases.some(
-    (c) => c.status === "unknown" || c.limits.some((lim) => lim.status === "unknown")
-  );
-  const hasIncompleteBoundary = boundarySearches.some(
-    (b) => b.status === "solver-failed" || b.status === "cancelled"
-  );
-  const hasFailCase = primaryCases.some((c) => c.status === "fail");
-
-  let status: AnalysisStatus;
-  let exitCode: AnalysisExitCode;
-  let ok: boolean;
-  if (isRunCancelled(ctx) || ctx.hadTimeout || hasUnknownCase || hasIncompleteBoundary) {
-    status = "incomplete";
-    exitCode = 3;
-    ok = false;
-  } else if (hasFailCase) {
-    status = "fail";
-    exitCode = 1;
-    ok = false;
-  } else {
-    status = "pass";
-    exitCode = 0;
-    ok = true;
-  }
+  const decision = decideAnalysis(primaryCases, boundarySearches, diagnostics, isRunCancelled(ctx), ctx.hadTimeout);
 
   // Export reproducibility bundle when outDir is requested
   let exportedNetlists: readonly RunManifestNetlistRecord[] = [];
@@ -2268,9 +2249,7 @@ export async function analyzeProject(
 
   const result: AnalysisResult = {
     schemaVersion: 1,
-    ok,
-    status,
-    exitCode,
+    ...decision,
     solverCalls: ctx.solverCalls,
     projectPath,
     ...(circuitIr.project.name ? { projectName: circuitIr.project.name } : {}),
@@ -2508,7 +2487,7 @@ export async function proposeFixes(
   let exitCode: AnalysisExitCode;
   let ok: boolean;
 
-  if (isRunCancelled(ctx) || ctx.hadTimeout || (baselineHasUnknown && !fixProposal?.feasible)) {
+  if (isRunCancelled(ctx) || ctx.hadTimeout || baselineHasUnknown) {
     status = "incomplete";
     exitCode = 3;
     ok = false;

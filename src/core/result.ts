@@ -448,6 +448,10 @@ export interface FormatValidateSummary {
 }
 
 export interface AnalysisResult {
+  /** Primary nominal/corner/MC limits only. Boundary probes are exploratory. */
+  readonly specStatus: CaseStatus;
+  readonly completeness: "complete" | "incomplete";
+  readonly incompleteReasons: readonly string[];
   readonly schemaVersion: 1;
   readonly ok: boolean;
   readonly status: AnalysisStatus;

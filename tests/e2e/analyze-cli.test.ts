@@ -195,6 +195,7 @@ test("CLI analyze divider-load (--propose-fixes --out <dir> --json & human): exi
     ]);
     assert.equal(humanRun.status, 1);
     assert.match(humanRun.stdout, /\[FAIL\] Analysis fail/);
+    assert.match(humanRun.stdout, /Specification: fail \| Completeness: complete/);
     assert.match(humanRun.stdout, /load-boundary/);
     assert.match(humanRun.stdout, /910 Ω/);
   } finally {

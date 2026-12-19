@@ -57,6 +57,9 @@ export interface ReportPayloadComparison {
   readonly formatValidateSummary?: FormatValidateSummary;
   readonly appliedChangeSet?: ChangeSet;
   readonly afterStatus: AnalysisStatus;
+  readonly afterSpecStatus: AnalysisResult["specStatus"];
+  readonly afterCompleteness: AnalysisResult["completeness"];
+  readonly afterIncompleteReasons: readonly string[];
   readonly afterOk: boolean;
   readonly afterExitCode: AnalysisExitCode;
   readonly afterCorners?: CompactSweepStats;
@@ -74,6 +77,9 @@ export interface ReportPayload {
   readonly projectPath: string;
   readonly specPath?: string;
   readonly status: AnalysisStatus;
+  readonly specStatus: AnalysisResult["specStatus"];
+  readonly completeness: AnalysisResult["completeness"];
+  readonly incompleteReasons: readonly string[];
   readonly ok: boolean;
   readonly exitCode: AnalysisExitCode;
   readonly solverCalls: number;
@@ -254,6 +260,9 @@ export function buildReportPayload(
           ? { appliedChangeSet: comparison.appliedChangeSet }
           : {}),
         afterStatus: comparison.after.status,
+        afterSpecStatus: comparison.after.specStatus,
+        afterCompleteness: comparison.after.completeness,
+        afterIncompleteReasons: comparison.after.incompleteReasons,
         afterOk: comparison.after.ok,
         afterExitCode: comparison.after.exitCode,
         ...(afterCornersCompact !== undefined ? { afterCorners: afterCornersCompact } : {}),
@@ -272,6 +281,9 @@ export function buildReportPayload(
     projectPath: result.projectPath,
     ...(result.specPath !== undefined ? { specPath: result.specPath } : {}),
     status: result.status,
+    specStatus: result.specStatus,
+    completeness: result.completeness,
+    incompleteReasons: result.incompleteReasons,
     ok: result.ok,
     exitCode: result.exitCode,
     solverCalls: result.solverCalls,
@@ -949,6 +961,10 @@ export function renderHtmlReport(
       )}</span>`
     : "";
 
+  const assessment = (label: string, spec: string, completeness: string, reasons: readonly string[]) =>
+    `<p class="sg-subtitle">${label}Specification: ${escapeHtml(spec)} · Completeness: ${escapeHtml(completeness)}</p>` +
+    reasons.map(reason => `<p class="sg-subtitle">${escapeHtml(reason)}</p>`).join("");
+  const cmp = payload.comparison;
   const headerHtml = `<header class="sg-header">
     <div class="sg-header-top">
       <div>
@@ -957,6 +973,8 @@ export function renderHtmlReport(
         <p class="sg-subtitle">${escapeHtml(payload.projectPath)}${
           payload.specPath ? ` · Spec: ${escapeHtml(payload.specPath)}` : ""
         }</p>
+        ${assessment(cmp ? "Before · " : "", payload.specStatus, payload.completeness, payload.incompleteReasons)}
+        ${cmp ? assessment("After · ", cmp.afterSpecStatus, cmp.afterCompleteness, cmp.afterIncompleteReasons) : ""}
       </div>
       <div class="sg-header-badges">
         <span class="sg-status-pill ${statusPillClass(payload.status)}">${escapeHtml(

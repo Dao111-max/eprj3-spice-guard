@@ -270,6 +270,9 @@ function printAnalysisResultHuman(result: AnalysisResult): void {
     } | exitCode=${result.exitCode} | solverCalls=${result.solverCalls}`
   );
 
+  console.log(`  Specification: ${result.specStatus} | Completeness: ${result.completeness}`);
+  for (const reason of result.incompleteReasons) console.log(`  Incomplete: ${reason}`);
+
   const v = result.validation;
   console.log(
     `  Validation: sheets=${v.sheetCount}, components=${v.componentCount}, nets=${v.netCount}, errors=${v.errorCount}, warnings=${v.warningCount}, missingModels=${v.missingModelCount}`
@@ -496,6 +499,9 @@ async function runAnalyzeCommand(args: string[]): Promise<number> {
       suggestion: usageHint,
     });
     const errorResult: AnalysisResult = {
+      specStatus: "unknown",
+      completeness: "incomplete",
+      incompleteReasons: [usageError],
       schemaVersion: 1,
       ok: false,
       status: "invalid",

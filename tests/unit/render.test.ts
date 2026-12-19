@@ -291,6 +291,7 @@ test("renderHtmlReport + writeHtmlReport produce zero-external-URL, XSS-safe sin
   const xssBreakout = '</script><script>alert("pwn")</script>';
 
   const sampleResult: AnalysisResult = {
+    specStatus: "fail", completeness: "complete", incompleteReasons: [],
     schemaVersion: 1,
     ok: false,
     status: "fail",
@@ -502,6 +503,7 @@ test("renderHtmlReport Before/After fix comparison renders KPI deltas, overlaid 
   const beforeVals = [2.4, 2.6, 2.8, 3.0, 3.1, 3.2];
   const afterVals = [3.6, 3.8, 3.9, 4.0, 4.1, 4.2];
   const base: AnalysisResult = {
+    specStatus: "fail", completeness: "complete", incompleteReasons: [],
     schemaVersion: 1,
     ok: false,
     status: "fail",
@@ -599,6 +601,7 @@ test("renderHtmlReport Before/After fix comparison renders KPI deltas, overlaid 
 
   const after: AnalysisResult = {
     ...base,
+    specStatus: "pass",
     ok: true,
     status: "pass",
     exitCode: 0,

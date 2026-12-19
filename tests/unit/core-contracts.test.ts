@@ -53,6 +53,10 @@ test("diagnostic helpers freeze required codes and omit undefined optional field
     "UNSAFE_SPICE_DIRECTIVE",
     "INVALID_NETLIST",
     "BUDGET_EXCEEDED",
+    "BOUNDARY_BUDGET_EXHAUSTED",
+    "BOUNDARY_NOT_CONVERGED",
+    "BOUNDARY_EVALUATION_FAILED",
+    "UNKNOWN_SAMPLE",
     "SOLVER_ERROR",
     "SOLVER_TIMEOUT",
     "ANALYSIS_CANCELLED",
@@ -945,6 +949,9 @@ test("schemas/result.v1.schema.json is valid Draft 2020-12 JSON Schema aligned w
     "schemaVersion",
     "ok",
     "status",
+    "specStatus",
+    "completeness",
+    "incompleteReasons",
     "exitCode",
     "solverCalls",
     "projectPath",
@@ -982,6 +989,7 @@ test("schemas/result.v1.schema.json is valid Draft 2020-12 JSON Schema aligned w
 
   // Type-level structural smoke check for full AnalysisResult v1
   const sampleAnalysisResult: AnalysisResult = {
+    specStatus: "fail", completeness: "complete", incompleteReasons: [],
     schemaVersion: 1,
     ok: false,
     status: "fail",
