@@ -259,6 +259,10 @@ test("SG_NE555: marks DISCH optional, oscillates in 50% CMOS topology (uic true 
 
   const theoryPeriodS = 2 * Math.LN2 * 10_000 * 100e-9; // 1.386294 ms
 
+  // Warm up Worker thread and WASM ngspice module before timing .tran runs
+  // so cold-start overhead (especially on Node 20 CI runners) does not pollute latency checks.
+  await solver.init();
+
   for (const uic of [true, false]) {
     const spec: SimSpec = {
       schemaVersion: 1,
@@ -317,7 +321,14 @@ test("SG_NE555: marks DISCH optional, oscillates in 50% CMOS topology (uic true 
     const vOut = getRealSeries(sim, "v(out_555)");
     assert.ok(Math.min(...vOut) < 0.1, `Expected rail-to-rail low < 0.1V, got ${Math.min(...vOut)}`);
     assert.ok(Math.max(...vOut) > 4.9, `Expected rail-to-rail high > 4.9V, got ${Math.max(...vOut)}`);
-    assert.ok(elapsedMs < 2000, `Expected fast NE555 .tran (<2000ms), got ${elapsedMs.toFixed(1)}ms`);
+    assert.ok(
+      sim.durationMs < 2000,
+      `Expected fast NE555 .tran (solver durationMs <2000ms, uic=${uic}), got ${sim.durationMs.toFixed(1)}ms`
+    );
+    assert.ok(
+      elapsedMs < 2000,
+      `Expected fast warm NE555 .tran (wall-clock <2000ms, uic=${uic}), got ${elapsedMs.toFixed(1)}ms`
+    );
   }
 });
 
@@ -364,6 +375,7 @@ test("SG_NE555: breathing-LED scale (47k/47uF @ 3.7V), classic DISCH astable, ac
   assert.equal(c25.ok, true);
   assert.equal(c85.ok, true);
 
+  await solver.init();
   const t0 = performance.now();
   const sim25 = await solver.run(c25.netlist!);
   const breathMs = performance.now() - t0;
@@ -379,7 +391,14 @@ test("SG_NE555: breathing-LED scale (47k/47uF @ 3.7V), classic DISCH astable, ac
     `Breathing-LED scale period=${p25.toFixed(4)}s vs theory=${theoryBreathS.toFixed(4)}s`
   );
   assert.ok(d25 >= 0.47 && d25 <= 0.53, `Expected duty ~50%, got ${d25}`);
-  assert.ok(breathMs < 2000, `Breathing-LED .tran too slow for 200 MC: ${breathMs.toFixed(1)}ms`);
+  assert.ok(
+    sim25.durationMs < 2000,
+    `Breathing-LED .tran too slow for 200 MC (solver durationMs): ${sim25.durationMs.toFixed(1)}ms`
+  );
+  assert.ok(
+    breathMs < 2000,
+    `Breathing-LED .tran too slow for 200 MC (wall-clock): ${breathMs.toFixed(1)}ms`
+  );
   // X5R derating (-15% at 85C) + internal 555 drift shortens period significantly at 85C
   assert.ok(
     p85 < p25 * 0.90,
