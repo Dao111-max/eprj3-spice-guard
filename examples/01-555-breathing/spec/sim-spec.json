@@ -1,0 +1,194 @@
+{
+  "schemaVersion": 1,
+  "ground": "GND",
+  "analysis": {
+    "kind": "tran",
+    "stepS": 0.01,
+    "stopS": 20,
+    "uic": true
+  },
+  "sources": [
+    {
+      "name": "V_BAT",
+      "kind": "voltage",
+      "posNet": "VBAT",
+      "negNet": "GND",
+      "waveform": {
+        "kind": "dc",
+        "value": 3.7
+      }
+    }
+  ],
+  "substitutions": [
+    {
+      "ref": "U1",
+      "kind": "open",
+      "reason": "Battery discharge verification mode: TP4056 USB-C charger IC is idle/unplugged while V_BAT supplies VBAT directly."
+    },
+    {
+      "ref": "SW1",
+      "kind": "short",
+      "pinMap": {
+        "1": "1",
+        "2": "2"
+      },
+      "reason": "Slide power switch MSK12C02 set to ON (pins 1-2 closed, connecting VBAT to VDD_SW; pin 3 NC, pin 4 shield GND)."
+    }
+  ],
+  "tolerances": [
+    {
+      "ref": "R6",
+      "distribution": "uniform",
+      "relativeHalfWidth": 0.01,
+      "source": "schematic"
+    },
+    {
+      "ref": "C5",
+      "distribution": "uniform",
+      "relativeHalfWidth": 0.2,
+      "source": "schematic"
+    },
+    {
+      "ref": "C4",
+      "distribution": "uniform",
+      "relativeHalfWidth": 0.1,
+      "source": "schematic"
+    },
+    {
+      "ref": "R7",
+      "distribution": "uniform",
+      "relativeHalfWidth": 0.01,
+      "source": "schematic"
+    },
+    {
+      "ref": "R8",
+      "distribution": "uniform",
+      "relativeHalfWidth": 0.01,
+      "source": "schematic"
+    }
+  ],
+  "temperatureDrift": {
+    "nominalTempC": 25,
+    "defaultResistorTc1Ppm": 100,
+    "components": [
+      {
+        "ref": "C5",
+        "dielectric": "X5R",
+        "source": "schematic"
+      },
+      {
+        "ref": "R6",
+        "tc1Ppm": 100,
+        "source": "schematic"
+      }
+    ]
+  },
+  "corners": {
+    "temperatureC": [-20, 25, 85],
+    "supplyScale": [0.92, 1.0, 1.135],
+    "componentExtrema": [
+      {
+        "ref": "C5",
+        "values": [0.0000376, 0.0000564]
+      }
+    ]
+  },
+  "monteCarlo": {
+    "seed": 20261219,
+    "samples": 200,
+    "temperatureC": 25,
+    "vary": [
+      {
+        "ref": "C5",
+        "distribution": "uniform",
+        "relativeHalfWidth": 0.2,
+        "source": "schematic"
+      },
+      {
+        "ref": "R6",
+        "distribution": "uniform",
+        "relativeHalfWidth": 0.01,
+        "source": "schematic"
+      },
+      {
+        "ref": "C4",
+        "distribution": "uniform",
+        "relativeHalfWidth": 0.1,
+        "source": "schematic"
+      },
+      {
+        "ref": "R7",
+        "distribution": "uniform",
+        "relativeHalfWidth": 0.01,
+        "source": "schematic"
+      },
+      {
+        "ref": "R8",
+        "distribution": "uniform",
+        "relativeHalfWidth": 0.01,
+        "source": "schematic"
+      }
+    ]
+  },
+  "boundarySearch": [
+    {
+      "id": "critical-temp-upper",
+      "parameter": {
+        "kind": "temperature"
+      },
+      "min": -20,
+      "max": 85,
+      "coarseSteps": 10,
+      "relativeTolerance": 0.01,
+      "maxEvaluations": 24,
+      "limitId": "breathing-period"
+    }
+  ],
+  "fix": {
+    "allowedRefs": ["R6"],
+    "series": "E24",
+    "maxNeighbors": 6,
+    "maxChanges": 1,
+    "boundsByRef": {
+      "R6": {
+        "min": 22000,
+        "max": 100000
+      }
+    }
+  },
+  "limits": [
+    {
+      "id": "breathing-period",
+      "probe": "v(OUT_555)",
+      "metric": "period",
+      "windowStartS": 4.0,
+      "windowEndS": 20.0,
+      "min": 2.7,
+      "max": 5.5,
+      "unit": "s",
+      "description": "Steady-state CMOS 555 breathing oscillation period window (2.70 s - 5.50 s)"
+    },
+    {
+      "id": "breathing-duty",
+      "probe": "v(OUT_555)",
+      "metric": "duty-cycle",
+      "windowStartS": 4.0,
+      "windowEndS": 20.0,
+      "min": 0.45,
+      "max": 0.55,
+      "unit": "ratio",
+      "description": "Symmetric breathing fade-in / fade-out duty cycle (45% - 55%)"
+    },
+    {
+      "id": "ramp-peak-to-peak",
+      "probe": "v(V_RAMP)",
+      "metric": "peak-to-peak",
+      "windowStartS": 4.0,
+      "windowEndS": 20.0,
+      "min": 1.0,
+      "max": 1.6,
+      "unit": "V",
+      "description": "Timing capacitor C5 triangle ramp amplitude across 3.4 V - 4.2 V Li-ion supply"
+    }
+  ]
+}

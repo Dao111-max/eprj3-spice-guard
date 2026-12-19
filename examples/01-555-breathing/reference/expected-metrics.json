@@ -1,0 +1,196 @@
+{
+  "caseId": "case1-555-breathing-led",
+  "description": "Self-contained JLCEDA Pro .eprj3 project (Type-C Li-ion CMOS TLC555 breathing LED) transient, temperature-drift (-20C..85C X5R MLCC + resistor tc1), 200-sample Monte Carlo, thermal boundary search, sensitivity attribution, and E24 R6 closed-loop fix verification.",
+  "project": {
+    "manifest": "project/typec-555-breathing-led.eprj3",
+    "spec": "spec/sim-spec.json",
+    "sheets": ["sch/Schematic1/P1.esch2"],
+    "expectedValidation": {
+      "ok": true,
+      "exitCode": 0,
+      "solverCalls": 0,
+      "sheetCount": 1,
+      "componentCount": 25,
+      "netCount": 19,
+      "unconnectedPinCount": 8,
+      "errorCount": 0,
+      "warningCount": 0,
+      "missingModelCount": 0
+    },
+    "formatValidate": {
+      "tool": "lceda-pro 4.1.128.eafc08c8",
+      "file": "project/sch/Schematic1/P1.esch2",
+      "ok": true,
+      "valueOk": true,
+      "errorCount": 0,
+      "warningCount": 1,
+      "infoCount": 1,
+      "records": 3197,
+      "bytes": 1051264
+    }
+  },
+  "baseline": {
+    "status": "fail",
+    "exitCode": 1,
+    "diagnosticsCount": 0,
+    "nominal": {
+      "status": "pass",
+      "breathingPeriodS": 3.075,
+      "breathingPeriodToleranceS": 0.05,
+      "breathingDutyRatio": 0.5154,
+      "breathingDutyTolerance": 0.01,
+      "rampPeakToPeakV": 1.2301,
+      "rampPeakToPeakToleranceV": 0.03
+    },
+    "corners": {
+      "planned": 18,
+      "passed": 9,
+      "failed": 9,
+      "unknown": 0,
+      "effectiveYield": 0.5,
+      "worstCaseId": "corner-0013",
+      "breathingPeriodRangeS": {
+        "min": 2.09,
+        "max": 3.7
+      },
+      "breathingDutyRange": {
+        "min": 0.513,
+        "max": 0.5176
+      },
+      "rampPeakToPeakRangeV": {
+        "min": 1.119,
+        "max": 1.4024
+      }
+    },
+    "monteCarlo": {
+      "seed": 20261219,
+      "algorithmVersion": "mulberry32-boxmuller-v1",
+      "temperatureC": 25,
+      "planned": 200,
+      "passed": 170,
+      "failed": 30,
+      "unknown": 0,
+      "effectiveYield": 0.85,
+      "breathingPeriod": {
+        "minS": 2.45,
+        "p05S": 2.54,
+        "p50S": 3.09,
+        "p95S": 3.65,
+        "maxS": 3.73,
+        "meanS": 3.0947,
+        "stdDevS": 0.3442,
+        "cpk": 0.3823
+      }
+    },
+    "boundarySearch": {
+      "id": "critical-temp-upper",
+      "parameterKind": "temperature",
+      "searchRangeC": [-20, 85],
+      "status": "found",
+      "converged": true,
+      "direction": "pass-to-fail",
+      "lowerBoundC": 77.78125,
+      "upperBoundC": 78.4375,
+      "widthC": 0.65625,
+      "relativeWidth": 0.00625,
+      "maxRelativeWidth": 0.01,
+      "evaluationsUsed": 15
+    },
+    "sensitivity": {
+      "limitId": "breathing-period",
+      "topTimingBranchRefs": ["C5", "R6"],
+      "rank1Ref": "C5",
+      "rank1Nets": ["GND", "V_RAMP"],
+      "rank1SpearmanRho": 0.9978,
+      "rank1OatNormalized": 3.1,
+      "rank1CombinedScore": 0.9949,
+      "rank2Ref": "R6",
+      "rank2Nets": ["OUT_555", "V_RAMP"],
+      "rank2SpearmanRho": 0.1305,
+      "rank2OatNormalized": 3.125,
+      "rank2CombinedScore": 0.5652,
+      "topReplayConfirmed": true
+    },
+    "fixProposal": {
+      "feasible": true,
+      "readOnlyGuaranteed": true,
+      "series": "E24",
+      "allowedRefs": ["R6"],
+      "evaluatedCandidates": 12,
+      "recommended": {
+        "ref": "R6",
+        "uniqueId": "gge17",
+        "originalValueOhm": 47000,
+        "candidateValueOhm": 62000,
+        "candidateFormatted": "62 kΩ",
+        "relativeChange": 0.319149,
+        "cornerPassed": 18,
+        "cornerPlanned": 18
+      },
+      "alternativeCandidateValuesOhm": [68000]
+    }
+  },
+  "postFix": {
+    "componentValueOverrides": {
+      "R6": 62000
+    },
+    "status": "pass",
+    "exitCode": 0,
+    "diagnosticsCount": 0,
+    "nominal": {
+      "status": "pass",
+      "breathingPeriodS": 4.06,
+      "breathingPeriodToleranceS": 0.05,
+      "breathingDutyRatio": 0.5197,
+      "rampPeakToPeakV": 1.2311
+    },
+    "corners": {
+      "planned": 18,
+      "passed": 18,
+      "failed": 0,
+      "unknown": 0,
+      "effectiveYield": 1,
+      "breathingPeriodRangeS": {
+        "min": 2.76,
+        "max": 4.885
+      },
+      "breathingDutyRange": {
+        "min": 0.5176,
+        "max": 0.5225
+      },
+      "rampPeakToPeakRangeV": {
+        "min": 1.1199,
+        "max": 1.4057
+      },
+      "r6ToleranceCornerStress": {
+        "r6Minus1PctOhm": 61380,
+        "r6Minus1PctPassed": 18,
+        "r6Plus1PctOhm": 62620,
+        "r6Plus1PctPassed": 18
+      }
+    },
+    "monteCarlo": {
+      "seed": 20261219,
+      "planned": 200,
+      "passed": 200,
+      "failed": 0,
+      "unknown": 0,
+      "effectiveYield": 1,
+      "breathingPeriod": {
+        "minS": 3.23,
+        "p05S": 3.365,
+        "p50S": 4.08,
+        "p95S": 4.81,
+        "maxS": 4.92,
+        "meanS": 4.0891,
+        "stdDevS": 0.4553,
+        "cpk": 1.0169
+      }
+    },
+    "boundarySearch": {
+      "id": "critical-temp-upper",
+      "status": "always-pass",
+      "evaluationsUsed": 11
+    }
+  }
+}
