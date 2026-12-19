@@ -105,7 +105,7 @@ async function loadSdk(useSrc) {
   return { ...cliBridgeMod, ...fixMod };
 }
 
-function buildMarkdownSummary(evidence) {
+export function buildMarkdownSummary(evidence) {
   const lines = [
     "# E01 · 本地受控 Windows `lceda-pro` 实机对账与副本写回验证证据",
     "",
@@ -127,7 +127,7 @@ function buildMarkdownSummary(evidence) {
     "",
     "## 2. 隔离副本写回、Format Validate 与修正前后复验（同规格同种子）",
     "",
-    "| 案例 | 修改项 | 原件 SHA-256 不变 | Persist & Consistent | Format Validate | 磁盘重解析 | Before Corners / MC | After Corners / MC | 结论 |",
+    "| 案例 | 修改项 | 原件 SHA-256 不变 | Persist & Consistent | Format Validate | 磁盘重解析 | Before Corners · MC | After Corners · MC | 结论 |",
     "|---|---|---|---|---|---|---|---|---|"
   );
 
@@ -138,8 +138,8 @@ function buildMarkdownSummary(evidence) {
     const fv = c.formatValidate
       ? `ok=${c.formatValidate.ok}, err=${c.formatValidate.errorCount}, warn=${c.formatValidate.warningCount}`
       : "n/a";
-    const beforeStr = `${c.comparison?.beforeCornersPassed ?? "-"}/${c.comparison?.beforeCornersPlanned ?? "-"} | ${c.comparison?.beforeMcPassed ?? "-"}/${c.comparison?.beforeMcPlanned ?? "-"}`;
-    const afterStr = `${c.comparison?.afterCornersPassed ?? "-"}/${c.comparison?.afterCornersPlanned ?? "-"} | ${c.comparison?.afterMcPassed ?? "-"}/${c.comparison?.afterMcPlanned ?? "-"}`;
+    const beforeStr = `${c.comparison?.beforeCornersPassed ?? "-"}/${c.comparison?.beforeCornersPlanned ?? "-"} · ${c.comparison?.beforeMcPassed ?? "-"}/${c.comparison?.beforeMcPlanned ?? "-"}`;
+    const afterStr = `${c.comparison?.afterCornersPassed ?? "-"}/${c.comparison?.afterCornersPlanned ?? "-"} · ${c.comparison?.afterMcPassed ?? "-"}/${c.comparison?.afterMcPlanned ?? "-"}`;
     lines.push(
       `| ${c.label} | ${changes} | ${c.originalUnchanged ? "YES" : "NO"} | ${c.persistReady && c.docsConsistent ? "YES" : "NO"} | ${fv} | ${c.diskReparseVerified ? "YES" : "NO"} | ${beforeStr} | ${afterStr} | ${c.ok ? "PASS" : "FAIL"} |`
     );
@@ -434,7 +434,7 @@ async function main() {
   console.log("[E01] ALL local EDA verification checks PASSED.");
 }
 
-void main().catch((err) => {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) void main().catch((err) => {
   console.error(`[E01] Fatal error: ${err instanceof Error ? err.message : String(err)}`);
   process.exitCode = 1;
 });
