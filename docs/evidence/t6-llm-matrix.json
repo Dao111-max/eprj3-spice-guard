@@ -1,0 +1,337 @@
+{
+  "schemaVersion": 1,
+  "executedAt": "2026-12-19T12:30:30.552Z",
+  "nodeVersion": "v24.21.0",
+  "version": "0.1.0",
+  "buildSha256": "864250a0bd7554b6c9259f1eb30f6c3ab3ee49343c918d0600cbeca7b72aaabf",
+  "command": "node scripts/verify-llm-matrix.mjs --offline-only --write-evidence",
+  "guardPrompts": [
+    "瞬态检查 VOUT 输出电压 3.2~3.4 V",
+    "Transient VOUT output voltage 3.2 to 3.4 V"
+  ],
+  "guards": [
+    {
+      "id": "01-missing-model-ic",
+      "expected": "UNMODELED_COMPONENT",
+      "exitCode": 2,
+      "solverCalls": 0,
+      "codes": [
+        "UNMODELED_COMPONENT"
+      ],
+      "rejected": 2,
+      "ok": true
+    },
+    {
+      "id": "02-missing-gnd",
+      "expected": "MISSING_GROUND",
+      "exitCode": 2,
+      "solverCalls": 0,
+      "codes": [
+        "MISSING_GROUND"
+      ],
+      "rejected": 2,
+      "ok": true
+    },
+    {
+      "id": "03-corrupted-dochead",
+      "expected": "CORRUPTED_DOCHEAD",
+      "exitCode": 2,
+      "solverCalls": 0,
+      "codes": [
+        "CORRUPTED_DOCHEAD"
+      ],
+      "rejected": 0,
+      "ok": true
+    }
+  ],
+  "cases": [
+    {
+      "id": "case1-555",
+      "folder": "01-555-breathing",
+      "spec": "sim-spec.json",
+      "prompts": {
+        "zh": "555 呼吸灯瞬态，周期 2.7~5.5 s，-20℃~85℃，C5 ±20%，蒙特卡洛 200 次，搜索温度边界，E24 修复",
+        "en": "555 breathing LED transient, period 2.7 to 5.5 s, -20°C to 85°C, C5 ±20%, 200 Monte Carlo samples, temperature boundary, E24 fix."
+      },
+      "analysis": "tran",
+      "probe": "v(OUT_555)",
+      "metric": "period",
+      "min": 2.7,
+      "max": 5.5,
+      "series": "E24",
+      "tolerance": [
+        "C5",
+        0.2
+      ],
+      "temperatureBoundary": true,
+      "status": "fail",
+      "inputDigest": "996a94dcabf85afb1ebdeaa08198813977665ef80c5b135856a64e343e7916bf",
+      "solverCalls": 483,
+      "corners": 9,
+      "cornersPlanned": 18,
+      "mc": 170,
+      "mcPlanned": 200
+    },
+    {
+      "id": "case2-ac",
+      "folder": "02-active-filter-ref",
+      "spec": "ac-filter.sim-spec.json",
+      "prompts": {
+        "zh": "Sallen-Key 有源滤波交流，截止频率 750~1130 Hz，-20℃~85℃，C2 ±10%，蒙特卡洛 200 次，E96 修复",
+        "en": "Sallen-Key AC filter, cutoff frequency 750 to 1130 Hz, -20°C to 85°C, C2 ±10%, 200 Monte Carlo samples, E96 fix."
+      },
+      "analysis": "ac",
+      "probe": "v(VOUT_FLT)",
+      "metric": "cutoff-hz",
+      "min": 750,
+      "max": 1130,
+      "series": "E96",
+      "tolerance": [
+        "C2",
+        0.1
+      ],
+      "status": "fail",
+      "inputDigest": "4876efbbd34ed4ca12d2f3163a64c31634f08994becb1f38914b799f3324cf28",
+      "solverCalls": 1016,
+      "corners": 6,
+      "cornersPlanned": 12,
+      "mc": 161,
+      "mcPlanned": 200
+    },
+    {
+      "id": "case2-tran",
+      "folder": "02-active-filter-ref",
+      "spec": "tran-ref-load.sim-spec.json",
+      "prompts": {
+        "zh": "TL431 基准瞬态，负载阶跃 0~4 mA，输出电压 4.93~5.07 V，-20℃~85℃，蒙特卡洛 200 次，E96 修复",
+        "en": "TL431 reference transient, load step 0 to 4 mA, output voltage 4.93 to 5.07 V, -20°C to 85°C, 200 Monte Carlo samples, E96 fix."
+      },
+      "analysis": "tran",
+      "probe": "v(VOUT_REF)",
+      "min": 4.93,
+      "max": 5.07,
+      "series": "E96",
+      "stepA": 0.004,
+      "status": "fail",
+      "inputDigest": "7c691f87ffeaca9e5afa6ab36db22790f352c8b991c85d5adacf49ba2c3a476c",
+      "solverCalls": 540,
+      "corners": 8,
+      "cornersPlanned": 12,
+      "mc": 155,
+      "mcPlanned": 200
+    }
+  ],
+  "providers": [
+    {
+      "provider": "offline-fallback",
+      "model": "offline",
+      "status": "pass",
+      "durationMs": 13,
+      "retries": 0,
+      "dualValidation": {
+        "passed": 6,
+        "total": 6,
+        "rate": 1
+      },
+      "semanticPasses": 6,
+      "verified": 3,
+      "failures": [],
+      "fallbacks": [],
+      "translations": [
+        {
+          "id": "case1-555-zh",
+          "mode": "offline-fallback",
+          "attempts": 0,
+          "fallback": false,
+          "valid": true,
+          "hits": [
+            "analysis",
+            "probe",
+            "window",
+            "temperature",
+            "samples",
+            "series",
+            "tolerance",
+            "boundary"
+          ],
+          "misses": [],
+          "codes": []
+        },
+        {
+          "id": "case1-555-en",
+          "mode": "offline-fallback",
+          "attempts": 0,
+          "fallback": false,
+          "valid": true,
+          "hits": [
+            "analysis",
+            "probe",
+            "window",
+            "temperature",
+            "samples",
+            "series",
+            "tolerance",
+            "boundary"
+          ],
+          "misses": [],
+          "codes": []
+        },
+        {
+          "id": "case2-ac-zh",
+          "mode": "offline-fallback",
+          "attempts": 0,
+          "fallback": false,
+          "valid": true,
+          "hits": [
+            "analysis",
+            "probe",
+            "window",
+            "temperature",
+            "samples",
+            "series",
+            "tolerance"
+          ],
+          "misses": [],
+          "codes": []
+        },
+        {
+          "id": "case2-ac-en",
+          "mode": "offline-fallback",
+          "attempts": 0,
+          "fallback": false,
+          "valid": true,
+          "hits": [
+            "analysis",
+            "probe",
+            "window",
+            "temperature",
+            "samples",
+            "series",
+            "tolerance"
+          ],
+          "misses": [],
+          "codes": []
+        },
+        {
+          "id": "case2-tran-zh",
+          "mode": "offline-fallback",
+          "attempts": 0,
+          "fallback": false,
+          "valid": true,
+          "hits": [
+            "analysis",
+            "probe",
+            "window",
+            "temperature",
+            "samples",
+            "series",
+            "loadStep"
+          ],
+          "misses": [],
+          "codes": []
+        },
+        {
+          "id": "case2-tran-en",
+          "mode": "offline-fallback",
+          "attempts": 0,
+          "fallback": false,
+          "valid": true,
+          "hits": [
+            "analysis",
+            "probe",
+            "window",
+            "temperature",
+            "samples",
+            "series",
+            "loadStep"
+          ],
+          "misses": [],
+          "codes": []
+        }
+      ],
+      "explanations": [
+        {
+          "id": "case1-555",
+          "mode": "offline-fallback",
+          "attempts": 0,
+          "fallback": false,
+          "grounding": "offline",
+          "cited": true,
+          "complete": true
+        },
+        {
+          "id": "case2-ac",
+          "mode": "offline-fallback",
+          "attempts": 0,
+          "fallback": false,
+          "grounding": "offline",
+          "cited": true,
+          "complete": true
+        },
+        {
+          "id": "case2-tran",
+          "mode": "offline-fallback",
+          "attempts": 0,
+          "fallback": false,
+          "grounding": "offline",
+          "cited": true,
+          "complete": true
+        }
+      ]
+    },
+    {
+      "provider": "deepseek",
+      "model": "deepseek-chat",
+      "status": "skipped",
+      "reason": "OFFLINE"
+    },
+    {
+      "provider": "dashscope",
+      "model": "qwen-plus",
+      "status": "skipped",
+      "reason": "OFFLINE"
+    },
+    {
+      "provider": "zhipu",
+      "model": "glm-4-flash",
+      "status": "skipped",
+      "reason": "OFFLINE"
+    },
+    {
+      "provider": "volcengine",
+      "model": "doubao-seed-1-6-250615",
+      "status": "skipped",
+      "reason": "OFFLINE"
+    },
+    {
+      "provider": "moonshot",
+      "model": "moonshot-v1-8k",
+      "status": "skipped",
+      "reason": "OFFLINE"
+    },
+    {
+      "provider": "minimax",
+      "model": "MiniMax-M2",
+      "status": "skipped",
+      "reason": "OFFLINE"
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-2.5-flash",
+      "status": "skipped",
+      "reason": "OFFLINE"
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-4o-mini",
+      "status": "skipped",
+      "reason": "OFFLINE"
+    },
+    {
+      "provider": "openai-compatible",
+      "model": "qwen2.5",
+      "status": "skipped",
+      "reason": "OFFLINE"
+    }
+  ]
+}
