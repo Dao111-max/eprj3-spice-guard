@@ -13,7 +13,7 @@ const system = [
   "按 targets 顺序逐项生成 limit，保留单位和时间窗，补齐 metric。负载阶跃的下、上限分别用 min、max，均值用 avg，分压用 value。",
   "将 fixed 中各字段原样放在根对象，禁止自行添加替代、模型、SPICE 指令、温漂或未知位号。禁止 description。",
   "仅在 samples 存在时构造 monteCarlo，其中 seed=20261219，samples 为指定数，vary 与 tolerances 相同。未披露的容差由本地加载。",
-  "boundarySearch 为 [{parameter:{kind:'temperature'} 或 {kind:'component',ref},min,max}]。",
+  "boundarySearch 为 [{parameter:{kind:'temperature'}、{kind:'supplyScale'} 或 {kind:'component',ref},min,max}]。",
   "只有指定搜索目标 search 时才按 corners 中对应的最小和最大值设置 boundarySearch。负载用 loadRef。",
   "有 repairRefs 时按要求的系列构造 fix 为 {series:'E24' 或 'E96',allowedRefs:repairRefs}。其余字段省略。",
 ].join("\n");

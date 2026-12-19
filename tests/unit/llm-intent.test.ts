@@ -129,3 +129,41 @@ test("L01 timer requires a real output net and only assumes a battery with the e
   assert.equal(spec.sources?.[0]?.posNet, "VDD_SW");
   assert.deepEqual(spec.sources?.[0]?.waveform, { kind: "dc", value: 5 });
 });
+
+test("L01 supply ranges keep minimum, nominal and maximum corners and use scale for boundaries", async () => {
+  const ref = await parse("examples/02-active-filter-ref/project");
+  const timer = await parse("examples/01-555-breathing/project");
+  for (const [board, request, lo, nominal, hi] of [
+    [ref, "TL431 supply 6.5 to 9.72V, output 4.93~5.07V, supply boundary", 6.5, 9, 9.72],
+    [ref, "TL431 VCC 8.28-9.72V, output 4.93~5.07V, critical VCC", 8.28, 9, 9.72],
+    [timer, "555 电池 3.4~4.2V，周期 2.7~5.5 s，搜索供电边界", 3.4, 3.7, 4.2],
+    [ref, "TL431 供电边界 6500 mV 到 9.72 V，标称 8 V，输出 4.93~5.07 V", 6.5, 8, 9.72],
+    [ref, "TL431 供电电压范围 6 至 8 伏，输出 4.93~5.07 V，电源边界", 6, 7, 8],
+  ] as const) {
+    const spec = translate(board, request);
+    assert.deepEqual(spec.sources?.[0]?.waveform, { kind: "dc", value: nominal });
+    assert.deepEqual(spec.corners?.supplyScale, [lo / nominal, 1, hi / nominal]);
+    assert.deepEqual(spec.boundarySearch, [{ parameter: { kind: "supplyScale" }, min: lo / nominal, max: hi / nominal }]);
+  }
+});
+
+test("L01 refuses ambiguous, duplicate and unmapped conditions even with a valid primary limit", async () => {
+  const ref = await parse("examples/02-active-filter-ref/project");
+  const timer = await parse("examples/01-555-breathing/project");
+  for (const suffix of [
+    "温度不低于 -20 °C", "temperature -20 to 85 F", "供电范围 6.5~9.72", "supply >= 6.5 V",
+    "supply 9 V, VCC 8 V", "电源 9.72~6.5 V", "电池 0~5 V", "供电边界", "供电 8~10 V，标称 6 V",
+    "负载不超过 2 kΩ", "负载范围", "纹波 10~20 mV", "current 0 to 2 mA", "电流 ≤ 20 mA",
+    "频率 1~2 kHz", "period 2 to 3 ms", "温度 -20~85°C, 90~100°C", "占空比 20~50%",
+    "负载阶跃 0~4mA，输出电流 0~1mA", "输出电压不低于 4.98V",
+    "温度 20~30°C，最小温度25度", "R_TOP ±0.5%，R_TOP ±1%", "检测峰峰值",
+  ]) {
+    const result = deterministicTranslateIntent(ref, "TL431 输出 4.93~5.07 V，" + suffix);
+    assert.equal(result.spec, undefined, suffix);
+    assert.ok(result.missingParameters.length, suffix);
+  }
+  assert.equal(deterministicTranslateIntent(ref, "TL431 纹波 20~50 mV").spec, undefined);
+  for (const suffix of ["LED 电流 ≥ 1mA", "输出 2~4V", "frequency 0.2~0.4 Hz", "负载 1~5kΩ"]) {
+    assert.equal(deterministicTranslateIntent(timer, "555 周期 2.7~5.5 s，" + suffix).spec, undefined, suffix);
+  }
+});

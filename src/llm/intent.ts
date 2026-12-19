@@ -2,7 +2,9 @@ import type {
   AnalysisSpec, BoundarySearchSpec, CircuitIR, ComponentIR, LimitSpec, SimSpec, SourceSpec,
 } from "../core/index.js";
 import { resolveBuiltInModel, resolveModelPinOrder } from "../spice/models.js";
-import { measurementTime, readBounds, readRange, readSampleCount, readVariations, type Range } from "./quantities.js";
+import {
+  Constraints, measurementTime, readBounds, readRange, readSampleCount, readSupply, readVariations, type Range,
+} from "./quantities.js";
 
 type Missing = { parameter: string; suggestion: string };
 interface Intent {
@@ -118,12 +120,13 @@ function analysisFor(stage: Stage, text: string, voltage: number): AnalysisSpec 
   return { kind: "tran", stepS: 0.00001, stopS: 0.005, uic: true };
 }
 
-function makeLimits(stage: Stage, text: string, analysis: AnalysisSpec): LimitSpec[] {
+function makeLimits(stage: Stage, constraints: Constraints, analysis: AnalysisSpec): LimitSpec[] {
+  const { remaining: text, consume } = constraints;
   const probe = `v(${stage.output})`;
   if (analysis.kind === "ac") {
     const target = text.split(/截止(?:频率)?|cut[ -]?off(?: frequency)?/i)[1];
-    const bounds = readBounds(target ?? "", "frequency") ??
-      (/扫频|扫描|sweep/i.test(text) ? undefined : readBounds(text, "frequency"));
+    const bounds = readBounds(target ?? "", "frequency", consume) ??
+      (/扫频|扫描|sweep/i.test(text) ? undefined : readBounds(text, "frequency", consume));
     return bounds ? [{ probe, metric: "cutoff-hz", ...bounds, unit: "Hz" }] : [];
   }
   if (stage.kind === "timer") {
@@ -131,16 +134,17 @@ function makeLimits(stage: Stage, text: string, analysis: AnalysisSpec): LimitSp
     if (!periodic && !/频率|frequen|hz|赫兹/i.test(text)) return [];
     const metric = periodic ? "period" : "frequency";
     const target = text.split(/周期|period|频率|frequency/i)[1];
-    const bounds = readBounds(target ?? "", metric) ?? readBounds(text, metric);
+    const bounds = readBounds(target ?? "", metric, consume) ?? readBounds(text, metric, consume);
     if (!bounds) return [];
     return [{ probe, metric, ...bounds, unit: metric === "period" ? "s" : "Hz", windowStartS: 4, windowEndS: 20 }];
   }
   // An input or supply sweep is not an output acceptance window.
   const target = text.split(/输出|output|vout(?:_\w+)?|\bv\([^)]*\)/i).at(-1)!;
-  const bounds = readBounds(target.split(/供电|电源|输入|VBAT|VCC|VDD|VIN\b|supply|input/i)[0]!, "voltage");
+  const output = target.split(/供电|电源|电池|输入|VBAT|VCC|VDD|VIN\b|supply|battery|input/i)[0]!;
+  const bounds = readBounds(output, "voltage", consume);
   if (!bounds) return [];
   if (stage.kind !== "reference") {
-    const atS = analysis.kind === "tran" ? measurementTime(text) ?? analysis.stopS : undefined;
+    const atS = analysis.kind === "tran" ? measurementTime(text, consume) ?? analysis.stopS : undefined;
     return [{ probe, metric: "value", ...bounds, unit: "V", atS }];
   }
   const window = { probe, unit: "V", windowStartS: 0.0002, windowEndS: 0.0028 };
@@ -151,8 +155,10 @@ function makeLimits(stage: Stage, text: string, analysis: AnalysisSpec): LimitSp
   return limits;
 }
 
-function loadStep(stage: Stage, text: string, ground: string, assumptions: string[]): SourceSpec | undefined {
-  const pulse = readRange(text, "current") ?? (stage.supply && { min: 0, max: 0.004 });
+function loadStep(stage: Stage, constraints: Constraints, ground: string, assumptions: string[]): SourceSpec | undefined {
+  const prefix = /(?:负载(?:电流)?阶跃|load[ -]?(?:current )?step)\s*(?:电流|current)?\s*[:=为]?\s*/i;
+  const pulse = readRange(constraints.remaining, "current", constraints.consume, prefix.source)
+    ?? (!prefix.test(constraints.remaining) && stage.supply && { min: 0, max: 0.004 });
   if (!pulse) return;
   const { min, max } = pulse;
   assumptions.push(`示例负载阶跃 ${min} → ${max} A，脉冲起点 0.8 ms，宽度 1 ms。`);
@@ -165,23 +171,28 @@ function loadStep(stage: Stage, text: string, ground: string, assumptions: strin
   };
 }
 
-function excitation(stage: Stage, text: string, ground: string, assumptions: string[], missing: Missing[]) {
+function excitation(stage: Stage, constraints: Constraints, ground: string, assumptions: string[], missing: Missing[]) {
   const { kind, input } = stage;
-  const setting = text.match(/(?:供电|电源|输入|VBAT|VCC|VDD|VIN\b|supply|input)\s*[:=为]?\s*(\d+(?:\.\d+)?)\s*V\b/i);
+  const text = constraints.remaining;
   const passive = kind === "rc" || kind === "divider";
-  const voltage = setting ? Number(setting[1]) : passive ? 5 : stage.supply;
-  if (voltage === undefined) {
-    missing.push({ parameter: "sources", suggestion: "请指定原理图的供电电压，例如供电 5 V。" });
+  const { voltage, scales, valid, explicit } = readSupply(text, passive ? 5 : stage.supply, constraints.consume);
+  if (voltage === undefined || voltage <= 0 || valid === false) {
+    missing.push({ parameter: "sources", suggestion: "请指定正供电电压，范围需递增且包含标称值。" });
     return;
   }
   const analysis = analysisFor(stage, text, voltage);
+  // .dc sweeps override the source value, and passive AC has no supply.
+  if ((analysis.kind === "dc" && scales) || (passive && analysis.kind === "ac" && explicit)) {
+    missing.push({ parameter: "sources", suggestion: "当前激励无法实现该供电要求，请改用瞬态分析或手写规格。" });
+    return;
+  }
   if (!(passive && analysis.kind === "ac")) assumptions.push(`按示例配置 ${analysis.kind} 分析，${input} 激励 ${voltage} V。`);
   const name = stage.battery ? "V_BAT" : passive ? "V1" : "V_CC";
   const sources: SourceSpec[] = [{ name, posNet: input, negNet: ground, kind: "voltage", waveform: { kind: "dc", value: voltage } }];
   if (stage.battery) {
     assumptions.push("电池放电模式，充电芯片 U1 断开，SW1 的 1、2 脚闭合。");
     return {
-      analysis, sources, substitutions: [
+      analysis, sources, scales, substitutions: [
         { ref: "U1", kind: "open" }, { ref: "SW1", kind: "short", pinMap: { "1": "1", "2": "2" } },
       ] as const,
     };
@@ -194,7 +205,7 @@ function excitation(stage: Stage, text: string, ground: string, assumptions: str
       const waveform = { kind: "pulse", initial: 0, pulsed: voltage, riseS: 1e-6, fallS: 1e-6, widthS: 0.01, periodS: 0.02 } as const;
       sources[0] = { ...sources[0]!, waveform };
     }
-    return { analysis, sources };
+    return { analysis, sources, scales };
   }
   if (stage.filterInput) {
     assumptions.push("滤波器输入偏置取电源电压的一半，交流分析使用 1 V 小信号。");
@@ -204,41 +215,61 @@ function excitation(stage: Stage, text: string, ground: string, assumptions: str
     });
   }
   if (kind === "reference") {
-    const pulse = loadStep(stage, text, ground, assumptions);
+    const pulse = loadStep(stage, constraints, ground, assumptions);
     if (!pulse) {
       missing.push({ parameter: "sources.current", suggestion: "请明确负载阶跃电流，例如 0~4 mA。" });
       return;
     }
     sources.push(pulse);
   }
-  return { analysis, sources };
+  return { analysis, sources, scales };
 }
 
-function boundaryRanges(text: string, temp: Range | undefined, load: Range | undefined, ref: string | undefined, missing: Missing[]) {
+interface Sweeps {
+  temp?: Range;
+  load?: Range;
+  scales?: Range;
+  ref?: string;
+}
+
+function boundaryRanges(text: string, { temp, load, scales, ref }: Sweeps, missing: Missing[]) {
   const searches: BoundarySearchSpec[] = [];
   if (!/边界|临界|二分|boundar|critical|bisect/i.test(text)) return searches;
   const loadTarget = /负载边界|临界负载|负载临界|load (?:boundar|threshold)|critical load|R_LOAD/i.test(text);
   const tempTarget = /温度边界|临界温度|高温边界|热边界|(?:temperature|thermal) boundar|critical temp/i.test(text);
-  if (loadTarget || (!tempTarget && load)) {
+  const supply = /(?:供电|电源|电池|输入|supply|battery|input|VCC|VDD|VBAT|VIN|supplyScale)(?:\s*(?:电压|voltage))?/i;
+  const supplyTarget = new RegExp(`${supply.source}\\s*(?:边界|临界|boundar)|(?:临界|critical)\\s*${supply.source}`, "i").test(text);
+  const infer = !loadTarget && !tempTarget && !supplyTarget;
+  if (infer && [temp, load, scales].filter(Boolean).length !== 1) {
+    missing.push({ parameter: "boundarySearch", suggestion: "请明确搜索目标和范围，可选供电、温度或负载电阻。" });
+    return searches;
+  }
+  if (loadTarget || (infer && load)) {
     if (load && ref) searches.push({ parameter: { kind: "component", ref }, ...load });
     else missing.push({ parameter: "boundarySearch.load", suggestion: "指定负载电阻及阻值搜索区间，例如 200~1000 Ω。" });
   }
-  if (tempTarget || (!loadTarget && !load)) {
+  if (tempTarget || (infer && temp)) {
     if (temp) searches.push({ parameter: { kind: "temperature" }, ...temp });
     else missing.push({ parameter: "boundarySearch.temperature", suggestion: "请注明温度搜索区间，例如 -20~85 ℃。" });
+  }
+  if (supplyTarget || (infer && scales)) {
+    if (scales) searches.push({ parameter: { kind: "supplyScale" }, ...scales });
+    else missing.push({ parameter: "boundarySearch.supplyScale", suggestion: "请注明供电搜索区间，例如供电 6.5~9.72 V。" });
   }
   return searches;
 }
 
-function sampling(ir: CircuitIR, stage: Stage, text: string, missing: Missing[], assumptions: string[]) {
-  const temp = readRange(text, "temperature");
-  const load = readRange(text, "load");
+function sampling(ir: CircuitIR, stage: Stage, text: string, constraints: Constraints, scales: Range | undefined,
+                  missing: Missing[], assumptions: string[]) {
+  const temp = readRange(constraints.remaining, "temperature", constraints.consume);
+  const prefix = /(?:R_LOAD|负载(?:电阻|阻值)?|load(?: resistance)?)\s*(?:范围|边界|临界|range|boundary)?\s*[:=为]?\s*/i;
+  const load = readRange(constraints.remaining, "load", constraints.consume, prefix.source);
   if (load && !stage.loadRef) missing.push({ parameter: "loadRef", suggestion: "请在工程中明确连接输出端的负载电阻。" });
   const temperatureC = temp && temp.min < 25 && temp.max > 25 ? [temp.min, 25, temp.max] : temp && [temp.min, temp.max];
-  const boundarySearch = boundaryRanges(text, temp, load, stage.loadRef, missing);
+  const boundarySearch = boundaryRanges(text, { temp, load, scales, ref: stage.loadRef }, missing);
   const samples = readSampleCount(text);
   const devices = stage.varyRefs.map(ref => ir.components.find(c => c.ref === ref)).filter((c): c is ComponentIR => !!c);
-  const { vary, unknown } = readVariations(text, devices);
+  const { vary, unknown } = readVariations(constraints.remaining, devices, constraints.consume);
   if (unknown) missing.push({ parameter: "tolerances", suggestion: "请核对容差位号，确保属于当前分析支路。" });
   if (samples === undefined && /蒙特卡[洛罗]|monte[ -]?carlo|\bmc\b/i.test(text)) {
     missing.push({ parameter: "monteCarlo.samples", suggestion: "请指定蒙特卡洛正整数样本数。" });
@@ -253,6 +284,7 @@ function sampling(ir: CircuitIR, stage: Stage, text: string, missing: Missing[],
     return [{ ref, values: [nominal * (1 - width), nominal * (1 + width)] }];
   });
   const corners = {
+    ...(scales && { supplyScale: [...new Set([scales.min, 1, scales.max])] }),
     ...(temperatureC && { temperatureC }),
     ...(load && { loadRef: stage.loadRef, loadOhm: [load.min, load.max] }),
     ...(componentExtrema.length && { componentExtrema }),
@@ -263,6 +295,23 @@ function sampling(ir: CircuitIR, stage: Stage, text: string, missing: Missing[],
     ...(vary.length && { tolerances: vary }),
     ...(samples !== undefined && { monteCarlo: { samples, seed: 20261219, vary } }),
   };
+}
+
+function checkConstraints(constraints: Constraints, limits: readonly LimitSpec[], corners: SimSpec["corners"], missing: Missing[]) {
+  const text = constraints.remaining;
+  const checks: [string, boolean][] = [
+    ["temperatureC", !corners?.temperatureC && /温度|temperature|\btemp\b/i.test(text)],
+    ["supplyScale", !corners?.supplyScale && /供电|电池|电源|VBAT|VCC|VDD|supply|battery/i.test(text)],
+    ["loadOhm", !corners?.loadOhm && /负载|load\b/i.test(text)],
+    ["current", /电流|current\b|\bi\(/i.test(text)],
+    ["period", !limits.some(l => l.metric === "period") && /周期|period\b/i.test(text)],
+    ["frequency", !limits.some(l => l.metric === "frequency" || l.metric === "cutoff-hz") && /频率|frequency\b/i.test(text)],
+    ["voltage", !limits.some(l => l.unit === "V") && /输出电压|output voltage/i.test(text)],
+    ["unhandledConstraints", constraints.hasUnmappedNumbers() || /纹波|峰峰值|占空比|ripple|peak[ -]to[ -]peak|duty cycle/i.test(text)],
+  ];
+  for (const [parameter, unmapped] of checks) {
+    if (unmapped) missing.push({ parameter, suggestion: "存在无法映射的约束，请核对目标、范围与单位，或手动补充 SimSpec。" });
+  }
 }
 
 /** Pure offline draft. The shared validator decides whether the draft may be returned. */
@@ -278,17 +327,20 @@ export function buildIntent(ir: CircuitIR, prompt: string): Intent {
     missingParameters.push({ parameter: "probe", suggestion: "请确认目标电路和输出网络，并用 v(网络名) 标注探针。" });
   }
   if (!ground || !stage) return { missingParameters, assumptions };
-  const setup = excitation(stage, text, ground, assumptions, missingParameters);
-  if (!setup) return { missingParameters, assumptions };
+  const constraints = new Constraints(text);
+  const excitationPlan = excitation(stage, constraints, ground, assumptions, missingParameters);
+  if (!excitationPlan) return { missingParameters, assumptions };
+  const { scales, ...setup } = excitationPlan;
   if ((/\bac\b|交流/i.test(text) && setup.analysis.kind !== "ac") ||
       (/\btran(?:sient)?\b|瞬态/i.test(text) && setup.analysis.kind !== "tran")) {
     missingParameters.push({ parameter: "analysis", suggestion: "请核对分析类型，截止频率用交流，周期和负载阶跃用瞬态。" });
   }
-  const limits = makeLimits(stage, text, setup.analysis);
+  const limits = makeLimits(stage, constraints, setup.analysis);
   if (!limits.length) {
     missingParameters.push({ parameter: "limits", suggestion: "请给出周期、频率、截止频率或输出电压的验收范围及单位。" });
   }
-  const sweeps = sampling(ir, stage, text, missingParameters, assumptions);
+  const sweeps = sampling(ir, stage, text, constraints, scales, missingParameters, assumptions);
+  checkConstraints(constraints, limits, sweeps.corners, missingParameters);
   const series = text.match(/E(?:24|96)\b/i)?.[0]?.toUpperCase() as "E24" | "E96" | undefined;
   const refs = text.match(/(?:修复|修改|调整|fix|change|tune)\s*([RC](?:\d+|_[\w]+))\b/i)?.[1];
   const allowedRefs = refs ? [refs.toUpperCase()] : stage.fixRefs;
