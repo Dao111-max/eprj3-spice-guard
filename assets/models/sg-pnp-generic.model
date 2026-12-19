@@ -1,0 +1,7 @@
+* ============================================================================
+* SpiceGuard Built-in Model: SG_PNP_GENERIC (General-Purpose PNP BJT)
+* Source attribution: SpiceGuard project (MIT License), Gummel-Poon SPICE3
+*   parameters representative of 2N3906 / S8550 small-signal PNP transistors.
+* Pin order: C B E | Parameters: IS=1e-14 A, BF=200, VAF=100 V, RB=10, RC=1, RE=0.5.
+* ============================================================================
+.model SG_PNP_GENERIC PNP(IS=1e-14 BF=200 VAF=100 RB=10 RC=1 RE=0.5)

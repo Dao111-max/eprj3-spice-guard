@@ -1,0 +1,29 @@
+* ============================================================================
+* SpiceGuard Built-in Macromodel: SG_TL431 (Programmable Shunt Regulator)
+* Source attribution: SpiceGuard project (MIT License), behavioral macromodel
+*   calibrated to Texas Instruments TL431 / TL431I datasheet specifications
+*   (Vref = 2.495 V @ 25C, Iref ~ 2 uA, Z_KA ~ 0.2 Ohm, I_K max ~ 100-150 mA,
+*    unidirectional cathode shunt conduction, realistic thermal Vref drift).
+* Port order:
+*   1:REF  2:A (Anode)  3:K (Cathode)
+* Key design parameters:
+*   - Reference: Iref=1 mA into Rref=2495 Ohm (tc1=-100 ppm/C) -> 2.495 V at
+*     tnom=25C with monotonic ~-0.25 mV/C drift (~26 mV across -20C..+85C).
+*   - Reference bias: Rin=1.25 MOhm (~2.0 uA at 2.495 V, matching datasheet).
+*   - Compensation: Rcomp=1 kOhm, Ccomp=200 pF (tau=0.2 us) + Cka=50 pF for
+*     clean convergence in .op, .dc, and .tran load-step simulations.
+*   - Unidirectional clamp: softplus error activation + tanh(V(K,A)) compliance
+*     conducts ONLY when V(REF,A) >= Vref and V(K,A) > 0; zero reverse shunt
+*     sourcing when V(REF,A) < Vref and never pulls cathode below anode.
+* ============================================================================
+.subckt SG_TL431 REF A K
+Iref A ref_int DC 1m
+Rref ref_int A 2495 tc1=-1e-4
+Rin REF A 1.25meg
+Berr err_drv A V = V(REF, A) - V(ref_int, A)
+Rcomp err_drv err_f 1k
+Ccomp err_f A 200p
+Bshunt K A I = 0.15 * tanh((10 * 0.5 * (V(err_f, A) + sqrt(V(err_f, A) * V(err_f, A) + 2.5e-7))) / 0.15) * (0.5 * (1 + tanh(V(K, A) / 0.05))) * tanh(V(K, A) / 0.25)
+Rka K A 10meg
+Cka K A 50p
+.ends SG_TL431

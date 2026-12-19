@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "license": "MIT",
+  "models": [
+    {
+      "id": "NE555",
+      "spiceModelName": "SG_NE555",
+      "file": "sg-ne555.subckt",
+      "kind": "subckt",
+      "source": "SpiceGuard behavioral macromodel calibrated to TI TLC555 / NE555 datasheet",
+      "ports": ["GND", "TRIG", "OUT", "RESET", "CONT", "THRES", "DISCH", "VCC"]
+    },
+    {
+      "id": "TL431",
+      "spiceModelName": "SG_TL431",
+      "file": "sg-tl431.subckt",
+      "kind": "subckt",
+      "source": "SpiceGuard behavioral macromodel calibrated to TI TL431 / TL431I datasheet",
+      "ports": ["REF", "A", "K"]
+    },
+    {
+      "id": "OPAMP_5PIN",
+      "spiceModelName": "SG_OPAMP_5PIN",
+      "file": "sg-opamp-5pin.subckt",
+      "kind": "subckt",
+      "source": "SpiceGuard single-pole 1 MHz GBW rail-clamped behavioral macromodel (LM358 / MCP6001 class)",
+      "ports": ["INP", "INN", "VCC", "VEE", "OUT"]
+    },
+    {
+      "id": "OPAMP_DUAL_8PIN",
+      "spiceModelName": "SG_OPAMP_DUAL_8PIN",
+      "file": "sg-opamp-dual-8pin.subckt",
+      "kind": "subckt",
+      "source": "SpiceGuard dual-channel 1 MHz GBW rail-clamped behavioral macromodel (LM358 / TL072 / MCP6002 class)",
+      "ports": ["OUTA", "INNA", "INPA", "VEE", "INPB", "INNB", "OUTB", "VCC"]
+    },
+    {
+      "id": "D",
+      "spiceModelName": "SG_D_GENERIC",
+      "file": "sg-d-generic.model",
+      "kind": "model",
+      "source": "SpiceGuard standard SPICE3 silicon switching diode parameters (1N4148 class)"
+    },
+    {
+      "id": "LED",
+      "spiceModelName": "SG_LED_GENERIC",
+      "file": "sg-led-generic.model",
+      "kind": "model",
+      "source": "SpiceGuard standard SPICE3 indicator LED parameters (Vf ~ 2.0 V)"
+    },
+    {
+      "id": "NPN",
+      "spiceModelName": "SG_NPN_GENERIC",
+      "file": "sg-npn-generic.model",
+      "kind": "model",
+      "source": "SpiceGuard standard SPICE3 Gummel-Poon NPN parameters (2N3904 / S8050 class)"
+    },
+    {
+      "id": "PNP",
+      "spiceModelName": "SG_PNP_GENERIC",
+      "file": "sg-pnp-generic.model",
+      "kind": "model",
+      "source": "SpiceGuard standard SPICE3 Gummel-Poon PNP parameters (2N3906 / S8550 class)"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+* ============================================================================
+* SpiceGuard Built-in Model: SG_D_GENERIC (General-Purpose Silicon Diode)
+* Source attribution: SpiceGuard project (MIT License), standard SPICE3 diode
+*   parameters representative of 1N4148 small-signal silicon switching diode.
+* Parameters: IS=2.52 nA, RS=0.568 Ohm, N=1.752, BV=75 V, IBV=5 uA.
+* ============================================================================
+.model SG_D_GENERIC D(IS=2.52e-9 RS=0.568 N=1.752 BV=75 IBV=5e-6)

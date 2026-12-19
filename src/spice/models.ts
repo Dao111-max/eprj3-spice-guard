@@ -1,3 +1,6 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   isMlccDielectric,
   type ComponentIR,
@@ -34,6 +37,7 @@ export interface SpiceModelDescriptor {
   readonly allowUnorderedPassive?: boolean;
   readonly requirePowerPins?: boolean;
   readonly fixedPackagePinNumbers?: boolean;
+  readonly assetFile?: string;
   readonly spiceDefinition?: string;
 }
 
@@ -180,58 +184,75 @@ export function evaluateMlccTempFactor(dielectric: MlccDielectric, tempC: number
   return 1.0;
 }
 
-const BUILTIN_OPAMP_5PIN_SUBCKT = [
-  ".subckt SG_OPAMP_5PIN INP INN VCC VEE OUT",
-  "Rin INP INN 10meg",
-  "Egain mid VEE INP INN 1e5",
-  "Rpole mid buf 1k",
-  "Cpole buf VEE 15.9u",
-  "Eout out_int VEE buf VEE 1",
-  "Rout out_int OUT 50",
-  "Rsup VCC VEE 100k",
-  ".ends SG_OPAMP_5PIN",
-].join("\n");
+const MODEL_ASSET_RELATIVE_CANDIDATES = [
+  "./assets/models/",
+  "../assets/models/",
+  "../../assets/models/",
+] as const;
 
-const BUILTIN_OPAMP_DUAL_8PIN_SUBCKT = [
-  ".subckt SG_OPAMP_DUAL_8PIN OUTA INNA INPA VEE INPB INNB OUTB VCC",
-  "RinA INPA INNA 10meg",
-  "EgainA midA VEE INPA INNA 1e5",
-  "RpoleA midA bufA 1k",
-  "CpoleA bufA VEE 15.9u",
-  "EoutA out_intA VEE bufA VEE 1",
-  "RoutA out_intA OUTA 50",
-  "RinB INPB INNB 10meg",
-  "EgainB midB VEE INPB INNB 1e5",
-  "RpoleB midB bufB 1k",
-  "CpoleB bufB VEE 15.9u",
-  "EoutB out_intB VEE bufB VEE 1",
-  "RoutB out_intB OUTB 50",
-  "Rsup VCC VEE 100k",
-  ".ends SG_OPAMP_DUAL_8PIN",
-].join("\n");
+let cachedModelAssetsDir: string | undefined;
+const modelAssetCache = new Map<string, string>();
 
-const BUILTIN_TL431_SUBCKT = [
-  ".subckt SG_TL431 REF A K",
-  "Vref ref_int A DC 2.495",
-  "Rin REF A 1meg",
-  "Gshunt K A REF ref_int 1",
-  "Rshunt K A 100k",
-  ".ends SG_TL431",
-].join("\n");
+/**
+ * Resolves the built-in SPICE model assets directory relative to `import.meta.url`.
+ * Works identically in dev (`src/spice/models.ts` via `tsx`), built `dist/` (`dist/assets/models/`),
+ * and installed npm packages (`assets/models/`).
+ */
+export function resolveModelAssetsDir(): string {
+  if (cachedModelAssetsDir !== undefined) {
+    return cachedModelAssetsDir;
+  }
 
-const BUILTIN_NE555_SUBCKT = [
-  ".subckt SG_NE555 GND TRIG OUT RESET CONT THRES DISCH VCC",
-  "Rdiv1 VCC CONT 5k",
-  "Rdiv2 CONT trig_ref 5k",
-  "Rdiv3 trig_ref GND 5k",
-  "Rtrig TRIG GND 10meg",
-  "Rthres THRES GND 10meg",
-  "Rreset RESET VCC 100k",
-  "Eout out_int GND VCC GND 0.5",
-  "Rout out_int OUT 100",
-  "Rdisch DISCH GND 100k",
-  ".ends SG_NE555",
-].join("\n");
+  const checked: string[] = [];
+  for (const rel of MODEL_ASSET_RELATIVE_CANDIDATES) {
+    const dirPath = fileURLToPath(new URL(rel, import.meta.url));
+    checked.push(dirPath);
+    if (existsSync(join(dirPath, "manifest.json")) || existsSync(join(dirPath, "sg-ne555.subckt"))) {
+      cachedModelAssetsDir = dirPath;
+      return dirPath;
+    }
+  }
+
+  throw new Error(
+    `Unable to locate SpiceGuard model assets directory via import.meta.url (${import.meta.url}). Checked: ${checked.join(", ")}`
+  );
+}
+
+/**
+ * Loads a built-in `.subckt` or `.model` text asset from `assets/models/` with LF normalization.
+ */
+export function loadModelAsset(filename: string): string {
+  const cached = modelAssetCache.get(filename);
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const fullPath = join(resolveModelAssetsDir(), filename);
+  if (!existsSync(fullPath)) {
+    throw new Error(`Missing SpiceGuard SPICE model asset: ${fullPath}`);
+  }
+
+  const text = readFileSync(fullPath, "utf8")
+    .replace(/^\uFEFF/, "")
+    .replace(/\r\n?/g, "\n")
+    .trim();
+
+  if (!text) {
+    throw new Error(`SpiceGuard SPICE model asset is empty: ${fullPath}`);
+  }
+
+  modelAssetCache.set(filename, text);
+  return text;
+}
+
+const BUILTIN_D_GENERIC_MODEL = loadModelAsset("sg-d-generic.model");
+const BUILTIN_LED_GENERIC_MODEL = loadModelAsset("sg-led-generic.model");
+const BUILTIN_NPN_GENERIC_MODEL = loadModelAsset("sg-npn-generic.model");
+const BUILTIN_PNP_GENERIC_MODEL = loadModelAsset("sg-pnp-generic.model");
+const BUILTIN_OPAMP_5PIN_SUBCKT = loadModelAsset("sg-opamp-5pin.subckt");
+const BUILTIN_OPAMP_DUAL_8PIN_SUBCKT = loadModelAsset("sg-opamp-dual-8pin.subckt");
+const BUILTIN_TL431_SUBCKT = loadModelAsset("sg-tl431.subckt");
+const BUILTIN_NE555_SUBCKT = loadModelAsset("sg-ne555.subckt");
 
 export const BUILTIN_SPICE_MODELS: readonly SpiceModelDescriptor[] = [
   {
@@ -321,7 +342,8 @@ export const BUILTIN_SPICE_MODELS: readonly SpiceModelDescriptor[] = [
       { spiceIndex: 1, canonicalName: "A", aliases: ["A", "ANODE", "+", "POS", "P"], role: "signal" },
       { spiceIndex: 2, canonicalName: "K", aliases: ["K", "C", "CATHODE", "-", "NEG", "N"], role: "signal" },
     ],
-    spiceDefinition: ".model SG_D_GENERIC D(IS=2.52e-9 RS=0.568 N=1.752 BV=75 IBV=5e-6)",
+    assetFile: "sg-d-generic.model",
+    spiceDefinition: BUILTIN_D_GENERIC_MODEL,
   },
   {
     id: "LED",
@@ -333,7 +355,8 @@ export const BUILTIN_SPICE_MODELS: readonly SpiceModelDescriptor[] = [
       { spiceIndex: 1, canonicalName: "A", aliases: ["A", "ANODE", "+", "POS", "P"], role: "signal" },
       { spiceIndex: 2, canonicalName: "K", aliases: ["K", "C", "CATHODE", "-", "NEG", "N"], role: "signal" },
     ],
-    spiceDefinition: ".model SG_LED_GENERIC D(IS=1e-18 RS=5 N=2.2 BV=5 IBV=10u)",
+    assetFile: "sg-led-generic.model",
+    spiceDefinition: BUILTIN_LED_GENERIC_MODEL,
   },
   {
     id: "NPN",
@@ -359,7 +382,8 @@ export const BUILTIN_SPICE_MODELS: readonly SpiceModelDescriptor[] = [
       { spiceIndex: 2, canonicalName: "B", aliases: ["B", "BASE"], role: "signal" },
       { spiceIndex: 3, canonicalName: "E", aliases: ["E", "EMI", "EMITTER"], role: "signal" },
     ],
-    spiceDefinition: ".model SG_NPN_GENERIC NPN(IS=1e-14 BF=200 VAF=100 RB=10 RC=1 RE=0.5)",
+    assetFile: "sg-npn-generic.model",
+    spiceDefinition: BUILTIN_NPN_GENERIC_MODEL,
   },
   {
     id: "PNP",
@@ -385,7 +409,8 @@ export const BUILTIN_SPICE_MODELS: readonly SpiceModelDescriptor[] = [
       { spiceIndex: 2, canonicalName: "B", aliases: ["B", "BASE"], role: "signal" },
       { spiceIndex: 3, canonicalName: "E", aliases: ["E", "EMI", "EMITTER"], role: "signal" },
     ],
-    spiceDefinition: ".model SG_PNP_GENERIC PNP(IS=1e-14 BF=200 VAF=100 RB=10 RC=1 RE=0.5)",
+    assetFile: "sg-pnp-generic.model",
+    spiceDefinition: BUILTIN_PNP_GENERIC_MODEL,
   },
   {
     id: "NE555",
@@ -402,9 +427,10 @@ export const BUILTIN_SPICE_MODELS: readonly SpiceModelDescriptor[] = [
       { spiceIndex: 4, expectedPinNumber: "4", canonicalName: "RESET", aliases: ["RESET", "RST", "~RESET", "/RESET", "~RST", "/RST", "MR"], role: "signal" },
       { spiceIndex: 5, expectedPinNumber: "5", canonicalName: "CONT", aliases: ["CONT", "CV", "CTRL", "CONTROL", "VCONT", "CVOLT"], role: "signal", optional: true },
       { spiceIndex: 6, expectedPinNumber: "6", canonicalName: "THRES", aliases: ["THRES", "THR", "THRESH", "THRESHOLD"], role: "signal" },
-      { spiceIndex: 7, expectedPinNumber: "7", canonicalName: "DISCH", aliases: ["DISCH", "DIS", "DISCHARGE", "DISC"], role: "signal" },
+      { spiceIndex: 7, expectedPinNumber: "7", canonicalName: "DISCH", aliases: ["DISCH", "DIS", "DISCHARGE", "DISC"], role: "signal", optional: true },
       { spiceIndex: 8, expectedPinNumber: "8", canonicalName: "VCC", aliases: ["VCC", "VDD", "V+", "VS", "VCC+"], role: "power" },
     ],
+    assetFile: "sg-ne555.subckt",
     spiceDefinition: BUILTIN_NE555_SUBCKT,
   },
   {
@@ -421,6 +447,7 @@ export const BUILTIN_SPICE_MODELS: readonly SpiceModelDescriptor[] = [
       { spiceIndex: 4, canonicalName: "VEE", aliases: ["VEE", "VSS", "V-", "VS-", "VCC-", "VN", "GND", "NEG_SUPPLY"], role: "ground" },
       { spiceIndex: 5, canonicalName: "OUT", aliases: ["OUT", "VOUT", "OUTPUT", "OUT1", "OUTA"], role: "signal" },
     ],
+    assetFile: "sg-opamp-5pin.subckt",
     spiceDefinition: BUILTIN_OPAMP_5PIN_SUBCKT,
   },
   {
@@ -435,12 +462,13 @@ export const BUILTIN_SPICE_MODELS: readonly SpiceModelDescriptor[] = [
       { spiceIndex: 1, expectedPinNumber: "1", canonicalName: "OUTA", aliases: ["OUTA", "OUT1", "1OUT", "OUT_A"], role: "signal" },
       { spiceIndex: 2, expectedPinNumber: "2", canonicalName: "INA-", aliases: ["INA-", "IN1-", "1IN-", "INNA", "IN1_N"], role: "signal" },
       { spiceIndex: 3, expectedPinNumber: "3", canonicalName: "INA+", aliases: ["INA+", "IN1+", "1IN+", "INPA", "IN1_P"], role: "signal" },
-      { spiceIndex: 4, expectedPinNumber: "4", canonicalName: "VEE", aliases: ["VEE", "VSS", "GND", "V-", "VCC-"], role: "ground" },
+      { spiceIndex: 4, expectedPinNumber: "4", canonicalName: "VEE", aliases: ["VEE", "VSS", "GND", "V-", "VS-", "VCC-"], role: "ground" },
       { spiceIndex: 5, expectedPinNumber: "5", canonicalName: "INB+", aliases: ["INB+", "IN2+", "2IN+", "INPB", "IN2_P"], role: "signal" },
       { spiceIndex: 6, expectedPinNumber: "6", canonicalName: "INB-", aliases: ["INB-", "IN2-", "2IN-", "INNB", "IN2_N"], role: "signal" },
       { spiceIndex: 7, expectedPinNumber: "7", canonicalName: "OUTB", aliases: ["OUTB", "OUT2", "2OUT", "OUT_B"], role: "signal" },
-      { spiceIndex: 8, expectedPinNumber: "8", canonicalName: "VCC", aliases: ["VCC", "VDD", "V+", "VCC+"], role: "power" },
+      { spiceIndex: 8, expectedPinNumber: "8", canonicalName: "VCC", aliases: ["VCC", "VDD", "V+", "VS+", "VCC+"], role: "power" },
     ],
+    assetFile: "sg-opamp-dual-8pin.subckt",
     spiceDefinition: BUILTIN_OPAMP_DUAL_8PIN_SUBCKT,
   },
   {
@@ -451,9 +479,10 @@ export const BUILTIN_SPICE_MODELS: readonly SpiceModelDescriptor[] = [
     aliases: ["TL431", "TL431A", "TL431B", "TL431I", "AZ431", "LM431", "KA431"],
     pins: [
       { spiceIndex: 1, canonicalName: "REF", aliases: ["REF", "R", "VREF", "ADJ"], role: "signal" },
-      { spiceIndex: 2, canonicalName: "A", aliases: ["A", "ANODE", "GND", "-"], role: "ground" },
-      { spiceIndex: 3, canonicalName: "K", aliases: ["K", "C", "CATHODE", "+"], role: "signal" },
+      { spiceIndex: 2, canonicalName: "A", aliases: ["A", "ANOD", "ANODE", "GND", "-"], role: "ground" },
+      { spiceIndex: 3, canonicalName: "K", aliases: ["K", "C", "CATH", "CATHODE", "+"], role: "signal" },
     ],
+    assetFile: "sg-tl431.subckt",
     spiceDefinition: BUILTIN_TL431_SUBCKT,
   },
 ];

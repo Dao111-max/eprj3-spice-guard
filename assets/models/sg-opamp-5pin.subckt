@@ -1,0 +1,31 @@
+* ============================================================================
+* SpiceGuard Built-in Macromodel: SG_OPAMP_5PIN (1 MHz GBW Rail-Clamped Op-Amp)
+* Source attribution: SpiceGuard project (MIT License), single-pole behavioral
+*   macromodel inspired by Boyle et al. and calibrated to general-purpose
+*   1 MHz operational amplifiers (LM358 / MCP6001 / TL071 class).
+* Port order:
+*   1:INP (IN+)  2:INN (IN-)  3:VCC  4:VEE  5:OUT
+* Key design parameters:
+*   - Input impedance: Rin=10 MOhm differential, 100 MOhm common-mode to vmid.
+*   - Gain & bandwidth: Gm=1 mS (slew-limited at 0.5 mA -> SR ~ 3.14 V/us),
+*     Rpole=100 MOhm, Cpole=159.155 pF -> A0=100 dB (1e5), fp=10 Hz,
+*     GBW=1.000 MHz.
+*   - Supply-rail clamping: smooth temperature-independent softplus clamp on
+*     dominant-pole node (anti-windup) keeps output strictly inside [VEE, VCC]
+*     during .tran overdrive while introducing negligible (<1e-10 S) loading
+*     across [VEE+0.1V, VCC-0.1V] for exact linear .ac small-signal response.
+*   - Output impedance: Rout=50 Ohm open-loop.
+* ============================================================================
+.subckt SG_OPAMP_5PIN INP INN VCC VEE OUT
+Rin INP INN 10meg
+RicmP INP vmid 100meg
+RicmN INN vmid 100meg
+Rsup1 VCC vmid 50k
+Rsup2 vmid VEE 50k
+Bgain vmid comp I = 5e-4 * tanh(V(INP, INN) / 0.5)
+Rpole comp vmid 100meg
+Cpole comp vmid 159.155p
+Bclamp comp vmid I = 0.1 * 0.5 * ((V(comp, VCC) + 0.015) + sqrt((V(comp, VCC) + 0.015) * (V(comp, VCC) + 0.015) + 1e-10)) - 0.1 * 0.5 * ((V(VEE, comp) + 0.015) + sqrt((V(VEE, comp) + 0.015) * (V(VEE, comp) + 0.015) + 1e-10))
+Eout out_int vmid comp vmid 1
+Rout out_int OUT 50
+.ends SG_OPAMP_5PIN

@@ -1,0 +1,7 @@
+* ============================================================================
+* SpiceGuard Built-in Model: SG_NPN_GENERIC (General-Purpose NPN BJT)
+* Source attribution: SpiceGuard project (MIT License), Gummel-Poon SPICE3
+*   parameters representative of 2N3904 / S8050 small-signal NPN transistors.
+* Pin order: C B E | Parameters: IS=1e-14 A, BF=200, VAF=100 V, RB=10, RC=1, RE=0.5.
+* ============================================================================
+.model SG_NPN_GENERIC NPN(IS=1e-14 BF=200 VAF=100 RB=10 RC=1 RE=0.5)

@@ -1,0 +1,7 @@
+* ============================================================================
+* SpiceGuard Built-in Model: SG_LED_GENERIC (Indicator LED)
+* Source attribution: SpiceGuard project (MIT License), standard SPICE3 diode
+*   parameters representative of 0805 visible indicator LED (Vf ~ 1.9-2.1 V).
+* Parameters: IS=1e-18 A, RS=5 Ohm, N=2.2, BV=5 V, IBV=10 uA.
+* ============================================================================
+.model SG_LED_GENERIC D(IS=1e-18 RS=5 N=2.2 BV=5 IBV=10u)

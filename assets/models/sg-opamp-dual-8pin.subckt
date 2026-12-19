@@ -1,0 +1,37 @@
+* ============================================================================
+* SpiceGuard Built-in Macromodel: SG_OPAMP_DUAL_8PIN (Dual 1 MHz Rail-Clamped)
+* Source attribution: SpiceGuard project (MIT License), dual-channel 1 MHz GBW
+*   behavioral macromodel calibrated to standard 8-pin dual op-amps
+*   (LM358 / TL072 / MCP6002 / NE5532 DIP-8 / SOIC-8 pinout).
+* Port order (DIP-8 / SOIC-8):
+*   1:OUTA  2:INNA  3:INPA  4:VEE  5:INPB  6:INNB  7:OUTB  8:VCC
+* Key design parameters (per channel):
+*   - Input impedance: Rin=10 MOhm differential, 100 MOhm common-mode to vmid.
+*   - Gain & bandwidth: A0=100 dB (1e5), fp=10 Hz, GBW=1.000 MHz, SR ~ 3.14 V/us.
+*   - Supply-rail clamping: smooth temperature-independent anti-windup clamp
+*     strictly inside [VEE, VCC], preserving linear .ac response in active
+*     region [VEE+0.1V, VCC-0.1V] across -55C..+125C.
+*   - Output impedance: Rout=50 Ohm open-loop per channel.
+* ============================================================================
+.subckt SG_OPAMP_DUAL_8PIN OUTA INNA INPA VEE INPB INNB OUTB VCC
+Rsup1 VCC vmid 50k
+Rsup2 vmid VEE 50k
+RinA INPA INNA 10meg
+RicmPA INPA vmid 100meg
+RicmNA INNA vmid 100meg
+BgainA vmid compA I = 5e-4 * tanh(V(INPA, INNA) / 0.5)
+RpoleA compA vmid 100meg
+CpoleA compA vmid 159.155p
+BclampA compA vmid I = 0.1 * 0.5 * ((V(compA, VCC) + 0.015) + sqrt((V(compA, VCC) + 0.015) * (V(compA, VCC) + 0.015) + 1e-10)) - 0.1 * 0.5 * ((V(VEE, compA) + 0.015) + sqrt((V(VEE, compA) + 0.015) * (V(VEE, compA) + 0.015) + 1e-10))
+EoutA out_intA vmid compA vmid 1
+RoutA out_intA OUTA 50
+RinB INPB INNB 10meg
+RicmPB INPB vmid 100meg
+RicmNB INNB vmid 100meg
+BgainB vmid compB I = 5e-4 * tanh(V(INPB, INNB) / 0.5)
+RpoleB compB vmid 100meg
+CpoleB compB vmid 159.155p
+BclampB compB vmid I = 0.1 * 0.5 * ((V(compB, VCC) + 0.015) + sqrt((V(compB, VCC) + 0.015) * (V(compB, VCC) + 0.015) + 1e-10)) - 0.1 * 0.5 * ((V(VEE, compB) + 0.015) + sqrt((V(VEE, compB) + 0.015) * (V(VEE, compB) + 0.015) + 1e-10))
+EoutB out_intB vmid compB vmid 1
+RoutB out_intB OUTB 50
+.ends SG_OPAMP_DUAL_8PIN

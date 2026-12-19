@@ -20,10 +20,11 @@
   },
   "files": [
     "dist",
-    "schemas"
+    "schemas",
+    "assets"
   ],
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && node scripts/prepare-assets.mjs",
     "typecheck": "tsc --noEmit",
     "dev": "tsx src/cli.ts",
     "test": "node scripts/run-tests.mjs",
