@@ -2,13 +2,16 @@
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { explanationMarkdown, runLlmCommand } from "./llm/cli.js";
 import {
   SpiceSimulationError,
   WasmSpiceSolver,
   analyzeProject,
   createDiagnostic,
+  explainAnalysisResult,
   findVariable,
   fixProject,
+  isLlmProviderName,
   probeEdaClient,
   validateProject,
   type AnalysisResult,
@@ -46,7 +49,9 @@ Usage:
   spice-guard doctor [--json]
   spice-guard sim <netlist-path> [--json] [--timeout <ms>]
   spice-guard validate <eprj3> [--spec <json>] [--json]
-  spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>]
+  spice-guard spec <eprj3> --prompt <text> [--provider <id|auto|offline>] [--model <name>] [--base-url <url>] [--strict-online] [--out <sim-spec.json>] [--json]
+  spice-guard explain <result.json> [--provider <id|auto|offline>] [--model <name>] [--base-url <url>] [--strict-online] [--out <file.md>] [--json]
+  spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>] [--explain] [--provider <id|auto|offline>]
   spice-guard fix <eprj3> --spec <json> [--out-project <copy>] [--confirm|--yes] [--verify] [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--concurrency <n>] [--strict-part-match] [--skip-reconcile] [--headless] [--timeout <ms>]
   spice-guard --help | -h
   spice-guard --version | -v`);
@@ -391,7 +396,7 @@ function printAnalysisResultHuman(result: AnalysisResult): void {
 
 async function runAnalyzeCommand(args: string[]): Promise<number> {
   const usageHint =
-    "Usage: spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>]";
+    "Usage: spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>] [--explain] [--provider <id|auto|offline>]";
 
   let asJson = false;
   let specPath: string | undefined;
@@ -399,6 +404,8 @@ async function runAnalyzeCommand(args: string[]): Promise<number> {
   let htmlPath: string | undefined;
   let mcSamples: number | undefined;
   let proposeFixesFlag = false;
+  let explain = false;
+  let provider = "offline";
   let concurrency: number | undefined;
   let timeoutMs: number | undefined;
   let projectPath: string | undefined;
@@ -411,6 +418,11 @@ async function runAnalyzeCommand(args: string[]): Promise<number> {
       asJson = true;
     } else if (token === "--propose-fixes") {
       proposeFixesFlag = true;
+    } else if (token === "--explain") {
+      explain = true;
+    } else if (token === "--provider") {
+      provider = args[++i] ?? "";
+      if (!isLlmProviderName(provider)) usageError = "Invalid --provider.";
     } else if (token === "--spec") {
       const next = args[++i];
       if (!next || next.startsWith("-")) {
@@ -526,10 +538,12 @@ async function runAnalyzeCommand(args: string[]): Promise<number> {
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
   });
 
+  const explanation = explain ? await explainAnalysisResult(result, { provider }) : undefined;
   if (asJson) {
-    console.log(JSON.stringify(result, null, 2));
+    console.log(JSON.stringify(explanation ? { ...result, explanation } : result, null, 2));
   } else {
     printAnalysisResultHuman(result);
+    if (explanation) console.log(explanationMarkdown(explanation));
   }
 
   return result.exitCode;
@@ -1004,6 +1018,11 @@ async function main(): Promise<void> {
 
   if (command === "validate") {
     process.exitCode = await runValidateCommand(rest);
+    return;
+  }
+
+  if (command === "spec" || command === "explain") {
+    process.exitCode = await runLlmCommand(command, rest);
     return;
   }
 
