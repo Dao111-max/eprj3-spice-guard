@@ -1,0 +1,602 @@
+{
+  "schemaVersion": 1,
+  "executedAt": "2026-12-19T11:40:03.121Z",
+  "ok": true,
+  "options": {
+    "mcSamples": 200,
+    "concurrency": 4,
+    "headless": true,
+    "requireNgspice": false,
+    "skipReconcile": false
+  },
+  "environment": {
+    "nodeVersion": "v24.21.0",
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "edaDoctor": {
+    "available": true,
+    "executable": "<EDA_INSTALL>/lceda-pro/lceda-pro.exe",
+    "distribution": "lceda-pro",
+    "edition": "mainland",
+    "version": "4.1.128.eafc08c8",
+    "versionSupported": true,
+    "connected": true,
+    "bridgeVersion": "4.1.128.eafc08c8",
+    "versionMatch": true,
+    "endpoint": "JLCEDAPro82b40bfd",
+    "mode": "HALF_OFFLINE",
+    "warnings": []
+  },
+  "safetyGuards": [
+    {
+      "name": "Reject write to original project path",
+      "expected": "UNSAFE_WRITE_TARGET",
+      "actual": "UNSAFE_WRITE_TARGET",
+      "passed": true
+    },
+    {
+      "name": "Reject write to subdirectory inside original",
+      "expected": "UNSAFE_WRITE_TARGET",
+      "actual": "UNSAFE_WRITE_TARGET",
+      "passed": true
+    },
+    {
+      "name": "Reject --out-project without --confirm",
+      "expected": "exitCode=2, solverCalls=0",
+      "actual": "exitCode=2, solverCalls=0",
+      "passed": true
+    }
+  ],
+  "reconciliations": [
+    {
+      "id": "case1-reconcile",
+      "label": "Case 1 (555 breathing)",
+      "project": "examples/01-555-breathing/project/typec-555-breathing-led.eprj3",
+      "ok": true,
+      "normalExported": true,
+      "normalFormat": "Protel2",
+      "ngspiceExported": false,
+      "comparedComponentCount": 25,
+      "comparedNetCount": 19,
+      "groundAliases": [
+        "0",
+        "AGND",
+        "DGND",
+        "EARTH",
+        "GND",
+        "GNDA",
+        "GNDD",
+        "GNDP",
+        "PGND",
+        "SGND"
+      ],
+      "exclusions": [
+        {
+          "ref": "J1",
+          "reason": "External connector interface (unsubstituted)",
+          "scope": "ngspice"
+        },
+        {
+          "ref": "U1",
+          "reason": "substituted in SimSpec.substitutions",
+          "scope": "ngspice"
+        },
+        {
+          "ref": "J2",
+          "reason": "External connector interface (unsubstituted)",
+          "scope": "ngspice"
+        },
+        {
+          "ref": "SW1",
+          "reason": "substituted in SimSpec.substitutions",
+          "scope": "ngspice"
+        }
+      ],
+      "mismatches": [],
+      "diagnostics": [
+        {
+          "code": "NETLIST_EXPORT_FAILED",
+          "severity": "info",
+          "stage": "reconcile",
+          "message": "Ngspice simulation netlist export returned empty (expected on standard non-simulation-mode PCB schematics); reconciled against normal EDA netlist."
+        }
+      ]
+    },
+    {
+      "id": "case2-reconcile",
+      "label": "Case 2 (Active Filter + TL431)",
+      "project": "examples/02-active-filter-ref/project/active-filter-ref.eprj3",
+      "ok": false,
+      "normalExported": false,
+      "ngspiceExported": false,
+      "comparedComponentCount": 0,
+      "comparedNetCount": 0,
+      "groundAliases": [
+        "0",
+        "AGND",
+        "DGND",
+        "EARTH",
+        "GND",
+        "GNDA",
+        "GNDD",
+        "GNDP",
+        "PGND",
+        "SGND"
+      ],
+      "exclusions": [],
+      "mismatches": [
+        {
+          "source": "normal",
+          "kind": "export-empty",
+          "message": "Normal netlist export is missing or empty."
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "NETLIST_EXPORT_FAILED",
+          "severity": "error",
+          "stage": "reconcile",
+          "message": "Normal netlist export is missing or empty.",
+          "suggestion": "Ensure a schematic page is open and consistent (waitForAllDocsConsistent) before exporting getNetlistFile."
+        },
+        {
+          "code": "NETLIST_EXPORT_FAILED",
+          "severity": "info",
+          "stage": "reconcile",
+          "message": "Ngspice simulation netlist export returned empty (expected on standard non-simulation-mode PCB schematics); reconciled against normal EDA netlist."
+        }
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "case1-555-breathing",
+      "label": "Case 1 · 555 Breathing LED (R6 E24)",
+      "project": "examples/01-555-breathing/project/typec-555-breathing-led.eprj3",
+      "spec": "examples/01-555-breathing/spec/sim-spec.json",
+      "htmlReport": "docs/evidence/e01-case1-555-breathing.report.html",
+      "ok": true,
+      "status": "pass",
+      "exitCode": 0,
+      "mode": "applied",
+      "degraded": false,
+      "solverCalls": 746,
+      "originalUnchanged": true,
+      "persistReady": true,
+      "docsConsistent": true,
+      "diskReparseVerified": true,
+      "reconciled": true,
+      "formatValidate": {
+        "ok": true,
+        "errorCount": 0,
+        "warningCount": 1,
+        "infoCount": 1,
+        "files": [
+          {
+            "file": "sch/Schematic1/P1.esch2",
+            "ok": true,
+            "errorCount": 0,
+            "warningCount": 1,
+            "infoCount": 1,
+            "problems": [
+              {
+                "severity": "warning",
+                "code": "COMPANION_MISSING",
+                "message": "SCH_PAGE 文档段缺少 CANVAS",
+                "file": "sch/Schematic1/P1.esch2",
+                "hint": "生成的格式应包含 DOCHEAD → CANVAS → 其他图元；缺 CANVAS 时编辑器使用缺省画布配置。"
+              },
+              {
+                "severity": "info",
+                "code": "REF_UNVERIFIABLE",
+                "message": "META.schematic=\"2a0ed02e4eaecb61\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+                "file": "sch/Schematic1/P1.esch2",
+                "fileLine": 1573
+              }
+            ]
+          }
+        ]
+      },
+      "appliedChanges": [
+        {
+          "ref": "R6",
+          "originalRaw": "47kΩ",
+          "candidateFormatted": "62 kΩ",
+          "series": "E24"
+        }
+      ],
+      "writebackItems": [
+        {
+          "ref": "R6",
+          "uniqueId": "gge17",
+          "primitiveId": "21acef646fb2bc54",
+          "sheetName": "P1",
+          "file": "sch/Schematic1/P1.esch2",
+          "property": "Value",
+          "originalRaw": "47kΩ",
+          "candidateFormatted": "62 kΩ",
+          "applied": true,
+          "fixedPartConflict": true,
+          "preservedProperties": [
+            "3D Model",
+            "3D Model Title",
+            "3D Model Transform",
+            "Add into BOM",
+            "Channel ID",
+            "Convert to PCB",
+            "Datasheet",
+            "Description",
+            "Group ID",
+            "JLCPCB Part Class",
+            "LCSC Part Name",
+            "Manufacturer",
+            "Manufacturer Part",
+            "Name",
+            "Operating Temperature",
+            "Power(Watts)",
+            "Reuse Block",
+            "Supplier",
+            "Supplier Footprint",
+            "Supplier Part",
+            "Temperature Coefficient",
+            "Tolerance",
+            "Type",
+            "Voltage-Supply(Max)"
+          ],
+          "lcscPart": "C25819",
+          "manufacturerPart": "0603WAF4702T5E"
+        }
+      ],
+      "comparison": {
+        "sameSpecDigest": true,
+        "sameMonteCarloSeed": true,
+        "beforeStatus": "fail",
+        "afterStatus": "pass",
+        "beforeCornersPassed": 9,
+        "beforeCornersPlanned": 18,
+        "afterCornersPassed": 18,
+        "afterCornersPlanned": 18,
+        "beforeMcPassed": 170,
+        "beforeMcPlanned": 200,
+        "afterMcPassed": 200,
+        "afterMcPlanned": 200,
+        "beforeWorstMargin": -0.6100000000951233,
+        "afterWorstMargin": 0.02745562459272921,
+        "worstMarginDelta": 0.637456,
+        "metricDeltas": [
+          {
+            "limitId": "breathing-period",
+            "probe": "v(OUT_555)",
+            "metric": "period",
+            "unit": "s",
+            "beforeMean": 3.0947149999430774,
+            "afterMean": 4.089075000085258,
+            "beforeP50": 3.0900000005558734,
+            "afterP50": 4.079999999667482,
+            "beforeP95": 3.6499999998293786,
+            "afterP95": 4.81000000023306,
+            "beforeCpk": 0.3822698432441255,
+            "afterCpk": 1.0168821297187378,
+            "cpkDelta": 0.634612
+          },
+          {
+            "limitId": "breathing-duty",
+            "probe": "v(OUT_555)",
+            "metric": "duty-cycle",
+            "unit": "ratio",
+            "beforeMean": 0.515149877184477,
+            "afterMean": 0.5199723512957666,
+            "beforeP50": 0.5151515187113129,
+            "afterP50": 0.5200000027866258,
+            "beforeP95": 0.5156794471482465,
+            "afterP95": 0.5204359707678632,
+            "beforeCpk": 34.04937195073027,
+            "afterCpk": 36.43989396853686,
+            "cpkDelta": 2.390522
+          },
+          {
+            "limitId": "ramp-peak-to-peak",
+            "probe": "v(V_RAMP)",
+            "metric": "peak-to-peak",
+            "unit": "V",
+            "beforeMean": 1.2294453702037487,
+            "afterMean": 1.2304751092307882,
+            "beforeP50": 1.2300209877976305,
+            "afterP50": 1.2308053252943425,
+            "beforeP95": 1.2328337735364863,
+            "afterP95": 1.2330049742589353,
+            "beforeCpk": 30.50787825465482,
+            "afterCpk": 40.746229711843355,
+            "cpkDelta": 10.238351
+          }
+        ],
+        "improved": true,
+        "allPassedAfter": true
+      },
+      "warnings": [
+        {
+          "code": "FIXED_PART_VALUE_CONFLICT",
+          "ref": "R6",
+          "message": "Component \"R6\" Value updated (47kΩ -> 62 kΩ) while bound to fixed-value part (C25819 / 0603WAF4702T5E); 值已更新、料号需同步核对。"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "id": "case2-ac-filter",
+      "label": "Case 2 · Sallen-Key LPF AC (R1 E96)",
+      "project": "examples/02-active-filter-ref/project/active-filter-ref.eprj3",
+      "spec": "examples/02-active-filter-ref/spec/ac-filter.sim-spec.json",
+      "htmlReport": "docs/evidence/e01-case2-ac-filter.report.html",
+      "ok": true,
+      "status": "pass",
+      "exitCode": 0,
+      "mode": "applied",
+      "degraded": false,
+      "solverCalls": 1260,
+      "originalUnchanged": true,
+      "persistReady": true,
+      "docsConsistent": true,
+      "diskReparseVerified": true,
+      "reconciled": null,
+      "formatValidate": {
+        "ok": true,
+        "errorCount": 0,
+        "warningCount": 0,
+        "infoCount": 1,
+        "files": [
+          {
+            "file": "sch/Schematic1/P1.esch2",
+            "ok": true,
+            "errorCount": 0,
+            "warningCount": 0,
+            "infoCount": 1,
+            "problems": [
+              {
+                "severity": "info",
+                "code": "REF_UNVERIFIABLE",
+                "message": "META.schematic=\"sch-case2-01\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+                "file": "sch/Schematic1/P1.esch2",
+                "fileLine": 120
+              }
+            ]
+          }
+        ]
+      },
+      "appliedChanges": [
+        {
+          "ref": "R1",
+          "originalRaw": "14.3kΩ",
+          "candidateFormatted": "17.4 kΩ",
+          "series": "E96"
+        }
+      ],
+      "writebackItems": [
+        {
+          "ref": "R1",
+          "uniqueId": "gge2",
+          "primitiveId": "comp-r1",
+          "sheetName": "P1",
+          "file": "sch/Schematic1/P1.esch2",
+          "property": "Value",
+          "originalRaw": "14.3kΩ",
+          "candidateFormatted": "17.4 kΩ",
+          "applied": true,
+          "fixedPartConflict": true,
+          "preservedProperties": [
+            "Manufacturer Part",
+            "Name",
+            "Temperature Coefficient",
+            "Tolerance"
+          ],
+          "manufacturerPart": "0603WAF1432T5E"
+        }
+      ],
+      "comparison": {
+        "sameSpecDigest": true,
+        "sameMonteCarloSeed": true,
+        "beforeStatus": "fail",
+        "afterStatus": "pass",
+        "beforeCornersPassed": 6,
+        "beforeCornersPlanned": 12,
+        "afterCornersPassed": 12,
+        "afterCornersPlanned": 12,
+        "beforeMcPassed": 161,
+        "beforeMcPlanned": 200,
+        "afterMcPassed": 200,
+        "afterMcPlanned": 200,
+        "beforeWorstMargin": -147.94564349116672,
+        "afterWorstMargin": 0.48965657138317364,
+        "worstMarginDelta": 148.4353,
+        "metricDeltas": [
+          {
+            "limitId": "filter-cutoff-hz",
+            "probe": "v(VOUT_FLT)",
+            "metric": "cutoff-hz",
+            "unit": "Hz",
+            "beforeMean": 1062.1481762999447,
+            "afterMean": 923.5971369931444,
+            "beforeP50": 1050.5762919008052,
+            "afterP50": 914.4376927352629,
+            "beforeP95": 1164.7652070379584,
+            "afterP95": 1016.1929074582995,
+            "beforeCpk": 0.3637986406843998,
+            "afterCpk": 1.030842065231594,
+            "cpkDelta": 0.667043
+          },
+          {
+            "limitId": "filter-passband-gain",
+            "probe": "v(VOUT_FLT)",
+            "metric": "gain-db",
+            "unit": "dB",
+            "beforeMean": -0.0027901434709639134,
+            "afterMean": -0.005155479982141028,
+            "beforeP50": -0.002646870368990108,
+            "afterP50": -0.005082803670275919,
+            "beforeP95": -0.00034888462616939155,
+            "afterP95": -0.001994592292489073,
+            "beforeCpk": 103.49213552423485,
+            "afterCpk": 78.35044643009418,
+            "cpkDelta": -25.141689
+          }
+        ],
+        "improved": true,
+        "allPassedAfter": true
+      },
+      "warnings": [
+        {
+          "code": "FIXED_PART_VALUE_CONFLICT",
+          "ref": "R1",
+          "message": "Component \"R1\" Value updated (14.3kΩ -> 17.4 kΩ) while bound to fixed-value part (0603WAF1432T5E); 值已更新、料号需同步核对。"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "id": "case2-tran-ref",
+      "label": "Case 2 · TL431 Ref Load Step (R_TOP E96)",
+      "project": "examples/02-active-filter-ref/project/active-filter-ref.eprj3",
+      "spec": "examples/02-active-filter-ref/spec/tran-ref-load.sim-spec.json",
+      "htmlReport": "docs/evidence/e01-case2-tran-ref.report.html",
+      "ok": true,
+      "status": "pass",
+      "exitCode": 0,
+      "mode": "applied",
+      "degraded": false,
+      "solverCalls": 800,
+      "originalUnchanged": true,
+      "persistReady": true,
+      "docsConsistent": true,
+      "diskReparseVerified": true,
+      "reconciled": null,
+      "formatValidate": {
+        "ok": true,
+        "errorCount": 0,
+        "warningCount": 0,
+        "infoCount": 1,
+        "files": [
+          {
+            "file": "sch/Schematic1/P1.esch2",
+            "ok": true,
+            "errorCount": 0,
+            "warningCount": 0,
+            "infoCount": 1,
+            "problems": [
+              {
+                "severity": "info",
+                "code": "REF_UNVERIFIABLE",
+                "message": "META.schematic=\"sch-case2-01\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+                "file": "sch/Schematic1/P1.esch2",
+                "fileLine": 120
+              }
+            ]
+          }
+        ]
+      },
+      "appliedChanges": [
+        {
+          "ref": "R_TOP",
+          "originalRaw": "9.76kΩ",
+          "candidateFormatted": "10 kΩ",
+          "series": "E96"
+        }
+      ],
+      "writebackItems": [
+        {
+          "ref": "R_TOP",
+          "uniqueId": "gge8",
+          "primitiveId": "comp-rtop",
+          "sheetName": "P1",
+          "file": "sch/Schematic1/P1.esch2",
+          "property": "Value",
+          "originalRaw": "9.76kΩ",
+          "candidateFormatted": "10 kΩ",
+          "applied": true,
+          "fixedPartConflict": true,
+          "preservedProperties": [
+            "Manufacturer Part",
+            "Name",
+            "Temperature Coefficient",
+            "Tolerance"
+          ],
+          "manufacturerPart": "0603WAF9761T5E"
+        }
+      ],
+      "comparison": {
+        "sameSpecDigest": true,
+        "sameMonteCarloSeed": true,
+        "beforeStatus": "fail",
+        "afterStatus": "pass",
+        "beforeCornersPassed": 8,
+        "beforeCornersPlanned": 12,
+        "afterCornersPassed": 12,
+        "afterCornersPlanned": 12,
+        "beforeMcPassed": 155,
+        "beforeMcPlanned": 200,
+        "afterMcPassed": 200,
+        "afterMcPlanned": 200,
+        "beforeWorstMargin": -0.02408714571350945,
+        "afterWorstMargin": 0.01863443144434207,
+        "worstMarginDelta": 0.042722,
+        "metricDeltas": [
+          {
+            "limitId": "vref-steady-avg",
+            "probe": "v(VOUT_REF)",
+            "metric": "avg",
+            "unit": "V",
+            "beforeMean": 4.952389686659303,
+            "afterMean": 5.012718914655784,
+            "beforeP50": 4.951506900607598,
+            "afterP50": 5.011814300557044,
+            "beforeP95": 4.9764270792051075,
+            "afterP95": 5.037347038098703,
+            "beforeCpk": 0.2572135295249827,
+            "afterCpk": 1.059353682128287,
+            "cpkDelta": 0.80214
+          },
+          {
+            "limitId": "vref-loadstep-min",
+            "probe": "v(VOUT_REF)",
+            "metric": "min",
+            "unit": "V",
+            "beforeMean": 4.951872490564588,
+            "afterMean": 5.012193920337296,
+            "beforeP50": 4.950990029692966,
+            "afterP50": 5.011289657209538,
+            "beforeP95": 4.97590641029732,
+            "afterP95": 5.036818372117869,
+            "beforeCpk": 0.4541381995453562,
+            "afterCpk": 1.171460709759623,
+            "cpkDelta": 0.717323
+          },
+          {
+            "limitId": "vref-loadstep-max",
+            "probe": "v(VOUT_REF)",
+            "metric": "max",
+            "unit": "V",
+            "beforeMean": 4.952726066054123,
+            "afterMean": 5.013060336682679,
+            "beforeP50": 4.951843056808547,
+            "afterP50": 5.012155483111284,
+            "beforeP95": 4.976765711613168,
+            "afterP95": 5.037690839755372,
+            "beforeCpk": 0.4717602389263743,
+            "afterCpk": 1.1536495711833399,
+            "cpkDelta": 0.681889
+          }
+        ],
+        "improved": true,
+        "allPassedAfter": true
+      },
+      "warnings": [
+        {
+          "code": "FIXED_PART_VALUE_CONFLICT",
+          "ref": "R_TOP",
+          "message": "Component \"R_TOP\" Value updated (9.76kΩ -> 10 kΩ) while bound to fixed-value part (0603WAF9761T5E); 值已更新、料号需同步核对。"
+        }
+      ],
+      "errors": []
+    }
+  ]
+}

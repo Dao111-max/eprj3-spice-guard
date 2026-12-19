@@ -10,12 +10,12 @@
 | W2 `.eprj3` 静态解析 + Case 3 拦截（✅ 已完成 `2026-12-18`） | 用 `validate` CLI 或 `validateProject` SDK 静态解析 `.eprj3`（`CircuitIR`）、校验 `SimSpec` v1 Schema、完成工程级参考地/缺模型预检与电阻 `tc1`/MLCC 温漂编译，并安全拦截 Case 3 三类异常工程 | 保持 RC 低通与分压器解析解精度不回退；Case 3 三类错误输入精确定位且退出码 `2`、求解器调用 `0` 次、零伪造波形 |
 | W3 离线批量分析与修正推荐引擎（✅ 已完成 `2026-12-18`） | 用 `analyze` CLI 或 `analyzeProject`/`proposeFixes` SDK 执行全角扫描（含预算保护）、固定种子确定性蒙特卡洛（Yield/P95/`Cpk`）、二分边界搜索（`<= 1%`）、OAT/Spearman 灵敏度归因与 Top-1 回放确认、E24/E96 只读 `ChangeSet` 推荐，并导出 `--out` 复现包 | 全量自动化测试 100/100 通过（0 失败，0 跳过）；`schemas/result.v1.schema.json` 校验通过，黄金分压器/RC 与 I04 并发确定性闭环验证完成 |
 | W4 / PR 4A 宏模型升级与正式案例闭环（✅ 已完成 `2026-12-19`） | 外置 `assets/models/` 真实物理宏模型（`SG_NE555`/`SG_TL431`/`SG_OPAMP_*` 等），新增 `AnalyzeProjectOptions.componentValueOverrides`，落地与[立项申报书](../../立项申报书.md)一致的 Case 1（555 呼吸灯）与 Case 2（二阶有源滤波+TL431 基准）自包含 `.eprj3` 工程并跑通修正前后全角与 200 次蒙特卡洛复验 | **全量自动化测试 111/111 通过（0 失败，0 跳过）**；两份正式 `.esch2` 均通过 `lceda-pro format validate`（0 Error），修正前后实测均由越限恢复至 100% 达标且 `Cpk > 1.0` |
-| W5 / PR 4B EDA 写回与 HTML 报告（待做） | 完成 `src/cli-bridge/`（`lceda-pro` 双向网表对账与副本安全写回复验）与 `src/render/`（离线单文件 HTML 交互波形/直方图/龙卷风图工作台） | [项目验收表](../README.md) 中的 T1/T4/T5 完整留证；无客户端环境仍可离线跑通全部仿真与 HTML 报告 |
-| W6 多模型扩展（T6，规划中） | 接入多厂商模型将自然语言验证目标转译为 `SimSpec` JSON 并辅助解读根因，附无 Key 确定性规则降级 | 同一套案例实测多家厂商并留存运行矩阵（目标 8 家）；未配置 Key 时核心流程 100% 可用 |
+| W5 / PR 4B EDA 写回与 HTML 报告（✅ 已完成 `2026-12-19`） | 完成 `src/cli-bridge/`（`lceda-pro` 双向网表对账与隔离副本安全写回复验）、`src/app/fix.ts`（`fix` CLI / SDK 与无客户端降级）及 `src/render/` + `assets/report/`（零外网单文件 HTML 交互波形/直方图/龙卷风图工作台） | **全量自动化测试 128/128 通过（0 失败，0 跳过）**；完成 `U07`/`E02` 及 Windows 实机 `lceda-pro 4.1.128` `E01` 闭环验证与脱敏留证（`docs/evidence/`），T1–T5 100% 达标；无客户端环境仍可离线跑通全部仿真与 HTML 报告 |
+| W6 / PR 5 多模型扩展（T6，待做） | 接入多厂商模型将自然语言验证目标转译为 `SimSpec` JSON 并辅助解读根因（`src/llm/`），附无 Key 确定性规则降级 | 同一套案例实测多家厂商并留存运行矩阵（目标 8 家）；未配置 Key 时核心流程 100% 可用 |
 
 **开发边界**　只从本仓库的 [包清单](../package.json)、[类型检查配置](../tsconfig.json)、[构建配置](../tsup.config.ts) 与 [求解器接口](../src/spice/types.ts) 起步。`tests/fixtures/` 存放 RC 低通与分压器黄金校准基准，`examples/` 存放正式对外三大自包含案例（Case 1 `01-555-breathing/`、Case 2 `02-active-filter-ref/`、Case 3 `03-invalid-guards/` 均已自包含入库），克隆本仓库无需额外外部目录。第一版只读原理图，写回操作仅在用户确认后作用于隔离副本。
 
-本文于 `2026-12-19` 同步 W1–W4（PR 4A）实际完成基线（全量自动化测试 **111/111 通过**，0 失败，0 跳过；`2026-12-18` 已完成热身赛官网项目报名），与官网立项申报书对齐；除已标明完成的 W1–W4（PR 4A）基线、实测结果与原型试算数据外，W5（PR 4B）–W7 未实现模块、命令、排期与验收阈值为后续开发计划。
+本文于 `2026-12-19` 同步 W1–W5（PR 4B）实际完成基线（全量自动化测试 **128/128 通过**，0 失败，0 跳过；`2026-12-18` 已完成热身赛官网项目报名；`E01` 实机留证已归档至 `docs/evidence/`），与官网立项申报书对齐；除已标明完成的 W1–W5（PR 4B）基线、实测结果与实机留证外，W6（PR 5 `src/llm/`）–W7 未实现模块、排期与验收阈值为后续开发计划。
 
 ## 一、目标目录结构
 
@@ -173,13 +173,13 @@ CLI / SDK → app → 解析工程 → CircuitIR ─┐
 
 | 命令 | 作用 | 核心退出码 |
 |---|---|---|
-| `spice-guard doctor [--json]` | **已实现（W1）**：运行 RC 自检，后续单列可选的 EDA 能力 | `0` 自检通过，`1` 失败 |
+| `spice-guard doctor [--json]` | **已实现（W1+W5）**：运行 RC 自检并附非致命的可选 `eda` 客户端探测（`lceda-pro` 版本、连接态与模式） | `0` 自检通过，`1` 失败 |
 | `spice-guard sim <file.cir> [--json] [--timeout <ms>]` | **已实现（W1）**：运行单份网表，输出摘要或完整波形 | `0` 成功，`2` 网表结构错误，`1` 其他失败 |
 | `spice-guard validate <eprj3> [--spec <json>] [--json]` | **已实现（W2）**：静态解析工程并预检清单、拓扑、模型、参考地与规格，拦截 Case 3 异常（求解调用 0 次） | `0` 通过，`2` 输入异常 |
-| `spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--json] [--mc-samples <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>]` | **已实现（W3）**：执行全角、蒙特卡洛、二分边界与灵敏度分析，可选输出只读 E24/E96 修正推荐并导出 `--out` 复现包（`--html` 单文件报告计划于 W5 接入） | `0` 达标，`1` 越限，`2` 输入异常，`3` 执行不完整 |
-| `spice-guard fix <eprj3> --spec <json> [--out-project <copy> --verify]` | 规划中（W5）：默认只预览，指定新副本并确认后经 `lceda-pro` 写回并强制复验 | `0` 预览成功或复验通过，`1` 未达标，`2` 输入异常，`3` 执行失败 |
+| `spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>]` | **已实现（W3+W5）**：执行全角、蒙特卡洛、二分边界与灵敏度分析，可选输出只读 E24/E96 修正推荐，导出 `--out` 复现包（自动含 `report.html`）或独立 `--html` 离线单文件交互报告 | `0` 达标，`1` 越限，`2` 输入异常，`3` 执行不完整 |
+| `spice-guard fix <eprj3> --spec <json> [--out-project <copy>] [--confirm|--yes] [--verify] [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--concurrency <n>] [--strict-part-match] [--skip-reconcile] [--headless] [--timeout <ms>]` | **已实现（W5）**：默认只读预览 `ChangeSet`；仅当同时指定新副本 `--out-project <copy>` 与 `--confirm`/`--yes` 时经 `lceda-pro` 写回隔离副本并强制 `format validate` + 磁盘重解析 + 同种子全角/MC 复验；无客户端自动降级只读预览 | `0` 预览成功或复验通过，`1` 无可行解或复验未达标，`2` 输入/路径/漂移/对账护栏拦截，`3` EDA 桥接/超时/执行失败 |
 
-SDK 通过 `src/index.ts` 保留低层求解接口，并已导出 `validateProject`（W2）、`analyzeProject` 与 `proposeFixes`（W3），后续 W5 增加显式的 `applyToCopy`。高层返回值包括状态、指标、诊断和产物位置。每条诊断提供稳定错误码、阶段、原因和建议，按可用性附相对路径、行号、位号、节点与工况 ID。
+SDK 通过 `src/index.ts` 保留低层求解接口，并导出 `validateProject`（W2）、`analyzeProject` 与 `proposeFixes`（W3）、`reconcileProjectNetlists` / `applyToCopy` / `fixProject` / `probeEdaClient` 与 `renderHtmlReport` / `writeHtmlReport`（W5）。高层返回值包括状态、指标、波形、诊断和产物位置。每条诊断提供稳定错误码、阶段、原因和建议，按可用性附相对路径、行号、位号、节点与工况 ID。
 
 ### 写回顺序与失败处理
 
@@ -197,12 +197,13 @@ SDK 通过 `src/index.ts` 保留低层求解接口，并已导出 `validateProje
 
 ### 4.1 自动化测试矩阵
 
-沿用 `node:test`、`node:assert/strict` 和 `tsx`。截至 `2026-12-19`（W1–W4 / PR 4A 完成），仓库已覆盖 **111/111 项自动化测试**（0 失败，0 跳过，跨 15 个测试文件），完整覆盖下表中的 **U01–U07**、**I01–I04**、**宏模型物理校验**、**Case 1 / Case 2 全角+200 MC 修正闭环** 与 **Case 3 异常安全拦截**：
+沿用 `node:test`、`node:assert/strict` 和 `tsx`。截至 `2026-12-19`（W1–W5 / PR 4B 完成），仓库已覆盖 **128/128 项自动化测试**（0 失败，0 跳过，跨 18 个测试文件），完整覆盖下表中的 **U01–U07**、**I01–I04**、**E01（本地受控实机留证）**、**E02（离线单文件 HTML 与 XSS/复算）**、**宏模型物理校验**、**Case 1 / Case 2 实机写回+200 MC 闭环** 与 **Case 3 异常安全拦截**：
 - **W1 基线（22 项）**：[golden-calibration.test.ts](../tests/golden-calibration.test.ts)（5）、[netlist.test.ts](../tests/netlist.test.ts)（10）、[wasm-spice.test.ts](../tests/wasm-spice.test.ts)（7）；
-- **W2/W3 单元测试（65 项）**：[units.test.ts](../tests/unit/units.test.ts)（4）、[parser.test.ts](../tests/unit/parser.test.ts)（8）、[spice-validate-compile.test.ts](../tests/unit/spice-validate-compile.test.ts)（9）、[core-contracts.test.ts](../tests/unit/core-contracts.test.ts)（12）、[analysis-sampling-metrics.test.ts](../tests/unit/analysis-sampling-metrics.test.ts)（7）、[analysis-boundary-sensitivity.test.ts](../tests/unit/analysis-boundary-sensitivity.test.ts)（15）、[fixer.test.ts](../tests/unit/fixer.test.ts)（10）；
-- **集成与 E2E 测试（24 项）**：[analyze-golden.test.ts](../tests/integration/analyze-golden.test.ts)（5，含 I04 并发确定性与 `componentValueOverrides`）、[models-macro.test.ts](../tests/integration/models-macro.test.ts)（6，含 `SG_NE555`/`SG_TL431`/`SG_OPAMP_*` 与隔离 `dist/` 资产加载）、[validate-case3.test.ts](../tests/e2e/validate-case3.test.ts)（5）、[analyze-cli.test.ts](../tests/e2e/analyze-cli.test.ts)（4）、[examples-case1-case2.test.ts](../tests/e2e/examples-case1-case2.test.ts)（4，含 Case 1/2 CLI `validate` 与 200 MC 修正前后闭环）。
+- **W2/W3/W5 单元测试（79 项）**：[units.test.ts](../tests/unit/units.test.ts)（4）、[parser.test.ts](../tests/unit/parser.test.ts)（8）、[spice-validate-compile.test.ts](../tests/unit/spice-validate-compile.test.ts)（9）、[core-contracts.test.ts](../tests/unit/core-contracts.test.ts)（12）、[analysis-sampling-metrics.test.ts](../tests/unit/analysis-sampling-metrics.test.ts)（7）、[analysis-boundary-sensitivity.test.ts](../tests/unit/analysis-boundary-sensitivity.test.ts)（15）、[fixer.test.ts](../tests/unit/fixer.test.ts)（10）、[cli-bridge.test.ts](../tests/unit/cli-bridge.test.ts)（6，U07 路径/符号链接/Junction/网表对账/属性保留/等待屏障/降级）、[render.test.ts](../tests/unit/render.test.ts)（8，XSS/降采样/并发不变包络/直方图/龙卷风图/DOM 水合）；
+- **集成与 E2E 测试（27 项）**：[analyze-golden.test.ts](../tests/integration/analyze-golden.test.ts)（5，含 I04 并发确定性与 `componentValueOverrides`）、[models-macro.test.ts](../tests/integration/models-macro.test.ts)（6，含 `SG_NE555`/`SG_TL431`/`SG_OPAMP_*`、预热冷启动防抖与隔离 `dist/` 资产加载）、[validate-case3.test.ts](../tests/e2e/validate-case3.test.ts)（5）、[analyze-cli.test.ts](../tests/e2e/analyze-cli.test.ts)（4）、[examples-case1-case2.test.ts](../tests/e2e/examples-case1-case2.test.ts)（4，含 Case 1/2 CLI `validate` 与 200 MC 修正前后闭环）、[report-html.test.ts](../tests/e2e/report-html.test.ts)（3，E02 离线 HTML 零外网、XSS 注入防御、`result.json` 对账与 `.cir` 独立 WASM 复算）；
+- **本地受控实机留证（E01）**：[verify-eda-local.mjs](../scripts/verify-eda-local.mjs) + [e01-eda-local-verification.md](evidence/e01-eda-local-verification.md)（含 Case 1/2 实机 `lceda-pro 4.1.128` 写回、网表对账、`format validate` 0 Error 与三份离线对比 HTML 报告）。
 
-后续 W5（PR 4B）–W6 继续按里程碑补齐 E01–E03 与 L01。测试文件命名为 `<行为>.test.ts`，每个失败都打印测试编号、输入标识、预期、实际值和误差。
+后续 W6（PR 5）–W7 继续按里程碑补齐 L01（`src/llm/` 多模型矩阵）与 E03（封版打包干净安装冒烟）。测试文件命名为 `<行为>.test.ts`，每个失败都打印测试编号、输入标识、预期、实际值和误差。
 
 | 编号与目标 | 层级与输入 | 通过条件 | 执行时机 |
 |---|---|---|---|
@@ -245,7 +246,9 @@ SDK 通过 `src/index.ts` 保留低层求解接口，并已导出 `validateProje
 
 | 试算 | 复现条件 | 观测结果 |
 |---|---|---|
-| 现有自动化测试（W1–W4 / PR 4A 基线，`2026-12-19`） | `npm run check`（`tsc --noEmit` + `tsup` + `prepare-assets.mjs` + `node scripts/run-tests.mjs`） | 111 项通过（W1 基线 22 + 单元 65 + 集成 11 + E2E 13），0 失败，0 跳过 |
+| 现有自动化测试（W1–W5 / PR 4B 基线，`2026-12-19`） | `npm run check`（`tsc --noEmit` + `tsup` + `prepare-assets.mjs` + `node scripts/run-tests.mjs`） | **128 项通过**（W1 基线 22 + 单元 79 + 集成 11 + E2E 16），0 失败，0 跳过（`50.8 s`） |
+| E01 实机写回与对账闭环（`2026-12-19`） | `node scripts/verify-eda-local.mjs --mc-samples 200 --write-evidence`（`lceda-pro 4.1.128.eafc08c8`，`HALF_OFFLINE`） | 3/3 路径与未确认拦截 PASS；Case 1 Protel2 双向对账 25 器件/19 网络 0 差异；Case 1 (`R6→62 kΩ`)、Case 2 AC (`R1→17.4 kΩ`)、Case 2 TL431 (`R_TOP→10 kΩ`) 副本 `format validate` 均 0 Error、原件 SHA-256 零变动、磁盘重解析+200 MC 复验 100% PASS（`Cpk` 分别 `0.3823→1.0169` / `0.3638→1.0308` / `0.2572→1.0594`）；证据归档 `docs/evidence/e01-*` |
+| E02 离线 HTML 工作台与 XSS 回归（`2026-12-19`） | `node scripts/run-tests.mjs tests/unit/render.test.ts tests/e2e/report-html.test.ts` + Edge 无头渲染直检 | 11/11 通过；零 `http(s)://` 外链、严格 2 个 `<script>` 标签、XSS 注入纯文本转义、统计与 `result.json` 一致、HTML 内嵌 `.cir` 经 `WasmSpiceSolver` 独立复算一致 |
 | Case 1 · 555 呼吸灯闭环（`2026-12-19`） | `examples/01-555-breathing/`（`lceda-pro format validate` 0 Error）；`R6=47kΩ` 基线 vs `componentValueOverrides: { R6: 62000 }` | 基线 Corners `9/18`、200 MC `170/200`（`Cpk=0.3823`）、边界 `[77.78125, 78.4375] ℃`（`0.625%`）、灵敏度 `#1 C5`/`#2 R6`；E24 `62 kΩ` 复验 Corners **`18/18`**、200 MC **`200/200`**（`Cpk=1.0169`）、热边界 `always-pass` |
 | Case 2 · 有源滤波 `.ac`（`2026-12-19`） | `examples/02-active-filter-ref/` + `ac-filter.sim-spec.json`（`format validate` 0 Error）；`R1=14.3kΩ` 基线 vs `{ R1: 17400 }` | 基线 Corners `6/12`、200 MC `161/200`（`Cpk=0.3638`）、边界 `[73.84375, 74.5] ℃`（`0.625%`）、灵敏度 `#1 C2`/`#2 R1`；E96 `17.4 kΩ` 复验 Corners **`12/12`**、200 MC **`200/200`**（`Cpk=1.0308`）、热边界 `always-pass` |
 | Case 2 · TL431 基准 `.tran`（`2026-12-19`） | `examples/02-active-filter-ref/` + `tran-ref-load.sim-spec.json`；`R_TOP=9.76kΩ` 基线 vs `{ R_TOP: 10000 }` | 基线 Corners `8/12`、200 MC `155/200`（`Cpk=0.2572`）、负载边界 `[345, 350] Ω`、热边界 `[56.125, 56.78125] ℃`、灵敏度 `#1 R_TOP`/`#2 R_BOT`；E96 `10 kΩ` 复验 Corners **`12/12`**、200 MC **`200/200`**（`Cpk=1.0594`） |
@@ -263,7 +266,7 @@ SDK 通过 `src/index.ts` 保留低层求解接口，并已导出 `validateProje
 
 | 流程文件 / 脚本 | 触发与运行环境 | 按顺序执行的任务 | 阻断条件与留证产物 |
 |---|---|---|---|
-| `.github/workflows/ci.yml`（W1 已落盘，`2026-12-18`） | `pull_request` 与推送 `main`；Ubuntu & Windows × Node 20 / 24 | 干净检出 → `npm ci` → `npm run typecheck` + `npm run build` + `npm test`（当前 111/111）→ `node dist/cli.js doctor --json` → `npm pack --dry-run` 检包 | 任一必测平台失败、跳过 WASM 测试或构建产物缺文件则阻断合并 |
+| `.github/workflows/ci.yml`（W1 已落盘，`2026-12-18`） | `pull_request` 与推送 `main`；Ubuntu & Windows × Node 20 / 24 | 干净检出 → `npm ci` → `npm run typecheck` + `npm run build` + `npm test`（当前 128/128）→ `node dist/cli.js doctor --json` → `npm pack --dry-run` 检包 | 任一必测平台失败、跳过 WASM 测试或构建产物缺文件则阻断合并 |
 | `.github/workflows/regression.yml`（可选） | 手动触发或每周定时；Ubuntu | 运行 ≥200 次蒙特卡洛回归、离线单文件 HTML 外网零请求检查（E02）及包安装冒烟（E03） | 数值超出容差或报告存在外部依赖请求则标红并保留失败 `.cir` |
 | `scripts/verify-eda-local.mjs`（本地受控实机） | 人工在本机 Windows 运行（需已启动 `lceda-pro 4.1.128+`） | `doctor` + `mode query` → 导出网表对账 → 仅对隔离副本写回修正属性 → `waitForPersistReady` + `format validate` 0 Error → 复跑仿真并脱敏归档 | 检验结果、摘要对比与截图固定提交至 `docs/evidence/` 供评审复核 |
 
@@ -279,8 +282,8 @@ SDK 通过 `src/index.ts` 保留低层求解接口，并已导出 `validateProje
 | **W2 · `2026-12-25 ~ 12-31`（✅ 已完成 `2026-12-18`）** | 固定 `CircuitIR`、`SimSpec` 与诊断码；完成 `.esch2`/`.ecfg` 静态解析、工程级模型/接地预检（U01–U03）、电阻 `tc1`/MLCC 温漂编译与 Case 3 异常拦截 | `validate` 精准识别拓扑并在求解前拦截 Case 3 三类异常（退出码 `2`、求解调用 `0` 次） | T1 + Case 3 |
 | **W3 · `2027-01-01 ~ 01-07`（✅ 已完成 `2026-12-18`）** | 基于 W1 已落盘的 `worker_threads` 隔离求解器，在黄金基准打通 Corner、蒙特卡洛（I04）、二分边界搜寻（U05）、OAT/Spearman 归因（U06）与 E24/E96 推荐（U07），落盘 `analyze` CLI、`--out` 复现包与 `schemas/result.v1.schema.json` | 离线 `analyze` 跑通完整统计、边界区间、灵敏度回放与只读修正建议（全量 **100/100 通过**） | T2 / T3 |
 | **W4 · `2027-01-08 ~ 01-14`（✅ 已完成 `2026-12-19`）** | 升级并外置 `assets/models/` 真实物理宏模型（`SG_NE555`/`SG_TL431`/`SG_OPAMP_*` 等）及 `prepare-assets.mjs`；新增 `componentValueOverrides`；落地 Case 1（`01-555-breathing/`）与 Case 2（`02-active-filter-ref/`，`.ac` + `.tran` 双规格）并通过 `lceda-pro format validate`（0 Error）与 E2E 闭环 | Case 1 与 Case 2 修正前后全角、200 MC（`Cpk > 1.0`）、临界边界与灵敏度回放 100% 闭环（全量 **111/111 通过**） | Case 1 / Case 2 |
-| **W5 · `2027-01-15 ~ 01-21`（PR 4B 待做）** | 实现 `src/cli-bridge/`（`lceda-pro` 双向网表对账与 `get`+`update` 副本安全写回，E01 证据入 `docs/evidence/`）与 `src/render/`（零外网单文件 HTML 交互波形/直方图/龙卷风图工作台，E02） | 完整演示“仿真越限 → 写回副本 → `format validate` 0 Error → 复验 100% 达标”闭环 | T4 / T5 |
-| **W6 · `2027-01-22 ~ 01-28`** | 完成 T6（`src/llm/` `SimSpec` 转译与无 Key 确定性规则降级），在 3 个标准案例上实测多家主流模型（目标 8 家）登记对照表；发布使用指南收集社区试用反馈 | `docs/evidence/` 留存多模型兼容性实测矩阵与社区反馈 | T6 + 社区 |
+| **W5 · `2027-01-15 ~ 01-21`（✅ 已完成 `2026-12-19`，PR 4B）** | 实现 `src/cli-bridge/`（`lceda-pro` 双向网表对账与 `get`+`update` 副本安全写回，`U07` + 实机 `E01` 证据入 `docs/evidence/`）、`src/app/fix.ts`（`fix` CLI/SDK 与降级）与 `src/render/` + `assets/report/`（零外网单文件 HTML 交互波形/直方图/龙卷风图工作台，`E02`） | 完整演示“仿真越限 → 写回副本 → `format validate` 0 Error → 复验 100% 达标 + 单文件对比报告”闭环（全量 **128/128 通过**，T1–T5 达标） | T1 / T4 / T5 |
+| **W6 · `2027-01-22 ~ 01-28`（待做，PR 5）** | 完成 T6（`src/llm/` `SimSpec` 转译与无 Key 确定性规则降级），在 3 个标准案例上实测多家主流模型（目标 8 家）登记对照表；发布使用指南收集社区试用反馈 | `docs/evidence/` 留存多模型兼容性实测矩阵与社区反馈 | T6 + 社区 |
 | **W7 · `2027-01-29 ~ 2027-02-04`** | 冻结发布提交、干净环境跑通包安装与全部案例（E03）、对照验收表逐项打勾、录制 **90 秒核心演示视频**并提前完成官网作品提交（严禁拖至 `02-12`） | README 与验收表 100% 证据闭环，官网提交回执确认 | 封版交付 |
 
 ### 风险控制与降级顺序
@@ -297,4 +300,5 @@ SDK 通过 `src/index.ts` 保留低层求解接口，并已导出 `validateProje
 - [x] **PR 2（W2，已完成 `2026-12-18`）**：定义 `CircuitIR`、`SimSpec` 与诊断规范，完成 `.esch2`/`.ecfg` 静态解析、工程级接地与缺模型预检、温漂参数编译与 Case 3 三类异常拦截（`validate` CLI）。
 - [x] **PR 3（W3，已完成 `2026-12-18`）**：基于独立 Worker 求解器落地批量分析引擎（Corner / 蒙特卡洛 / 二分边界 / OAT+Spearman 归因 / E24-E96 只读 `ChangeSet` 推荐）、`analyze` CLI（`--out` 复现包）与 `schemas/result.v1.schema.json`（全量 **100/100 通过**）。
 - [x] **PR 4A（W4，已完成 `2026-12-19`）**：外置 `assets/models/` 物理宏模型库（`SG_NE555`/`SG_TL431`/`SG_OPAMP_*` 等）与 `scripts/prepare-assets.mjs`，新增 `AnalyzeProjectOptions.componentValueOverrides`，自包含落地 Case 1（`examples/01-555-breathing/`）与 Case 2（`examples/02-active-filter-ref/`，`.ac` + `.tran` 双规格，`lceda-pro format validate` 均 0 Error）并完成修正前后全角与 200 次蒙特卡洛自动化 E2E 闭环（全量 **111/111 通过**）。
-- [ ] **PR 4B（W5，待做）**：实现 `src/cli-bridge/`（`lceda-pro` 网表对账与隔离副本安全写回 `fix` 命令）与 `src/render/`（离线单文件 HTML 交互波形/直方图/龙卷风图报告）。
+- [x] **PR 4B（W5，已完成 `2026-12-19`）**：修复 Node 20 CI `models-macro.test.ts` 冷启动预热抖动；实现 `src/cli-bridge/`（`lceda-pro` 双向网表对账与隔离副本安全写回，`U07`）、`src/app/fix.ts`（`fix` CLI/SDK 与无客户端只读降级）与 `src/render/` + `assets/report/`（零外网单文件 HTML 交互波形/直方图/龙卷风图工作台，`E02`），完成 `lceda-pro 4.1.128` 本地实机 `E01` 闭环验证与脱敏归档（`docs/evidence/`，全量 **128/128 通过**）。
+- [ ] **PR 5（W6，待做）**：实现 `src/llm/` 多模型 `SimSpec` 转译与无 Key 确定性降级（T6），并产出多模型兼容矩阵实测证据（`L01`）。
