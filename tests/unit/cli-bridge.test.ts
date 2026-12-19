@@ -22,6 +22,7 @@ import {
   type EdaSourceIdentity,
   type EdaWaitConsistentResult,
   type EdaWaitPersistResult,
+  type ReconcileNetlistsInput,
 } from "../../src/cli-bridge/index.js";
 import { validateSimSpec, type ChangeSet, type CircuitIR, type EdaDoctorStatus } from "../../src/core/index.js";
 import { buildChangeSet, extractFixableComponentTarget } from "../../src/fixer/index.js";
@@ -508,24 +509,25 @@ test("U07.2 · Netlist parsers & T1 reconciliation: Protel2 + Ngspice match with
   assert.equal(parsedJlceda.components.has("R1"), true);
   assert.equal(parsedJlceda.nets.get("VIN_FLT")?.[0]?.pin, "1");
 
-  // Clean match (including R1 pins swapped in Ngspice and GND <-> 0 alias)
+  // The declared reference maps to node 0 in Ngspice only.
+  const spec = validateSimSpec(JSON.parse(await readFile(CASE2_TRAN_SPEC, "utf8"))).spec!;
   const okRec = reconcileNetlists({
     circuitIr: ir,
     normalNetlistText: normalText,
     normalNetlistFormat: "Protel2",
     ngspiceNetlistText: ngspiceText,
-  });
+  }, { spec });
   assert.equal(okRec.ok, true, `Expected clean reconcile, mismatches: ${JSON.stringify(okRec.mismatches)}`);
   assert.equal(okRec.normalExported, true);
   assert.equal(okRec.ngspiceExported, true);
-  assert.ok(okRec.groundAliases.includes("0") && okRec.groundAliases.includes("GND"));
+  assert.deepEqual(okRec.groundAliases, []);
 
   // Empty normal export -> blocks
   const emptyNormal = reconcileNetlists({
     circuitIr: ir,
     normalNetlistText: "   ",
     ngspiceNetlistText: ngspiceText,
-  });
+  }, { spec });
   assert.equal(emptyNormal.ok, false);
   assert.ok(emptyNormal.diagnostics.some((d) => d.code === "NETLIST_EXPORT_FAILED"));
 
@@ -534,7 +536,7 @@ test("U07.2 · Netlist parsers & T1 reconciliation: Protel2 + Ngspice match with
     circuitIr: ir,
     normalNetlistText: normalText,
     ngspiceNetlistText: "",
-  });
+  }, { spec });
   assert.equal(emptySim.ok, false);
   assert.ok(emptySim.diagnostics.some((d) => d.code === "NETLIST_EXPORT_FAILED"));
 
@@ -544,7 +546,7 @@ test("U07.2 · Netlist parsers & T1 reconciliation: Protel2 + Ngspice match with
     circuitIr: ir,
     normalNetlistText: brokenNormal,
     ngspiceNetlistText: ngspiceText,
-  });
+  }, { spec });
   assert.equal(badNormalRec.ok, false);
   assert.ok(badNormalRec.mismatches.some((m) => m.source === "normal" && m.ref === "R_TOP"));
   assert.ok(badNormalRec.diagnostics.some((d) => d.code === "NETLIST_MISMATCH"));
@@ -555,9 +557,62 @@ test("U07.2 · Netlist parsers & T1 reconciliation: Protel2 + Ngspice match with
     circuitIr: ir,
     normalNetlistText: normalText,
     ngspiceNetlistText: brokenNgspice,
-  });
+  }, { spec });
   assert.equal(badSimRec.ok, false);
   assert.ok(badSimRec.mismatches.some((m) => m.source === "ngspice" && m.ref === "R_TOP"));
+});
+
+test("555 Protel2 reports both resistors separated from GND unless explicitly aliased", async () => {
+  const project = join(REPO_ROOT, "examples/01-555-breathing/project/typec-555-breathing-led.eprj3");
+  const { circuitIr } = await parseEprj3Project(project);
+  assert.ok(circuitIr);
+  const normal = buildProtel2FromIr(circuitIr);
+  const split = normal.replace("R1-2\nR2-2\n", "") + "(\nAGND\nR1-2\nR2-2\n)\n";
+  const input = { circuitIr, normalNetlistText: split };
+  const options = { requireNgspice: false };
+  assert.equal(reconcileNetlists({ ...input, normalNetlistText: normal }, options).ok, true);
+  const result = reconcileNetlists(input, options);
+  assert.equal(result.ok, false);
+  for (const ref of ["R1", "R2"]) {
+    assert.ok(result.mismatches.some(m => m.source === "normal" && m.ref === ref && m.pin === "2"
+      && m.irNet === "GND" && m.externalNet === "AGND"));
+  }
+  assert.deepEqual(result.groundAliases, []);
+  const allowed = reconcileNetlists(input, { ...options, groundAliases: [" agnd "] });
+  assert.equal(allowed.ok, true);
+  assert.deepEqual(allowed.groundAliases, ["AGND"]);
+});
+
+test("Physical net names remain distinct even when all connected pins are unchanged", async () => {
+  const { circuitIr } = await parseEprj3Project(CASE2_PROJECT);
+  assert.ok(circuitIr);
+  const spec = validateSimSpec(JSON.parse(await readFile(CASE2_TRAN_SPEC, "utf8"))).spec!;
+  const normal = buildProtel2FromIr(circuitIr);
+  for (const name of ["AGND", "DGND", "PGND", "SGND", "EARTH", "0"]) {
+    const input: ReconcileNetlistsInput = {
+      circuitIr, normalNetlistText: normal.replace("\nGND\n", "\n" + name + "\n"),
+    };
+    const options = { spec, requireNgspice: false };
+    assert.equal(reconcileNetlists(input, options).ok, false, name);
+    const ground = { net: "GND", aliases: [name] };
+    const allowed = reconcileNetlists(input, { ...options, spec: { ...spec, ground } });
+    assert.equal(allowed.ok, true, name);
+    assert.deepEqual(allowed.groundAliases, [name]);
+  }
+});
+
+test("Ngspice node zero requires a declared reference, regardless of IR isGround hints", async () => {
+  const { circuitIr } = await parseEprj3Project(CASE2_PROJECT);
+  assert.ok(circuitIr);
+  const spec = validateSimSpec(JSON.parse(await readFile(CASE2_TRAN_SPEC, "utf8"))).spec!;
+  const input = {
+    circuitIr, normalNetlistText: buildProtel2FromIr(circuitIr), ngspiceNetlistText: buildNgspiceFromIr(circuitIr),
+  };
+  assert.equal(reconcileNetlists(input).ok, false);
+  const withRef = (ground: typeof spec.ground) => reconcileNetlists(input, { spec: { ...spec, ground } });
+  assert.equal(withRef("GND").ok, true);
+  assert.equal(withRef("AGND").ok, false);
+  assert.equal(withRef({ net: "AGND", aliases: ["GND"] }).ok, true);
 });
 
 test("U07.3 · Reserved keys stripping preserves all non-Value business attributes", () => {

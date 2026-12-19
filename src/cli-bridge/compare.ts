@@ -11,19 +11,6 @@ import {
 } from "../core/index.js";
 import { isNonSimulatableComponent } from "../spice/models.js";
 
-const DEFAULT_GROUND_ALIASES = [
-  "0",
-  "GND",
-  "AGND",
-  "DGND",
-  "PGND",
-  "SGND",
-  "GNDA",
-  "GNDD",
-  "GNDP",
-  "EARTH",
-] as const;
-
 const DNP_VALUE_SET = new Set<string>([
   "DNP",
   "NC",
@@ -82,14 +69,6 @@ function normalizeRef(raw: string): string {
 
 function normalizePin(raw: string): string {
   return raw.trim().toUpperCase();
-}
-
-function normalizeNetKey(raw: string, groundAliasSet: ReadonlySet<string>): string {
-  const upper = raw.trim().toUpperCase();
-  if (groundAliasSet.has(upper)) {
-    return "0";
-  }
-  return upper;
 }
 
 function addNetPin(
@@ -568,19 +547,29 @@ export function parseNgspiceNetlist(text: string): ParsedNgspiceNetlist {
   return { elements, nets, rawEmpty: false };
 }
 
-function buildGroundAliasSet(spec?: SimSpec, extraAliases?: readonly string[]): Set<string> {
-  const aliases = new Set<string>(DEFAULT_GROUND_ALIASES);
-  if (spec?.ground !== undefined) {
-    const resolved = resolveGroundSpec(spec.ground);
-    aliases.add(resolved.net.trim().toUpperCase());
-    for (const alias of resolved.aliases) {
-      if (alias.trim()) aliases.add(alias.trim().toUpperCase());
-    }
-  }
-  for (const alias of extraAliases ?? []) {
-    if (alias.trim()) aliases.add(alias.trim().toUpperCase());
-  }
-  return aliases;
+function buildNetKeys(options: ReconcileNetlistsOptions) {
+  const ground = options.spec && resolveGroundSpec(options.spec.ground);
+  const reference = ground?.net.trim().toUpperCase();
+  const aliases = new Set(
+    [...(ground?.aliases ?? []), ...(options.groundAliases ?? [])]
+      .map((alias) => alias.trim().toUpperCase()).filter(Boolean)
+  );
+  const applied = new Set<string>();
+
+  // IR isGround is a naming hint. Only explicit aliases authorize merging physical nets.
+  const physicalGround = reference ?? "GND";
+  const physicalKey = (raw: string): string => {
+    const name = raw.trim().toUpperCase();
+    if (!aliases.has(name)) return name;
+    applied.add(name);
+    return physicalGround;
+  };
+  const spiceKey = (raw: string): string => {
+    const name = raw.trim().toUpperCase();
+    if (aliases.has(name)) applied.add(name);
+    return name === reference || aliases.has(name) ? "0" : name;
+  };
+  return { physicalKey, physicalGround, spiceKey, applied };
 }
 
 function isDnpComponent(comp: ComponentIR): boolean {
@@ -590,18 +579,6 @@ function isDnpComponent(comp: ComponentIR): boolean {
   const pcb = (comp.attributes["Convert to PCB"] ?? "").trim().toLowerCase();
   if (bom === "no" && pcb === "no") return true;
   return false;
-}
-
-function resolveIrNetCanonicalKey(
-  netName: string,
-  irGroundNets: ReadonlySet<string>,
-  groundAliasSet: ReadonlySet<string>
-): string {
-  const upper = netName.trim().toUpperCase();
-  if (irGroundNets.has(upper) || groundAliasSet.has(upper)) {
-    return "0";
-  }
-  return upper;
 }
 
 function resolveSpiceElementToIrRef(
@@ -667,7 +644,7 @@ export function reconcileNetlists(
   const { circuitIr } = input;
   const projectPath = input.projectPath ?? circuitIr.project.manifestPath;
   const requireNgspice = options.requireNgspice !== false;
-  const groundAliasSet = buildGroundAliasSet(options.spec, options.groundAliases);
+  const { physicalKey, physicalGround, spiceKey, applied } = buildNetKeys(options);
   const callerExcluded = new Set(
     (options.excludedRefs ?? []).map((r) => normalizeRef(r)).filter(Boolean)
   );
@@ -687,14 +664,6 @@ export function reconcileNetlists(
       exclusions.push({ ref, reason, scope });
     }
   };
-
-  const irGroundNets = new Set<string>();
-  for (const net of circuitIr.nets) {
-    if (net.isGround || groundAliasSet.has(net.normalizedName.toUpperCase())) {
-      irGroundNets.add(net.name.trim().toUpperCase());
-      irGroundNets.add(net.normalizedName.trim().toUpperCase());
-    }
-  }
 
   const irCompByUpper = new Map<string, ComponentIR>();
   for (const comp of circuitIr.components) {
@@ -849,7 +818,7 @@ export function reconcileNetlists(
       for (const pin of comp.pins) {
         if (pin.connection !== "connected" || !pin.netName) continue;
         const pinKey = `${upperRef}.${normalizePin(pin.pinNumber)}`;
-        const netKey = resolveIrNetCanonicalKey(pin.netName, irGroundNets, groundAliasSet);
+        const netKey = physicalKey(pin.netName);
         irPinToNet.set(pinKey, netKey);
         let bucket = irNetToPins.get(netKey);
         if (!bucket) {
@@ -863,7 +832,7 @@ export function reconcileNetlists(
     const extPinToNet = new Map<string, string>();
     const extNetToPins = new Map<string, Set<string>>();
     for (const [rawNetName, pins] of normalParsed.nets.entries()) {
-      const netKey = normalizeNetKey(rawNetName, groundAliasSet);
+      const netKey = physicalKey(rawNetName);
       for (const p of pins) {
         if (normalExcludedRefs.has(p.ref) || !irNormalComps.has(p.ref)) continue;
         const pinKey = `${p.ref}.${p.pin}`;
@@ -893,7 +862,7 @@ export function reconcileNetlists(
         }
       }
 
-      if ((irNet === "0") !== (extNet === "0")) {
+      if ((irNet === physicalGround) !== (extNet === physicalGround)) {
         const dedupeKey = `normal:gnd:${pinKey}`;
         if (!reportedPinMismatches.has(dedupeKey)) {
           reportedPinMismatches.add(dedupeKey);
@@ -912,7 +881,7 @@ export function reconcileNetlists(
 
       const irPeers = irNet !== undefined ? irNetToPins.get(irNet) ?? new Set<string>() : new Set<string>();
       const extPeers = extNet !== undefined ? extNetToPins.get(extNet) ?? new Set<string>() : new Set<string>();
-      if (!setsEqual(irPeers, extPeers)) {
+      if (irNet !== extNet || !setsEqual(irPeers, extPeers)) {
         const dedupeKey = `normal:pin:${pinKey}`;
         if (!reportedPinMismatches.has(dedupeKey)) {
           reportedPinMismatches.add(dedupeKey);
@@ -1000,11 +969,11 @@ export function reconcileNetlists(
     const allSpNets = new Set<string>();
     for (const elem of matchedElements.values()) {
       for (const n of elem.nodes) {
-        allSpNets.add(normalizeNetKey(n, groundAliasSet));
+        allSpNets.add(spiceKey(n));
       }
     }
     for (const net of circuitIr.nets) {
-      const irKey = resolveIrNetCanonicalKey(net.name, irGroundNets, groundAliasSet);
+      const irKey = spiceKey(net.name);
       if (irKey !== "0" && !irKey.startsWith("NET_") && allSpNets.has(irKey)) {
         tryBindNet(irKey, irKey);
       }
@@ -1029,10 +998,10 @@ export function reconcileNetlists(
         elem.nodes.length === 2;
 
       if (isSymmetricPassive) {
-        const irA = resolveIrNetCanonicalKey(connectedPins[0]!.netName!, irGroundNets, groundAliasSet);
-        const irB = resolveIrNetCanonicalKey(connectedPins[1]!.netName!, irGroundNets, groundAliasSet);
-        const spA = normalizeNetKey(elem.nodes[0]!, groundAliasSet);
-        const spB = normalizeNetKey(elem.nodes[1]!, groundAliasSet);
+        const irA = spiceKey(connectedPins[0]!.netName!);
+        const irB = spiceKey(connectedPins[1]!.netName!);
+        const spA = spiceKey(elem.nodes[0]!);
+        const spB = spiceKey(elem.nodes[1]!);
         pendingTwoPins.push({
           comp,
           irNets: [irA, irB],
@@ -1057,9 +1026,9 @@ export function reconcileNetlists(
       const irPinsToMatch = orderedPins.length === elem.nodes.length ? orderedPins : connectedPins;
       for (let i = 0; i < count; i++) {
         const pin = irPinsToMatch[i]!;
-        const spNet = normalizeNetKey(elem.nodes[i]!, groundAliasSet);
+        const spNet = spiceKey(elem.nodes[i]!);
         const irNet = pin.netName
-          ? resolveIrNetCanonicalKey(pin.netName, irGroundNets, groundAliasSet)
+          ? spiceKey(pin.netName)
           : "";
         if (!irNet) continue;
 
@@ -1189,7 +1158,7 @@ export function reconcileNetlists(
     ngspiceExported,
     comparedComponentCount,
     comparedNetCount,
-    groundAliases: Array.from(groundAliasSet).sort((a, b) => a.localeCompare(b)),
+    groundAliases: Array.from(applied).sort((a, b) => a.localeCompare(b)),
     exclusions,
     mismatches,
     diagnostics,
