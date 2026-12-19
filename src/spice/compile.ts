@@ -42,6 +42,8 @@ export interface CompileOptions {
 export interface CompiledNodeMap {
   readonly netToSpice: Readonly<Record<string, string>>;
   readonly spiceToNet: Readonly<Record<string, string>>;
+  /** Lowercase schematic ref to the saved device current (positive into the first SPICE node). */
+  readonly currentByRef?: Readonly<Record<string, string>>;
 }
 
 export interface CompiledElementMapping {
@@ -336,6 +338,30 @@ function formatAnalysisCard(
     case "op":
       return ".op";
   }
+}
+
+function requestedDeviceCurrents(
+  spec: SimSpec,
+  elementMap: Readonly<Record<string, CompiledElementMapping>>
+): Record<string, string> {
+  const currents: Record<string, string> = Object.create(null);
+  if (spec.analysis.kind !== "tran") return currents;
+  const refs = new Set<string>();
+  for (const limit of spec.limits) {
+    const match = /^i\(\s*([^,\s)]+)\s*\)$/i.exec(limit.probe.trim());
+    if (match?.[1]) refs.add(match[1].toLowerCase());
+  }
+  if (!refs.size) return currents;
+  for (const { ref, spiceElement } of Object.values(elementMap)) {
+    const key = ref.trim().toLowerCase();
+    if (!refs.has(key)) continue;
+    // Only the compiler's sanitized element name may be emitted into a .save card.
+    const prefix = spiceElement[0]?.toUpperCase();
+    if (prefix === "R" || prefix === "D") {
+      currents[key] = `@${spiceElement}[${prefix === "R" ? "i" : "id"}]`;
+    }
+  }
+  return currents;
 }
 
 function makeBaseElementMapping(
@@ -768,6 +794,9 @@ export function compileToNetlist(
   }
 
   lines.push("* --- Analysis ---");
+  const currentByRef = requestedDeviceCurrents(spec, elementMap);
+  const currents = Object.values(currentByRef);
+  if (currents.length) lines.push(`.save all ${currents.join(" ")}`);
   lines.push(formatAnalysisCard(spec, sourceNameLookup));
   lines.push(".end");
 
@@ -804,7 +833,7 @@ export function compileToNetlist(
     netlist: netlistCheck.normalizedNetlist,
     temperatureC,
     nominalTempC,
-    nodeMap,
+    nodeMap: currents.length ? { ...nodeMap, currentByRef } : nodeMap,
     elementMap,
     diagnostics,
     missingModelTemplates: preflight.missingModelTemplates,

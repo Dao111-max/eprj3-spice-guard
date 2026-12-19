@@ -189,6 +189,26 @@
       "max": 1.6,
       "unit": "V",
       "description": "Timing capacitor C5 triangle ramp amplitude across 3.4 V - 4.2 V Li-ion supply"
+    },
+    {
+      "id": "led3-peak",
+      "probe": "i(LED3)",
+      "metric": "max",
+      "windowStartS": 4.0,
+      "windowEndS": 20.0,
+      "min": 0.005,
+      "unit": "A",
+      "description": "LED3 forward drive must reach at least 5 mA"
+    },
+    {
+      "id": "led3-modulation",
+      "probe": "i(LED3)",
+      "metric": "peak-to-peak",
+      "windowStartS": 4.0,
+      "windowEndS": 20.0,
+      "min": 0.005,
+      "unit": "A",
+      "description": "LED3 breathing current swing must be at least 5 mA peak-to-peak"
     }
   ]
 }

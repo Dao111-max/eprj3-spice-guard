@@ -452,11 +452,13 @@ export function resolveProbeValues(
     };
   }
 
-  // 3. Current probe: i(src)
+  // 3. Current probe: i(src) or a saved device current, e.g. i(LED3).
   const currMatch = /^i\(\s*([^,\s)]+)\s*\)$/i.exec(trimmedProbe);
   if (currMatch && currMatch[1]) {
     const src = currMatch[1].trim();
     const currCandidates = [trimmedProbe, `i(${src})`, `${src}#branch`, `i(${src}#branch)`];
+    const saved = nodeMap?.currentByRef?.[src.toLowerCase()];
+    if (saved) currCandidates.unshift(`i(${saved})`, saved);
     for (const candidate of currCandidates) {
       const found = findVariable(simResult, candidate);
       if (found) {
