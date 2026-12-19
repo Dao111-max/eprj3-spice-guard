@@ -37,7 +37,11 @@ const offline = {
 export function deterministicTranslateIntent(ir: CircuitIR, prompt: string): TranslationResult {
   const { spec, missingParameters, assumptions } = buildIntent(ir, prompt);
   const candidate = spec && !missingParameters.length ? validateCandidate(ir, spec) : undefined;
-  const diagnostics = candidate?.diagnostics ?? [...ir.diagnostics, ...preflightValidate(ir).diagnostics];
+  // Only run bare-board preflight when we could not identify the topology.
+  // A recognized circuit may need its own switch/charger setup before preflight.
+  const missingTopology = missingParameters.some(m => m.parameter === "ground" || m.parameter === "probe");
+  const diagnostics = candidate?.diagnostics ??
+    (missingTopology ? [...ir.diagnostics, ...preflightValidate(ir).diagnostics] : ir.diagnostics);
   return {
     ...offline, assumptions, missingParameters,
     validationDiagnostics: safeDiagnostics(diagnostics),

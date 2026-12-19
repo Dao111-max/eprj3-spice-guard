@@ -77,3 +77,6 @@ export {
   type FixProjectOptions,
   type ReconcileProjectNetlistsOptions,
 } from "./app/fix.js";
+
+// Stage 6 read-only intent translation and grounded analysis explanations
+export * from "./llm/index.js";
