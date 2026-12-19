@@ -260,7 +260,22 @@ export interface SensitivityRanking {
   readonly topReplayConfirmation?: SensitivityReplayConfirmation;
 }
 
+export interface BomTarget {
+  readonly targetValue: number;
+  readonly unit: "ohm" | "F" | "H";
+  readonly originalTolerance?: number;
+  readonly recommendedTolerance?: number;
+  readonly footprint?: string;
+  readonly tc1Ppm?: number;
+  readonly dielectric?: string;
+  readonly lcscPart?: string;
+  readonly manufacturerPart?: string;
+  readonly partName?: string;
+}
+
 export interface ChangeSetEntry {
+  readonly bomActionRequired?: boolean;
+  readonly bomTarget?: BomTarget;
   readonly ref: string;
   readonly uniqueId: string;
   readonly sheetName?: string;
@@ -277,6 +292,7 @@ export interface ChangeSetEntry {
 }
 
 export interface ChangeSet {
+  readonly bomActionRequired?: boolean;
   readonly schemaVersion: 1;
   readonly id: string;
   readonly projectPath: string;
@@ -539,6 +555,8 @@ export interface NetlistReconciliationResult {
 }
 
 export interface CopyWritebackItemResult {
+  readonly bomActionRequired?: boolean;
+  readonly bomTarget?: BomTarget;
   readonly ref: string;
   readonly uniqueId: string;
   readonly primitiveId?: string;

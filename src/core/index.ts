@@ -106,6 +106,7 @@ export {
   type CaseStatus,
   type ChangeSet,
   type ChangeSetEntry,
+  type BomTarget,
   type CopyWritebackItemResult,
   type CopyWritebackResult,
   type CornerSummary,

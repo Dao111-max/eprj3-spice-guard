@@ -667,6 +667,12 @@ test("U07.4 · T4 Copy writeback: default warns & preserves fixed-part attrs; st
 
     assert.equal(res1.ok, true, `Expected writeback ok, diagnostics: ${JSON.stringify(res1.diagnostics)}`);
     assert.equal(res1.originalUnchanged, true);
+    assert.equal(changeSet.bomActionRequired, true);
+    assert.equal(changeSet.changes[0]?.bomActionRequired, true);
+    assert.equal(res1.items[0]?.bomActionRequired, true);
+    assert.equal(res1.items[0]?.bomTarget?.recommendedTolerance, 0.005);
+    assert.equal(res1.items[0]?.bomTarget?.manufacturerPart, "0603WAF9761T5E");
+    assert.equal(res1.items[0]?.bomTarget?.lcscPart, undefined);
     assert.equal(res1.persistReady, true);
     assert.equal(res1.docsConsistent, true);
     assert.equal(res1.formatValidate?.ok, true);
@@ -697,6 +703,9 @@ test("U07.4 · T4 Copy writeback: default warns & preserves fixed-part attrs; st
     });
     assert.equal(res2.ok, false);
     assert.equal(fake2.calls.openedPaths.length, 0);
+    const blocked = res2.diagnostics.find(d => d.code === "FIXED_PART_VALUE_CONFLICT");
+    assert.equal(blocked?.details?.bomActionRequired, true);
+    assert.deepEqual(blocked?.details?.bomTarget, res1.items[0]?.bomTarget);
     assert.equal(fake2.calls.updatePayloads.length, 0);
     assert.ok(
       res2.diagnostics.some((d) => d.code === "FIXED_PART_VALUE_CONFLICT" && d.severity === "error")

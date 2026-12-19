@@ -69,7 +69,7 @@ async function evaluateCandidate(
 export async function runFixProposalSearch(params: RunFixSearchParams): Promise<FixProposal> {
   const { ctx, projectPath, inputDigest, resolvedLoadRef } = params;
   const { circuitIr, effectiveSpec } = ctx;
-  const components = extractFixableTargets(circuitIr);
+  const components = extractFixableTargets(circuitIr, undefined, effectiveSpec);
   const fix = effectiveSpec.fix;
   const sweptLoad = effectiveSpec.corners?.loadOhm?.length ? resolvedLoadRef?.trim().toLowerCase() : undefined;
   const allowedRefs = params.allowedRefs ?? fix?.allowedRefs ??

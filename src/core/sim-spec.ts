@@ -251,6 +251,8 @@ export interface FixComponentBoundsSpec {
 }
 
 export interface FixSearchSpec {
+  /** Manual purchasing guidance only. Does not change simulation tolerances. */
+  readonly recommendedToleranceByRef?: Readonly<Record<string, number>>;
   readonly allowedRefs?: readonly string[];
   readonly series?: "E24" | "E96";
   readonly maxNeighbors?: number;
@@ -2041,7 +2043,7 @@ function validateFixSearch(raw: unknown, diagnostics: Diagnostic[]): FixSearchSp
   }
   checkAllowedKeys(
     raw,
-    new Set(["allowedRefs", "series", "maxNeighbors", "maxChanges", "boundsByRef"]),
+    new Set(["allowedRefs", "series", "maxNeighbors", "maxChanges", "boundsByRef", "recommendedToleranceByRef"]),
     "fix",
     diagnostics
   );
@@ -2052,6 +2054,7 @@ function validateFixSearch(raw: unknown, diagnostics: Diagnostic[]): FixSearchSp
     maxNeighbors?: number;
     maxChanges?: number;
     boundsByRef?: Record<string, FixComponentBoundsSpec>;
+    recommendedToleranceByRef?: Record<string, number>;
   } = {};
 
   if (allowedRefs !== undefined) {
@@ -2100,6 +2103,24 @@ function validateFixSearch(raw: unknown, diagnostics: Diagnostic[]): FixSearchSp
       pushDiag(diagnostics, "INVALID_SPEC_SEMANTICS", `fix.maxChanges must be >= 1 (got ${maxChanges}).`);
     } else {
       result.maxChanges = maxChanges;
+    }
+  }
+
+  if (raw.recommendedToleranceByRef !== undefined) {
+    if (!isRecord(raw.recommendedToleranceByRef)) {
+      pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", "fix.recommendedToleranceByRef must map refs to fractional tolerances.");
+    } else {
+      const seen = new Set<string>();
+      result.recommendedToleranceByRef = Object.create(null) as Record<string, number>;
+      for (const [ref, width] of Object.entries(raw.recommendedToleranceByRef)) {
+        const key = ref.trim().toLowerCase();
+        if (!key || hasLineBreak(ref) || seen.has(key) || !isFiniteNumber(width) || width <= 0 || width >= 1) {
+          pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", "Each BOM tolerance needs a unique ref and a value in (0, 1).");
+          continue;
+        }
+        seen.add(key);
+        result.recommendedToleranceByRef[ref.trim()] = width;
+      }
     }
   }
 

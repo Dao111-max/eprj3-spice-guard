@@ -649,6 +649,23 @@
         "topReplayConfirmation": { "$ref": "#/$defs/sensitivityReplayConfirmation" }
       }
     },
+    "bomTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["targetValue", "unit"],
+      "properties": {
+        "targetValue": { "type": "number", "exclusiveMinimum": 0 },
+        "unit": { "enum": ["ohm", "F", "H"] },
+        "originalTolerance": { "type": "number" },
+        "recommendedTolerance": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
+        "footprint": { "type": "string" },
+        "tc1Ppm": { "type": "number" },
+        "dielectric": { "type": "string" },
+        "lcscPart": { "type": "string" },
+        "manufacturerPart": { "type": "string" },
+        "partName": { "type": "string" }
+      }
+    },
     "changeSetEntry": {
       "type": "object",
       "additionalProperties": false,
@@ -670,6 +687,8 @@
         "sheetName": { "type": "string" },
         "file": { "type": "string" },
         "line": { "type": "integer", "minimum": 1 },
+        "bomActionRequired": { "type": "boolean" },
+        "bomTarget": { "$ref": "#/$defs/bomTarget" },
         "property": { "const": "Value" },
         "originalValue": { "type": "number", "exclusiveMinimum": 0 },
         "originalRaw": { "type": "string" },
@@ -702,6 +721,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/changeSetEntry" }
         },
+        "bomActionRequired": { "type": "boolean" },
         "readOnlyPreview": { "const": true }
       }
     },

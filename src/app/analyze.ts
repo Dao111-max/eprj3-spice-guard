@@ -504,6 +504,9 @@ function validateW3CrossReferences(
     requireComponent(ref, "options.allowedRefs");
   }
 
+  for (const ref of Object.keys(spec?.fix?.recommendedToleranceByRef ?? {})) {
+    requireComponent(ref, "fix.recommendedToleranceByRef");
+  }
   if (spec?.fix?.boundsByRef) {
     for (const ref of Object.keys(spec.fix.boundsByRef)) {
       requireComponent(ref, "fix.boundsByRef");
@@ -1450,9 +1453,7 @@ function extractComponentMetaByRef(
     const lcscPart = findAttributeCaseInsensitive(comp.attributes, [
       "Supplier Part",
       "LCSC Part",
-      "LCSC Part Name",
       "LCSC",
-      "Manufacturer Part",
     ]);
     const deviceName = comp.deviceName?.trim() || undefined;
     const footprint = comp.footprint?.trim() || undefined;

@@ -18,6 +18,7 @@ import {
 } from "../core/index.js";
 import { loadEprj3Manifest, parseEprj3Project, parseComponentValue } from "../parser/index.js";
 import { reconcileNetlists } from "./compare.js";
+import { bomAction, bomRequirements } from "../fixer/bom.js";
 import {
   formatValidateValueToFileResult,
   stripReservedComponentProperties,
@@ -258,33 +259,6 @@ function hashesEqual(
   return true;
 }
 
-function detectFixedPartBinding(attrs: Readonly<Record<string, string>>): {
-  readonly hasFixedPart: boolean;
-  readonly lcscPart?: string;
-  readonly manufacturerPart?: string;
-  readonly partName?: string;
-} {
-  const lcscPart = (
-    attrs["Supplier Part"] ??
-    attrs["LCSC Part"] ??
-    attrs["LCSC"] ??
-    ""
-  ).trim();
-  const manufacturerPart = (
-    attrs["Manufacturer Part"] ??
-    attrs["MPN"] ??
-    ""
-  ).trim();
-  const partName = (attrs["LCSC Part Name"] ?? "").trim();
-
-  const hasFixedPart = lcscPart.length > 0 || manufacturerPart.length > 0 || partName.length > 0;
-  return {
-    hasFixedPart,
-    ...(lcscPart ? { lcscPart } : {}),
-    ...(manufacturerPart ? { manufacturerPart } : {}),
-    ...(partName ? { partName } : {}),
-  };
-}
 
 function valuesMatch(
   rawActual: string | undefined,
@@ -510,7 +484,7 @@ export async function writeChangeSetToCopy(
   const resolvedTargets: Array<{
     readonly entry: ChangeSetEntry;
     readonly comp: ComponentIR;
-    readonly fixedPart: ReturnType<typeof detectFixedPartBinding>;
+    readonly fixedPart: ReturnType<typeof bomAction>;
   }> = [];
 
   for (const entry of changeSet.changes) {
@@ -552,9 +526,10 @@ export async function writeChangeSetToCopy(
       return failEarly({ originalHashesBefore });
     }
 
-    const fixedPart = detectFixedPartBinding(comp.attributes);
-    if (fixedPart.hasFixedPart) {
-      const partLabel = [fixedPart.lcscPart, fixedPart.manufacturerPart]
+    const binding = bomRequirements(comp, options.spec);
+    const fixedPart = bomAction(binding, entry.candidateValue, entry.unit);
+    if (binding) {
+      const partLabel = [binding.lcscPart, binding.manufacturerPart, binding.partName]
         .filter(Boolean)
         .join(" / ");
       if (options.blockOnFixedPartConflict === true) {
@@ -569,9 +544,8 @@ export async function writeChangeSetToCopy(
             suggestion:
               "Replace the component using SCH_SourcePrimitiveComponent.replace for production BOM alignment, or omit --strict-part-match to update Value on the simulation copy with a BOM mismatch warning.",
             details: {
-              lcscPart: fixedPart.lcscPart,
-              manufacturerPart: fixedPart.manufacturerPart,
-              partName: fixedPart.partName,
+              ...binding,
+              ...fixedPart,
             },
           })
         );
@@ -588,9 +562,8 @@ export async function writeChangeSetToCopy(
           suggestion:
             "All existing non-Value attributes (including Supplier Part / Manufacturer Part) were preserved untouched; select a matching LCSC part via SCH_SourcePrimitiveComponent.replace before PCB/BOM ordering.",
           details: {
-            lcscPart: fixedPart.lcscPart,
-            manufacturerPart: fixedPart.manufacturerPart,
-            partName: fixedPart.partName,
+            ...binding,
+            ...fixedPart,
           },
         })
       );
@@ -1017,12 +990,11 @@ export async function writeChangeSetToCopy(
           originalRaw: entry.originalRaw,
           candidateFormatted: entry.candidateFormatted,
           applied: false,
-          fixedPartConflict: fixedPart.hasFixedPart,
+          fixedPartConflict: !!fixedPart.bomActionRequired,
+          ...fixedPart,
           preservedProperties: preservedKeys,
-          ...(fixedPart.lcscPart !== undefined ? { lcscPart: fixedPart.lcscPart } : {}),
-          ...(fixedPart.manufacturerPart !== undefined
-            ? { manufacturerPart: fixedPart.manufacturerPart }
-            : {}),
+          lcscPart: fixedPart.bomTarget?.lcscPart,
+          manufacturerPart: fixedPart.bomTarget?.manufacturerPart,
           errorMessage: msg,
         });
         return failEarly({
@@ -1043,12 +1015,11 @@ export async function writeChangeSetToCopy(
         originalRaw: entry.originalRaw,
         candidateFormatted: entry.candidateFormatted,
         applied: true,
-        fixedPartConflict: fixedPart.hasFixedPart,
+        fixedPartConflict: !!fixedPart.bomActionRequired,
+        ...fixedPart,
         preservedProperties: preservedKeys,
-        ...(fixedPart.lcscPart !== undefined ? { lcscPart: fixedPart.lcscPart } : {}),
-        ...(fixedPart.manufacturerPart !== undefined
-          ? { manufacturerPart: fixedPart.manufacturerPart }
-          : {}),
+        lcscPart: fixedPart.bomTarget?.lcscPart,
+        manufacturerPart: fixedPart.bomTarget?.manufacturerPart,
       });
     }
 

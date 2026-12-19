@@ -6,6 +6,7 @@ import type {
   BoundarySearchResult,
   CaseEvaluation,
   ChangeSet,
+  ChangeSetEntry,
   Diagnostic,
   FixProposal,
   FormatValidateSummary,
@@ -749,6 +750,23 @@ function renderSensitivitySection(payload: ReportPayload): string {
   </section>`;
 }
 
+function renderBomAction(change: ChangeSetEntry): string {
+  if (!change.bomActionRequired) return "";
+  const target = change.bomTarget;
+  const tolerance = (fraction?: number) => fraction === undefined ? "未指定" : `±${fmtNum(100 * fraction)}%`;
+  const drift = target?.tc1Ppm !== undefined ? `${target.tc1Ppm} ppm/°C` : target?.dielectric ?? "未指定";
+  const summary = [
+    `目标 ${change.candidateFormatted}`,
+    `原容差 ${tolerance(target?.originalTolerance)}`,
+    `推荐精度 ${tolerance(target?.recommendedTolerance)}`,
+    `原封装 ${target?.footprint ?? "未指定"}`,
+    `温漂 ${drift}`,
+    `原 LCSC ${target?.lcscPart ?? "未绑定"}`,
+    `原厂型号 ${target?.manufacturerPart ?? "未绑定"}`,
+  ].join(" · ");
+  return `<br><strong>同步替换 BOM 料号</strong><br>${escapeHtml(summary)}`;
+}
+
 function renderArtifactsSection(payload: ReportPayload): string {
   // 5A. ChangeSet Table
   const activeChangeSet =
@@ -777,7 +795,7 @@ function renderArtifactsSection(payload: ReportPayload): string {
           <td class="sg-mono"><strong>${escapeHtml(ch.candidateFormatted)}</strong></td>
           <td><span class="sg-badge sg-badge-info">${escapeHtml(ch.series)}</span></td>
           <td class="sg-num">${escapeHtml(relPct)}</td>
-          <td class="sg-mono">${escapeHtml(partInfo || "—")}</td>
+          <td class="sg-mono">${escapeHtml(partInfo || "—")}${renderBomAction(ch)}</td>
           <td><span class="sg-badge ${isApplied ? "sg-badge-pass" : "sg-badge-neutral"}">${
             isApplied ? "Applied to Copy" : "Read-Only Preview"
           }</span></td>

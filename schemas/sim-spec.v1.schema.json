@@ -532,6 +532,11 @@
         "series": { "$ref": "#/$defs/fixSeries" },
         "maxNeighbors": { "type": "integer", "minimum": 1 },
         "maxChanges": { "type": "integer", "minimum": 1 },
+        "recommendedToleranceByRef": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/nonEmptySingleLine" },
+          "additionalProperties": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 }
+        },
         "boundsByRef": {
           "type": "object",
           "propertyNames": { "$ref": "#/$defs/nonEmptySingleLine" },

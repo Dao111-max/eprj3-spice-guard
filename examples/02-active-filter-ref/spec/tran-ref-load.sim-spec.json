@@ -105,6 +105,7 @@
   ],
   "fix": {
     "allowedRefs": ["R_TOP"],
+    "recommendedToleranceByRef": { "R_TOP": 0.005 },
     "series": "E96",
     "maxNeighbors": 12,
     "maxChanges": 1,

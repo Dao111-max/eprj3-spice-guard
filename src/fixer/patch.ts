@@ -4,7 +4,9 @@ import type {
   ChangeSetEntry,
   CircuitIR,
   ComponentIR,
+  SimSpec,
 } from "../core/index.js";
+import { bomAction, bomRequirements, type BomRequirements } from "./bom.js";
 import {
   formatStandardValue,
   type StandardComponentUnit,
@@ -16,6 +18,7 @@ import {
  * a read-only `ChangeSet` preview without touching the filesystem or EDA project.
  */
 export interface FixableComponentTarget {
+  readonly bomRequirements?: BomRequirements;
   readonly ref: string;
   readonly uniqueId: string;
   readonly sheetName?: string;
@@ -82,7 +85,8 @@ function inferPassiveUnit(component: ComponentIR): StandardComponentUnit | undef
  * passive R/C/L with a valid positive parsed nominal value and non-empty identity.
  */
 export function extractFixableComponentTarget(
-  component: ComponentIR
+  component: ComponentIR,
+  spec?: SimSpec
 ): FixableComponentTarget | undefined {
   const unit = inferPassiveUnit(component);
   if (!unit) {
@@ -105,9 +109,11 @@ export function extractFixableComponentTarget(
       ? component.source.line
       : undefined;
 
+  const requirements = bomRequirements(component, spec);
   return Object.freeze({
     ref,
     uniqueId,
+    ...(requirements && { bomRequirements: requirements }),
     ...(component.sheetName ? { sheetName: component.sheetName } : {}),
     ...(component.source.file ? { file: component.source.file } : {}),
     ...(line !== undefined ? { line } : {}),
@@ -123,7 +129,8 @@ export function extractFixableComponentTarget(
  */
 export function extractFixableTargets(
   ir: CircuitIR,
-  allowedRefs?: readonly string[]
+  allowedRefs?: readonly string[],
+  spec?: SimSpec
 ): FixableComponentTarget[] {
   const allowedLower =
     allowedRefs !== undefined
@@ -132,7 +139,7 @@ export function extractFixableTargets(
 
   const targets: FixableComponentTarget[] = [];
   for (const component of ir.components) {
-    const target = extractFixableComponentTarget(component);
+    const target = extractFixableComponentTarget(component, spec);
     if (!target) {
       continue;
     }
@@ -197,6 +204,7 @@ export function buildChangeSetEntry(input: BuildChangeSetEntryInput): ChangeSetE
     series,
     relativeChange,
     unit: target.unit,
+    ...bomAction(target.bomRequirements, candidateValue, target.unit),
   });
 }
 
@@ -272,6 +280,7 @@ export function buildChangeSet(input: BuildChangeSetInput): ChangeSet {
     inputDigest,
     generatedAt,
     changes: Object.freeze(entries),
+    ...(entries.some(e => e.bomActionRequired) && { bomActionRequired: true }),
     readOnlyPreview: true as const,
   });
 }
