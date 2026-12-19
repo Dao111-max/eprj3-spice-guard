@@ -4,11 +4,11 @@
 
 > **面向嘉立创 EDA 专业版 `.eprj3` 工程的电路极限边界搜寻、蒙特卡洛良率分析与 CLI 参数修正闭环工具。**  
 > 参赛赛道：**工具生态赛道（插件 / CLI / SDK / 脚本）** ｜ 对标官方选题：**AI 辅助电路仿真** ｜ 报名状态：**已完成官网项目报名（`2026-12-18`）**  
-> `v0.1.0`（截至 `2026-12-19`，W1–W5 与 W6 / PR 5 离线部分已完成，全量自动化测试 **158/158 通过**，并完成 Windows 实机 `lceda-pro 4.1.128` E01 闭环留证）：
+> `v0.1.0` · 2026-12-20 · Phase 1 可靠性加固，`npm run check` **187/187 通过**，新增 29 项回归。见[八项反例与七阶段路线图](docs/project-plan.md#六七阶段冲奖路线图)及 [Windows 实机对账记录](docs/evidence/e01-eda-local-verification.md)。
 > - **W1 基线**：独立 `worker_threads` 隔离的 WASM SPICE 求解核（`doctor` / `sim`，支持硬超时强杀与 `AbortSignal` 取消且主线程 `fetch` 零污染）、`netlist.ts` 参考地 `0` 与外部指令注入校验、Node 20/24 兼容构建链（`tsup@8` + `typescript@5.x`）、GitHub Actions 跨平台 CI，以及 RC 低通/分压器/温漂黄金解析解校准基线；
 > - **W2 静态解析与预检**：`.eprj3` 静态解析器（`CircuitIR`）、`SimSpec` v1 Schema、工程级预检与 Case 3 异常安全拦截（`validate` CLI，退出码 `2`、求解器调用 `0` 次）以及电阻 `tc1`/MLCC 温漂编译器；
 > - **W3 离线批量分析引擎**：Corner 笛卡尔扫描与预算保护、固定种子确定性蒙特卡洛（`uniform` / `gaussian`）及 Yield/P95/`Cpk` 统计、粗扫+二分临界边界搜寻（`<= 1%`）、OAT + Spearman 灵敏度归因与 Top-1 回放确认、E24/E96 标准系列只读 `ChangeSet` 修正推荐、`analyzeProject` / `proposeFixes` SDK、`analyze` CLI（`0/1/2/3` 退出码与 `--out` 可复现产物包）及 `schemas/result.v1.schema.json`；
-> - **W4 / PR 4A 宏模型升级与正式案例闭环（`2026-12-19`）**：外置 `assets/models/`（`SG_NE555` 非电容迟滞开关锁存器、`SG_TL431` 单向钳位基准、`SG_OPAMP_5PIN` / `SG_OPAMP_DUAL_8PIN` 1 MHz GBW 轨到轨饱和运放与二极管/BJT 模型）及 `scripts/prepare-assets.mjs` 打包复制；新增 `AnalyzeProjectOptions.componentValueOverrides`（只读参数覆盖复验）；落地 **Case 1（555 呼吸灯）** 与 **Case 2（二阶有源滤波 + TL431 稳压基准）** 自包含 `.eprj3` 工程（`lceda-pro format validate` 均 **0 Error**），实测全角与 200 次蒙特卡洛修正前后闭环恢复 100% 达标（`Cpk > 1.0`）；
+> - **W4 / PR 4A 宏模型升级与正式案例闭环（`2026-12-19`）**：外置 `assets/models/`（`SG_NE555` 非电容迟滞开关锁存器、`SG_TL431` 单向钳位基准、`SG_OPAMP_5PIN` / `SG_OPAMP_DUAL_8PIN` 1 MHz GBW 轨到轨饱和运放与二极管/BJT 模型）及 `scripts/prepare-assets.mjs` 打包复制；新增 `AnalyzeProjectOptions.componentValueOverrides`（只读参数覆盖复验）；落地 **Case 1（555 呼吸灯）** 与 **Case 2（二阶有源滤波 + TL431 稳压基准）** 自包含 `.eprj3` 工程（`lceda-pro format validate` 均 **0 Error**），修正后默认角与固定种子 200 次蒙特卡洛均通过，扩展角和多种子结果见下表；
 > - **W5 / PR 4B `lceda-pro` 副本安全写回与离线单文件 HTML 报告（`2026-12-19`）**：新增 `src/cli-bridge/`（`LcedaCliBridge`、`probeEdaClient`、Protel2/JLCEDA/Ngspice 双向网表对账、隔离副本路径/符号链接/Junction/原件 SHA-256 护栏、安全 `properties` 更新与固定料号 `FIXED_PART_VALUE_CONFLICT` 告警、`waitForPersistReady` + `waitForAllDocsConsistent` + `format validate` 0 Error + 独立磁盘重解析）、`src/app/fix.ts`（`reconcileProjectNetlists` / `applyToCopy` / `fixProject` 与无客户端只读预览降级）以及 `src/render/` + `assets/report/`（零外网单文件 HTML 交互波形包络/蒙特卡洛直方图/灵敏度龙卷风图/ChangeSet/`.cir` 工作台与严格 XSS 转义）；新增 `spice-guard fix` CLI、`analyze --html`、`doctor --json` 可选 `eda` 探测，并通过 `U07`/`E02` 及实机 `E01` 留证（见 [docs/evidence/e01-eda-local-verification.md](docs/evidence/e01-eda-local-verification.md)）。
 > - **W6 / PR 5** 已接入 `spec`、`explain` 和 `analyze --explain`。默认全程离线。八家厂商的真实调用均待补测，进度见 [L01 矩阵](docs/evidence/t6-llm-matrix.md)。
 
@@ -32,7 +32,7 @@
 - **EDA 联动（可选增强）**：嘉立创 EDA 专业版 `lceda-pro` CLI（已在本机验证 `4.1.128.eafc08c8`）；纯离线仿真核可在无桌面客户端环境下独立运行 `.cir` 求解与自动化测试。
 
 ```powershell
-# 仓库初始化、类型检查、打包与测试命令（当前 158/158 通过）
+# 仓库初始化、类型检查、打包与测试命令
 npm install
 npm run typecheck
 npm run build
@@ -116,14 +116,14 @@ node scripts/verify-llm-matrix.mjs --online --write-evidence
 
 | 编号 | 级别 | 权重 | 验收目标 | 当前状态 | 规划测试覆盖 |
 |---|---|---|---|---|---|
-| **T1** | P0 | 20% | `.eprj3` 拓扑解析、网表对账与模型/浮空节点拦截 | ✅ 已达成（`2026-12-19`：离线 `.eprj3` 解析、Case 1/2/3 `validate`、`format validate` 0 Error 与 `lceda-pro 4.1.128` Protel2 双向网表对账；Case 1 实测 25 器件/19 网络 0 差异） | Case 1 / Case 2 / Case 3 |
-| **T2** | P0 | 20% | 真实 SPICE `.tran` / `.ac` / ≥200 次蒙特卡洛良率与 `Cpk` 统计 | ✅ 已达成（`2026-12-19`：Case 1 `.tran`、Case 2 `.ac` & `.tran` 均完成全角 + 200 次蒙特卡洛实测，0 unknown，修正后均 100% 达标且 `Cpk > 1.0`） | Case 1 / Case 2 |
+| **T1** | P0 | 20% | `.eprj3` 拓扑解析、网表对账与模型/浮空节点拦截 | Protel2 双向对账均为 0 差异。Case 1 为 25 器件/19 网络，Case 2 为 11 器件/8 网络。两工程均无可用的原生 Ngspice 网表，导出标为 SKIPPED | Case 1 / Case 2 / Case 3 |
+| **T2** | P0 | 20% | 真实 SPICE `.tran` / `.ac` / ≥200 次蒙特卡洛良率与 `Cpk` 统计 | 三组修正的默认角和固定种子 MC 均通过。555 独立抽样的周期 Cpk 可低于 1，TL431 需单独核验联合容差 | Case 1 / Case 2 |
 | **T3** | P0 | 20% | 临界温度/负载/容差边界二分搜寻与器件级灵敏度根因归因 | ✅ 已达成（`2026-12-19`：Case 1/2 温度与负载临界边界均收敛至 `0.625% <= 1%`；灵敏度 Top-1/Top-2 锁定定时/滤波/反馈器件且 Top-1 回放 100% 确认） | Case 1 / Case 2 |
-| **T4** | P0 | 15% | E24/E96 修正写回 `lceda-pro` 副本、`format validate` 0 Error 与复验对比 | ✅ 已达成（`2026-12-19`：通过 `U07` 与 `lceda-pro 4.1.128` 实机 `E01` 闭环验证；保留全部非 Value 业务属性并附 `FIXED_PART_VALUE_CONFLICT` 核对告警，原工程 SHA-256 零变动，副本 `format validate` 0 Error、磁盘重解析及 200 MC 同种子复验全数 100% PASS / `Cpk > 1.0`，见 `docs/evidence/`） | Case 1 / Case 2 |
+| **T4** | P0 | 15% | E24/E96 副本写回、格式校验与复验 | E01 三组副本均通过写回前对账、格式校验、重解析与同种子复验，原件 SHA-256 不变。固定料号冲突会列出目标采购规格，BOM 仍需人工替换 | Case 1 / Case 2 |
 | **T5** | P0 | 10% | 离线单文件 HTML 交互波形/龙卷风图工作台与可复现 `.cir` 包导出 | ✅ 已达成（`2026-12-19`：`--out` 自动生成 `report.html`、`analyze/fix --html` 输出零外网单文件交互工作台，含 `.tran`/`.ac` 包络、直方图叠加、龙卷风图、ChangeSet、`.cir` 复制/下载与严格 XSS 转义；`E02` 3/3 通过且内嵌 `.cir` 可独立在 WASM 复跑） | Case 1 / Case 2 |
 | **T6** | P1 | 15% | 多模型 `SimSpec` 转译/根因解读（目标 8 家厂商）与无 Key 确定性降级 | 离线基线和模拟协议测试已落地，8 家真实厂商待补测 | Case 1 ~ Case 3 |
 
-### 正式案例实测汇总（W4–W5 / PR 4B，`2026-12-19`，WASM `eecircuit-engine@1.9.0` + 实机 `lceda-pro 4.1.128` 副本写回）
+### 默认角与固定种子复验（2026-12-20，seed 20261219，WASM `eecircuit-engine@1.9.0` + `lceda-pro 4.1.128`）
 
 | 案例与规格 | `format validate`（副本写回后） | 修正前（Corners / 200 MC / `Cpk`） | 临界边界（`<= 1%`） | 灵敏度 Top-1 / Top-2（回放确认） | 实机副本写回修正 | 副本磁盘重解析复验（Corners / 200 MC / `Cpk`） |
 |---|---|---|---|---|---|---|
@@ -131,11 +131,25 @@ node scripts/verify-llm-matrix.mjs --online --write-evidence
 | **Case 2 · 有源滤波**（`.ac`） | 0 Error（0 warn） | `6/12` (50.0%) / `161/200` (80.5%) / `0.3638` | 温度 `[73.84, 74.50] ℃` (`0.625%`) | `#1 C2` (`-0.9962`), `#2 R1`（✅） | E96 `R1: 14.3kΩ → 17.4 kΩ` | **`12/12` (100%) / `200/200` (100%) / `1.0308`** |
 | **Case 2 · TL431 基准**（`.tran`） | 0 Error（0 warn） | `8/12` (66.7%) / `155/200` (77.5%) / `0.2572` | 负载 `[345, 350] Ω`；温度 `[56.13, 56.78] ℃` (`0.625%`) | `#1 R_TOP` (`+0.9071`), `#2 R_BOT`（✅） | E96 `R_TOP: 9.76kΩ → 10 kΩ` | **`12/12` (100%) / `200/200` (100%) / `1.0594`** |
 
+### 修正后的独立抽样与联合容差
+
+| 指标 | 固定种子 20261219，200 次 Cpk | 种子 1、2、3 各 200 次的 Cpk 范围 | 合并通过数 | 合并原始样本的 Cpk |
+|---|---:|---:|---:|---:|
+| 555 周期 | 1.0169 | 0.9401–1.0158 | 600/600 | 0.9724 |
+| 滤波截止频率 | 1.0308 | 1.0140–1.0801 | 600/600 | 1.0368 |
+| TL431 稳态均值 | 1.0594 | 1.0131–1.1837 | 600/600 | 1.0764 |
+
+[独立统计回归](tests/integration/multi-seed-capability.test.ts) 另用种子 20261220 对 555 一次抽取 600 个样本，**600/600** 通过，周期 **Cpk = 0.9700**。原审查记录为约 0.99，未给出种子，无法精确复现。有限样本全部通过并不保证 Cpk 大于 1。
+
+- [555](examples/01-555-breathing/README.md) 要求 LED3 峰值驱动和峰峰调制都达到 5 mA。R6 = 62 kΩ 的五器件扩展角通过 **288/288**，把 R10 改为 1 GΩ 会同时触发两项越限。
+- [TL431](examples/02-active-filter-ref/README.md) 的 12 个默认角没有叠加四器件容差。R_TOP = 10 kΩ、±1% 仅通过 **176/192**，改用 ±0.5% 后通过 **192/192**。推荐精度需要在 BOM 中落实。
+- `specStatus` 表示规格结论，`completeness` 与 `incompleteReasons` 表示分析是否完成及原因。预算耗尽、区间未收敛、求解失败、取消或未知样本都会令分析返回 `incomplete` 和退出码 3。
+
 ---
 
 ## 四、仓库目录结构
 
-当前 W6（PR 5 离线交付）进度（`2026-12-19`，**158/158 测试通过**）的主要目录与文件如下。完整的 [目标目录树](docs/project-plan.md#一目标目录结构)、[双层测试用例](docs/project-plan.md#42-双层工程测试与正式验收案例) 和 [CI/CD 精简策略](docs/project-plan.md#五cicd-与实机验证策略热身赛轻量精简版) 随 7 周排期逐步落地：
+主要目录见下方。另见[目标目录树](docs/project-plan.md#一目标目录结构)、[测试与验收案例](docs/project-plan.md#42-双层工程测试与正式验收案例)和 [CI/CD 策略](docs/project-plan.md#五cicd-与实机验证策略热身赛轻量精简版)。
 
 ```text
 eprj3-spice-guard/
@@ -180,7 +194,7 @@ eprj3-spice-guard/
 │   └── wasm-spice.test.ts               # WASM Worker 求解、并发隔离与超时/取消恢复测试（7/7）
 ├── docs/
 │   ├── evidence/                        # E01 实机证据与三份 HTML 对比报告、L01 矩阵
-│   └── project-plan.md                  # 架构契约、双层案例、CI/CD 与 7 周绝对日期排期
+│   └── project-plan.md                  # 架构契约、验收案例、CI/CD 与七阶段冲奖路线图
 ├── package.json                         # ESM、CLI、SDK、Node >=20 与 npm 脚本
 ├── package-lock.json                    # 依赖版本锁文件
 ├── tsconfig.json                        # TypeScript 5.x 严格检查
