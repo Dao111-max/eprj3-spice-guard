@@ -12,6 +12,7 @@ import {
   MLCC_DIELECTRICS,
   SAMPLE_KINDS,
   SENSITIVITY_DIRECTIONS,
+  WAVEFORM_ANALYSIS_KINDS,
   countDiagnosticsBySeverity,
   createDiagnostic,
   findUnsafeSpiceDirectives,
@@ -57,6 +58,16 @@ test("diagnostic helpers freeze required codes and omit undefined optional field
     "ANALYSIS_CANCELLED",
     "METRIC_EXTRACTION_FAILED",
     "NO_FEASIBLE_FIX",
+    "EDA_CLIENT_UNAVAILABLE",
+    "EDA_BRIDGE_ERROR",
+    "NETLIST_EXPORT_FAILED",
+    "NETLIST_MISMATCH",
+    "UNSAFE_WRITE_TARGET",
+    "INPUT_DRIFT_DETECTED",
+    "FIXED_PART_VALUE_CONFLICT",
+    "PERSIST_WAIT_FAILED",
+    "FORMAT_VALIDATE_FAILED",
+    "WRITEBACK_VERIFY_FAILED",
     "INTERNAL_ERROR",
   ];
 
@@ -70,6 +81,9 @@ test("diagnostic helpers freeze required codes and omit undefined optional field
     "solve",
     "analysis",
     "fix",
+    "reconcile",
+    "writeback",
+    "report",
   ];
   assert.deepEqual([...DIAGNOSTIC_STAGES], expectedStages);
   for (const code of expectedCodes) {
@@ -934,8 +948,10 @@ test("schemas/result.v1.schema.json is valid Draft 2020-12 JSON Schema aligned w
     "exitCode",
     "solverCalls",
     "projectPath",
+    "projectName",
     "specPath",
     "outDir",
+    "htmlReportPath",
     "validation",
     "missingModelTemplates",
     "nominal",
@@ -944,6 +960,9 @@ test("schemas/result.v1.schema.json is valid Draft 2020-12 JSON Schema aligned w
     "boundarySearches",
     "sensitivity",
     "fixProposal",
+    "waveforms",
+    "reproducibleNetlists",
+    "componentMetaByRef",
     "manifest",
     "diagnostics",
   ]) {
@@ -959,6 +978,7 @@ test("schemas/result.v1.schema.json is valid Draft 2020-12 JSON Schema aligned w
   assert.deepEqual(schema.$defs.sampleKind?.enum, [...SAMPLE_KINDS]);
   assert.deepEqual(schema.$defs.boundarySearchStatus?.enum, [...BOUNDARY_SEARCH_STATUSES]);
   assert.deepEqual(schema.$defs.sensitivityDirection?.enum, [...SENSITIVITY_DIRECTIONS]);
+  assert.deepEqual(schema.$defs.waveformAnalysisKind?.enum, [...WAVEFORM_ANALYSIS_KINDS]);
 
   // Type-level structural smoke check for full AnalysisResult v1
   const sampleAnalysisResult: AnalysisResult = {

@@ -30,6 +30,17 @@ export const DIAGNOSTIC_CODES = [
   "ANALYSIS_CANCELLED",
   "METRIC_EXTRACTION_FAILED",
   "NO_FEASIBLE_FIX",
+  // EDA Bridge / Reconcile / Writeback
+  "EDA_CLIENT_UNAVAILABLE",
+  "EDA_BRIDGE_ERROR",
+  "NETLIST_EXPORT_FAILED",
+  "NETLIST_MISMATCH",
+  "UNSAFE_WRITE_TARGET",
+  "INPUT_DRIFT_DETECTED",
+  "FIXED_PART_VALUE_CONFLICT",
+  "PERSIST_WAIT_FAILED",
+  "FORMAT_VALIDATE_FAILED",
+  "WRITEBACK_VERIFY_FAILED",
   // General
   "INTERNAL_ERROR",
 ] as const;
@@ -47,6 +58,9 @@ export const DIAGNOSTIC_STAGES = [
   "solve",
   "analysis",
   "fix",
+  "reconcile",
+  "writeback",
+  "report",
 ] as const;
 
 export type DiagnosticStage = (typeof DIAGNOSTIC_STAGES)[number];

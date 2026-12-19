@@ -347,6 +347,106 @@ export interface RunManifest {
   readonly exportedNetlists: readonly RunManifestNetlistRecord[];
 }
 
+export const WAVEFORM_ANALYSIS_KINDS = [
+  "tran",
+  "ac",
+  "dc",
+  "op",
+  "noise",
+  "unknown",
+] as const;
+export type WaveformAnalysisKind = (typeof WAVEFORM_ANALYSIS_KINDS)[number];
+
+export interface WaveformThreshold {
+  readonly limitId: string;
+  readonly metric: LimitMetric;
+  readonly min?: number;
+  readonly max?: number;
+  readonly unit?: string;
+  readonly atS?: number;
+  readonly atHz?: number;
+  readonly windowStartS?: number;
+  readonly windowEndS?: number;
+  readonly description?: string;
+}
+
+export interface WaveformTrace {
+  readonly caseId: string;
+  readonly label: string;
+  readonly status?: CaseStatus;
+  readonly temperatureC?: number;
+  readonly supplyScale?: number;
+  readonly loadOhm?: number;
+  readonly worstMargin?: number;
+  readonly x: readonly number[];
+  readonly y: readonly number[];
+  readonly phaseDeg?: readonly number[];
+}
+
+export interface WaveformEnvelope {
+  readonly cornerCount: number;
+  readonly x: readonly number[];
+  readonly yMin: readonly number[];
+  readonly yMax: readonly number[];
+  readonly phaseMinDeg?: readonly number[];
+  readonly phaseMaxDeg?: readonly number[];
+}
+
+export interface ProbeWaveformBundle {
+  readonly probe: string;
+  readonly analysis: WaveformAnalysisKind;
+  readonly xLabel: string;
+  readonly xUnit: string;
+  readonly xScale: "linear" | "log";
+  readonly yLabel: string;
+  readonly yUnit: string;
+  readonly rawPointCount: number;
+  readonly downsampled: boolean;
+  readonly nominal?: WaveformTrace;
+  readonly worstCorner?: WaveformTrace;
+  readonly envelope?: WaveformEnvelope;
+  readonly thresholds: readonly WaveformThreshold[];
+}
+
+export interface ReproducibleNetlist {
+  readonly caseId: string;
+  readonly role: "nominal" | "worst" | "failed" | "other";
+  readonly relativePath?: string;
+  readonly content: string;
+}
+
+export interface ReportComponentMeta {
+  readonly lcscPart?: string;
+  readonly deviceName?: string;
+  readonly footprint?: string;
+}
+
+export interface FormatValidateProblem {
+  readonly severity: "error" | "warning" | "info";
+  readonly code: string;
+  readonly message: string;
+  readonly file?: string;
+  readonly fileLine?: number;
+  readonly hint?: string;
+}
+
+export interface FormatValidateFileResult {
+  readonly file: string;
+  readonly ok: boolean;
+  readonly errorCount: number;
+  readonly warningCount: number;
+  readonly infoCount?: number;
+  readonly problems?: readonly FormatValidateProblem[];
+}
+
+export interface FormatValidateSummary {
+  readonly ok: boolean;
+  readonly errorCount: number;
+  readonly warningCount: number;
+  readonly infoCount?: number;
+  readonly files?: readonly FormatValidateFileResult[];
+}
+
 export interface AnalysisResult {
   readonly schemaVersion: 1;
   readonly ok: boolean;
@@ -354,8 +454,10 @@ export interface AnalysisResult {
   readonly exitCode: AnalysisExitCode;
   readonly solverCalls: number;
   readonly projectPath: string;
+  readonly projectName?: string;
   readonly specPath?: string;
   readonly outDir?: string;
+  readonly htmlReportPath?: string;
   readonly validation: ValidationSummary;
   readonly missingModelTemplates: readonly MissingModelTemplate[];
   readonly nominal?: CaseEvaluation;
@@ -364,6 +466,168 @@ export interface AnalysisResult {
   readonly boundarySearches: readonly BoundarySearchResult[];
   readonly sensitivity: readonly SensitivityRanking[];
   readonly fixProposal?: FixProposal;
+  readonly waveforms?: readonly ProbeWaveformBundle[];
+  readonly reproducibleNetlists?: readonly ReproducibleNetlist[];
+  readonly componentMetaByRef?: Readonly<Record<string, ReportComponentMeta>>;
   readonly manifest?: RunManifest;
+  readonly diagnostics: readonly Diagnostic[];
+}
+
+export interface ReportFixComparison {
+  readonly after: AnalysisResult;
+  readonly appliedChangeSet?: ChangeSet;
+  readonly mode?: "preview" | "applied";
+  readonly copyProjectPath?: string;
+  readonly netlistReconciled?: boolean;
+  readonly formatValidateSummary?: FormatValidateSummary;
+  readonly extraDiagnostics?: readonly Diagnostic[];
+}
+
+export interface EdaDoctorStatus {
+  readonly available: boolean;
+  readonly executable?: string;
+  readonly distribution?: string;
+  readonly edition?: string;
+  readonly version?: string;
+  readonly versionSupported?: boolean;
+  readonly connected?: boolean;
+  readonly bridgeVersion?: string;
+  readonly versionMatch?: boolean;
+  readonly endpoint?: string;
+  readonly mode?: string;
+  readonly warnings: readonly string[];
+  readonly error?: string;
+}
+
+export interface NetlistReconciliationExclusion {
+  readonly ref: string;
+  readonly reason: string;
+  readonly scope: "normal" | "ngspice" | "both";
+}
+
+export interface NetlistReconciliationMismatch {
+  readonly source: "normal" | "ngspice";
+  readonly kind:
+    | "missing-component"
+    | "extra-component"
+    | "pin-net-mismatch"
+    | "ground-mismatch"
+    | "export-empty";
+  readonly ref?: string;
+  readonly pin?: string;
+  readonly irNet?: string;
+  readonly externalNet?: string;
+  readonly message: string;
+}
+
+export interface NetlistReconciliationResult {
+  readonly ok: boolean;
+  readonly projectPath: string;
+  readonly normalFormat?: string;
+  readonly normalExported: boolean;
+  readonly ngspiceExported: boolean;
+  readonly comparedComponentCount: number;
+  readonly comparedNetCount: number;
+  readonly groundAliases: readonly string[];
+  readonly exclusions: readonly NetlistReconciliationExclusion[];
+  readonly mismatches: readonly NetlistReconciliationMismatch[];
+  readonly diagnostics: readonly Diagnostic[];
+}
+
+export interface CopyWritebackItemResult {
+  readonly ref: string;
+  readonly uniqueId: string;
+  readonly primitiveId?: string;
+  readonly sheetName?: string;
+  readonly file?: string;
+  readonly property: "Value";
+  readonly originalRaw: string;
+  readonly candidateFormatted: string;
+  readonly applied: boolean;
+  readonly fixedPartConflict?: boolean;
+  readonly preservedProperties?: readonly string[];
+  readonly lcscPart?: string;
+  readonly manufacturerPart?: string;
+  readonly errorMessage?: string;
+}
+
+export interface CopyWritebackResult {
+  readonly ok: boolean;
+  readonly degraded?: boolean;
+  readonly originalProjectPath: string;
+  readonly copyProjectPath?: string;
+  readonly copyManifestPath?: string;
+  readonly inputDigest: string;
+  readonly originalHashesBefore?: Readonly<Record<string, string>>;
+  readonly originalHashesAfter?: Readonly<Record<string, string>>;
+  readonly originalUnchanged: boolean;
+  readonly reconciliation?: NetlistReconciliationResult;
+  readonly items: readonly CopyWritebackItemResult[];
+  readonly persistReady: boolean;
+  readonly docsConsistent: boolean;
+  readonly formatValidate?: FormatValidateSummary;
+  readonly diskReparseVerified: boolean;
+  readonly diagnostics: readonly Diagnostic[];
+}
+
+export interface FixVerificationMetricDelta {
+  readonly limitId: string;
+  readonly probe: string;
+  readonly metric: LimitMetric;
+  readonly unit?: string;
+  readonly beforeMean?: number;
+  readonly afterMean?: number;
+  readonly beforeP50?: number;
+  readonly afterP50?: number;
+  readonly beforeP95?: number;
+  readonly afterP95?: number;
+  readonly beforeCpk?: number;
+  readonly afterCpk?: number;
+  readonly cpkDelta?: number;
+}
+
+export interface FixVerificationComparison {
+  readonly sameSpecDigest: boolean;
+  readonly sameMonteCarloSeed: boolean;
+  readonly beforeStatus: AnalysisStatus;
+  readonly afterStatus: AnalysisStatus;
+  readonly beforeCornersPassed?: number;
+  readonly beforeCornersPlanned?: number;
+  readonly afterCornersPassed?: number;
+  readonly afterCornersPlanned?: number;
+  readonly beforeMcPassed?: number;
+  readonly beforeMcPlanned?: number;
+  readonly afterMcPassed?: number;
+  readonly afterMcPlanned?: number;
+  readonly beforeWorstMargin?: number;
+  readonly afterWorstMargin?: number;
+  readonly worstMarginDelta?: number;
+  readonly metricDeltas: readonly FixVerificationMetricDelta[];
+  readonly improved: boolean;
+  readonly allPassedAfter: boolean;
+}
+
+export interface FixProjectResult {
+  readonly schemaVersion: 1;
+  readonly ok: boolean;
+  readonly status: AnalysisStatus;
+  readonly exitCode: AnalysisExitCode;
+  readonly mode: "preview" | "applied";
+  readonly degraded: boolean;
+  readonly solverCalls: number;
+  readonly projectPath: string;
+  readonly specPath?: string;
+  readonly outDir?: string;
+  readonly htmlReportPath?: string;
+  readonly copyProjectPath?: string;
+  readonly inputDigest?: string;
+  readonly validation: ValidationSummary;
+  readonly missingModelTemplates: readonly MissingModelTemplate[];
+  readonly before?: AnalysisResult;
+  readonly after?: AnalysisResult;
+  readonly fixProposal?: FixProposal;
+  readonly appliedChangeSet?: ChangeSet;
+  readonly writeback?: CopyWritebackResult;
+  readonly comparison?: FixVerificationComparison;
   readonly diagnostics: readonly Diagnostic[];
 }

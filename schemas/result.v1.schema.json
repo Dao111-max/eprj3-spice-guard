@@ -40,11 +40,18 @@
       "type": "string",
       "minLength": 1
     },
+    "projectName": {
+      "type": "string"
+    },
     "specPath": {
       "type": "string",
       "minLength": 1
     },
     "outDir": {
+      "type": "string",
+      "minLength": 1
+    },
+    "htmlReportPath": {
       "type": "string",
       "minLength": 1
     },
@@ -74,6 +81,18 @@
     },
     "fixProposal": {
       "$ref": "#/$defs/fixProposal"
+    },
+    "waveforms": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/probeWaveformBundle" }
+    },
+    "reproducibleNetlists": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/reproducibleNetlist" }
+    },
+    "componentMetaByRef": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/reportComponentMeta" }
     },
     "manifest": {
       "$ref": "#/$defs/runManifest"
@@ -114,6 +133,16 @@
         "ANALYSIS_CANCELLED",
         "METRIC_EXTRACTION_FAILED",
         "NO_FEASIBLE_FIX",
+        "EDA_CLIENT_UNAVAILABLE",
+        "EDA_BRIDGE_ERROR",
+        "NETLIST_EXPORT_FAILED",
+        "NETLIST_MISMATCH",
+        "UNSAFE_WRITE_TARGET",
+        "INPUT_DRIFT_DETECTED",
+        "FIXED_PART_VALUE_CONFLICT",
+        "PERSIST_WAIT_FAILED",
+        "FORMAT_VALIDATE_FAILED",
+        "WRITEBACK_VERIFY_FAILED",
         "INTERNAL_ERROR"
       ]
     },
@@ -123,7 +152,19 @@
     },
     "diagnosticStage": {
       "type": "string",
-      "enum": ["manifest", "parse", "spec", "preflight", "compile", "solve", "analysis", "fix"]
+      "enum": [
+        "manifest",
+        "parse",
+        "spec",
+        "preflight",
+        "compile",
+        "solve",
+        "analysis",
+        "fix",
+        "reconcile",
+        "writeback",
+        "report"
+      ]
     },
     "sourceLocation": {
       "type": "object",
@@ -786,6 +827,135 @@
           "type": "array",
           "items": { "$ref": "#/$defs/runManifestNetlistRecord" }
         }
+      }
+    },
+    "waveformAnalysisKind": {
+      "type": "string",
+      "enum": ["tran", "ac", "dc", "op", "noise", "unknown"]
+    },
+    "waveformThreshold": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["limitId", "metric"],
+      "properties": {
+        "limitId": { "type": "string", "minLength": 1 },
+        "metric": { "$ref": "#/$defs/limitMetric" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "unit": { "type": "string" },
+        "atS": { "type": "number" },
+        "atHz": { "type": "number" },
+        "windowStartS": { "type": "number" },
+        "windowEndS": { "type": "number" },
+        "description": { "type": "string" }
+      }
+    },
+    "waveformTrace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["caseId", "label", "x", "y"],
+      "properties": {
+        "caseId": { "type": "string", "minLength": 1 },
+        "label": { "type": "string" },
+        "status": { "$ref": "#/$defs/caseStatus" },
+        "temperatureC": { "type": "number" },
+        "supplyScale": { "type": "number" },
+        "loadOhm": { "type": "number" },
+        "worstMargin": { "type": "number" },
+        "x": {
+          "type": "array",
+          "items": { "type": "number" }
+        },
+        "y": {
+          "type": "array",
+          "items": { "type": "number" }
+        },
+        "phaseDeg": {
+          "type": "array",
+          "items": { "type": "number" }
+        }
+      }
+    },
+    "waveformEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cornerCount", "x", "yMin", "yMax"],
+      "properties": {
+        "cornerCount": { "type": "integer", "minimum": 0 },
+        "x": {
+          "type": "array",
+          "items": { "type": "number" }
+        },
+        "yMin": {
+          "type": "array",
+          "items": { "type": "number" }
+        },
+        "yMax": {
+          "type": "array",
+          "items": { "type": "number" }
+        },
+        "phaseMinDeg": {
+          "type": "array",
+          "items": { "type": "number" }
+        },
+        "phaseMaxDeg": {
+          "type": "array",
+          "items": { "type": "number" }
+        }
+      }
+    },
+    "probeWaveformBundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "probe",
+        "analysis",
+        "xLabel",
+        "xUnit",
+        "xScale",
+        "yLabel",
+        "yUnit",
+        "rawPointCount",
+        "downsampled",
+        "thresholds"
+      ],
+      "properties": {
+        "probe": { "type": "string", "minLength": 1 },
+        "analysis": { "$ref": "#/$defs/waveformAnalysisKind" },
+        "xLabel": { "type": "string" },
+        "xUnit": { "type": "string" },
+        "xScale": { "type": "string", "enum": ["linear", "log"] },
+        "yLabel": { "type": "string" },
+        "yUnit": { "type": "string" },
+        "rawPointCount": { "type": "integer", "minimum": 0 },
+        "downsampled": { "type": "boolean" },
+        "nominal": { "$ref": "#/$defs/waveformTrace" },
+        "worstCorner": { "$ref": "#/$defs/waveformTrace" },
+        "envelope": { "$ref": "#/$defs/waveformEnvelope" },
+        "thresholds": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/waveformThreshold" }
+        }
+      }
+    },
+    "reproducibleNetlist": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["caseId", "role", "content"],
+      "properties": {
+        "caseId": { "type": "string", "minLength": 1 },
+        "role": { "type": "string", "enum": ["nominal", "worst", "failed", "other"] },
+        "relativePath": { "type": "string" },
+        "content": { "type": "string" }
+      }
+    },
+    "reportComponentMeta": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "lcscPart": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "footprint": { "type": "string" }
       }
     }
   }
