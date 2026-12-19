@@ -424,6 +424,49 @@ test("Monte Carlo sampler is deterministic, input-order invariant, positive-guar
     assert.equal(missingNom.diagnostic.stage, "analysis");
     assert.equal(missingNom.diagnostic.ref, "C1");
   }
+
+  // nominalOverrides shifts MC distribution around overridden nominal (taking precedence over IR and nominalValues)
+  const irDivider = makeDividerIr([
+    makeComponent({
+      ref: "C1",
+      kind: "capacitor",
+      value: 1e-6,
+      pins: [
+        { pinNumber: "1", pinName: "1", netName: "OUT" },
+        { pinNumber: "2", pinName: "2", netName: "GND" },
+      ],
+    }),
+  ]);
+  const resOverridden = generateMonteCarloPlans(irDivider, mcA, {
+    nominalValues: { R1: 1000, C1: 1e-6 },
+    nominalOverrides: { r1: 910 },
+  });
+  assert.equal(resOverridden.ok, true);
+  if (resOverridden.ok) {
+    assert.equal(resOverridden.plans.length, 200);
+    for (let i = 0; i < 200; i++) {
+      const baseR1: number = resA.plans[i]!.componentValues.R1!;
+      const ovR1: number = resOverridden.plans[i]!.componentValues.R1!;
+      const baseC1: number = resA.plans[i]!.componentValues.C1!;
+      const ovC1: number = resOverridden.plans[i]!.componentValues.C1!;
+      assert.ok(ovR1 >= 910 * 0.99 && ovR1 <= 910 * 1.01, `Overridden R1 out of ±1%: ${ovR1}`);
+      assert.ok(
+        Math.abs(ovR1 / baseR1 - 910 / 1000) < 1e-12,
+        `Expected exact proportional shift for R1 at sample ${i}: ${ovR1} vs ${baseR1}`
+      );
+      assert.equal(ovC1, baseC1, `Un-overridden C1 must stay identical at sample ${i}`);
+    }
+  }
+
+  // Non-positive or NaN nominalOverrides must fail cleanly instead of falling back to IR
+  for (const badVal of [0, -100, Number.NaN, Number.POSITIVE_INFINITY]) {
+    const badOv = generateMonteCarloPlans(irDivider, mcA, { nominalOverrides: { R1: badVal } });
+    assert.equal(badOv.ok, false, `Expected failure for nominalOverrides.R1=${String(badVal)}`);
+    if (!badOv.ok) {
+      assert.equal(badOv.diagnostic.code, "INVALID_UNIT_VALUE");
+      assert.equal(badOv.diagnostic.ref, "R1");
+    }
+  }
 });
 
 test("U04: yield statistics, ascending P95 percentile, Cpk availability guards, and summaries", () => {

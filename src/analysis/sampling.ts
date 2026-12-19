@@ -68,6 +68,7 @@ export interface MonteCarloPlanOptions {
   readonly defaultTemperatureC?: number;
   readonly supplyScale?: number;
   readonly nominalValues?: Readonly<Record<string, number>>;
+  readonly nominalOverrides?: Readonly<Record<string, number>>;
   readonly loadRef?: string;
 }
 
@@ -774,6 +775,14 @@ export function generateMonteCarloPlans(
       }
     }
   }
+  if (options.nominalOverrides) {
+    for (const [ref, val] of Object.entries(options.nominalOverrides)) {
+      const key = ref.trim().toLowerCase();
+      if (key) {
+        nominalMap.set(key, val);
+      }
+    }
+  }
 
   const resolvedEntries: Array<{
     readonly ref: string;
@@ -816,7 +825,7 @@ export function generateMonteCarloPlans(
           stage: "analysis",
           ref: entry.ref,
           message: `Cannot generate Monte Carlo samples for "${entry.ref}": missing positive numeric nominal value.`,
-          suggestion: `Provide a valid numeric nominal value for "${entry.ref}" in CircuitIR or options.nominalValues.`,
+          suggestion: `Provide a valid numeric nominal value for "${entry.ref}" in CircuitIR, options.nominalValues, or options.nominalOverrides.`,
           details: { ref: entry.ref, nominal },
         }),
       };

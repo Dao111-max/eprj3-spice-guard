@@ -43,6 +43,8 @@ import {
   type LimitMetric,
   type MissingModelTemplate,
   type MonteCarloSummary,
+  type ParsedQuantity,
+  type QuantityUnit,
   type RunManifest,
   type RunManifestModelProvenance,
   type RunManifestNetlistRecord,
@@ -86,6 +88,7 @@ export interface AnalyzeProjectOptions {
   readonly maxCornerCases?: number;
   readonly maxMonteCarloSamples?: number;
   readonly loadRef?: string;
+  readonly componentValueOverrides?: Readonly<Record<string, number>>;
   readonly boundarySearches?: readonly BoundarySearchSpec[];
   readonly runSensitivity?: boolean;
   readonly oatPerturbationRatio?: number;
@@ -180,7 +183,8 @@ function canonicalJsonStringify(value: unknown): string {
 
 async function computeProjectDigests(
   manifest: LoadedManifest,
-  effectiveSpec: SimSpec
+  effectiveSpec: SimSpec,
+  componentValueOverrides?: Readonly<Record<string, number>>
 ): Promise<{
   readonly projectFiles: Readonly<Record<string, string>>;
   readonly specDigest: string;
@@ -204,7 +208,15 @@ async function computeProjectDigests(
   }
 
   const specDigest = sha256Hex(canonicalJsonStringify(effectiveSpec));
-  const inputDigest = sha256Hex(canonicalJsonStringify({ projectFiles, specDigest }));
+  const hasOverrides =
+    componentValueOverrides !== undefined && Object.keys(componentValueOverrides).length > 0;
+  const inputDigest = sha256Hex(
+    canonicalJsonStringify(
+      hasOverrides
+        ? { projectFiles, specDigest, componentValueOverrides }
+        : { projectFiles, specDigest }
+    )
+  );
   return { projectFiles, specDigest, inputDigest };
 }
 
@@ -262,6 +274,7 @@ interface PreflightGateInput {
   readonly maxCornerCases?: number;
   readonly maxMonteCarloSamples?: number;
   readonly loadRef?: string;
+  readonly componentValueOverrides?: Readonly<Record<string, number>>;
   readonly boundarySearches?: readonly BoundarySearchSpec[];
   readonly allowedRefs?: readonly string[];
   readonly boundsByRef?: Readonly<Record<string, FixComponentBoundsSpec>>;
@@ -289,6 +302,7 @@ type PreflightGateResult =
       readonly missingModelTemplates: readonly MissingModelTemplate[];
       readonly diagnostics: Diagnostic[];
       readonly resolvedLoadRef?: string;
+      readonly componentValueOverrides?: Readonly<Record<string, number>>;
       readonly cornerExpansion?: Extract<CornerPlanExpansionResult, { ok: true }>;
       readonly mcPlanResult?: Extract<MonteCarloPlanResult, { ok: true }>;
       readonly concurrency: number;
@@ -485,6 +499,163 @@ function validateW3CrossReferences(
       requireComponent(ref, "options.boundsByRef");
     }
   }
+  if (input.componentValueOverrides) {
+    for (const ref of Object.keys(input.componentValueOverrides)) {
+      requireComponent(ref, "options.componentValueOverrides");
+    }
+  }
+}
+
+function validateComponentValueOverridesOptions(
+  overrides: Readonly<Record<string, number>> | undefined,
+  diagnostics: Diagnostic[]
+): void {
+  if (!overrides) return;
+  const seenLower = new Map<string, string>();
+  for (const [rawRef, val] of Object.entries(overrides)) {
+    const cleanRef = rawRef.trim();
+    const lower = cleanRef.toLowerCase();
+    if (lower.length > 0) {
+      const existing = seenLower.get(lower);
+      if (existing !== undefined) {
+        diagnostics.push(
+          createDiagnostic({
+            code: "INVALID_SPEC_SEMANTICS",
+            severity: "error",
+            stage: "spec",
+            ref: cleanRef,
+            message: `options.componentValueOverrides contains duplicate component reference "${rawRef}" (conflicts with "${existing}").`,
+            suggestion: "Specify each component designator at most once in options.componentValueOverrides.",
+          })
+        );
+      } else {
+        seenLower.set(lower, rawRef);
+      }
+    }
+    if (typeof val !== "number" || !Number.isFinite(val) || val <= 0) {
+      diagnostics.push(
+        createDiagnostic({
+          code: "INVALID_SPEC_SEMANTICS",
+          severity: "error",
+          stage: "spec",
+          ref: cleanRef || rawRef,
+          message: `options.componentValueOverrides["${rawRef}"] must be a finite positive number > 0 (got ${String(val)}).`,
+          suggestion: `Provide a finite positive numeric value (in base SI units) for "${rawRef}".`,
+        })
+      );
+    }
+  }
+}
+
+function normalizeComponentValueOverrides(
+  circuitIr: CircuitIR,
+  overrides: Readonly<Record<string, number>> | undefined
+): Readonly<Record<string, number>> | undefined {
+  if (!overrides) {
+    return undefined;
+  }
+  const componentByRefLower = new Map<string, ComponentIR>();
+  for (const comp of circuitIr.components) {
+    componentByRefLower.set(comp.ref.trim().toLowerCase(), comp);
+  }
+  const entries: Array<readonly [string, number]> = [];
+  const seenLower = new Set<string>();
+  for (const [rawRef, val] of Object.entries(overrides)) {
+    const lower = rawRef.trim().toLowerCase();
+    if (!lower || seenLower.has(lower)) {
+      continue;
+    }
+    if (typeof val !== "number" || !Number.isFinite(val) || val <= 0) {
+      continue;
+    }
+    const comp = componentByRefLower.get(lower);
+    if (!comp) {
+      continue;
+    }
+    seenLower.add(lower);
+    entries.push([comp.ref, val] as const);
+  }
+  if (entries.length === 0) {
+    return undefined;
+  }
+  entries.sort((a, b) => compareCanonicalRef(a[0], b[0]));
+  const out: Record<string, number> = {};
+  for (const [ref, val] of entries) {
+    out[ref] = val;
+  }
+  return out;
+}
+
+function applyComponentValueOverridesToCircuitIr(
+  ir: CircuitIR,
+  overrides: Readonly<Record<string, number>>
+): CircuitIR {
+  const overrideByLower = new Map<string, number>();
+  for (const [ref, val] of Object.entries(overrides)) {
+    const key = ref.trim().toLowerCase();
+    if (key && Number.isFinite(val) && val > 0) {
+      overrideByLower.set(key, val);
+    }
+  }
+  if (overrideByLower.size === 0) {
+    return ir;
+  }
+
+  let changed = false;
+  const components = ir.components.map((comp) => {
+    const overrideVal = overrideByLower.get(comp.ref.trim().toLowerCase());
+    if (overrideVal === undefined) {
+      return comp;
+    }
+    changed = true;
+    const unit: QuantityUnit =
+      comp.parsedValue?.unit ??
+      (comp.kind === "resistor"
+        ? "ohm"
+        : comp.kind === "capacitor"
+          ? "F"
+          : comp.kind === "inductor"
+            ? "H"
+            : comp.kind === "source"
+              ? "V"
+              : "dimensionless");
+    const parsedValue: ParsedQuantity = {
+      value: overrideVal,
+      unit,
+      syntax: comp.parsedValue?.syntax ?? "eda",
+      raw: comp.parsedValue?.raw ?? comp.valueRaw,
+    };
+    return {
+      ...comp,
+      parsedValue,
+    };
+  });
+
+  return changed ? { ...ir, components } : ir;
+}
+
+function mergeComponentValueOverrides(
+  base: Readonly<Record<string, number>> | undefined,
+  planOverrides: Readonly<Record<string, number>>
+): Readonly<Record<string, number>> {
+  if (base === undefined) {
+    return planOverrides;
+  }
+  const planLower = new Set(
+    Object.keys(planOverrides).map((key) => key.trim().toLowerCase())
+  );
+  const merged: Record<string, number> = {};
+  for (const [ref, value] of Object.entries(base)) {
+    if (!planLower.has(ref.trim().toLowerCase()) && Number.isFinite(value)) {
+      merged[ref] = value;
+    }
+  }
+  for (const [ref, value] of Object.entries(planOverrides)) {
+    if (Number.isFinite(value)) {
+      merged[ref] = value;
+    }
+  }
+  return merged;
 }
 
 async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGateResult> {
@@ -534,6 +705,7 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
     );
   }
   validateExtraBoundarySearches(input.boundarySearches, diagnostics);
+  validateComponentValueOverridesOptions(input.componentValueOverrides, diagnostics);
 
   if (input.boundsByRef) {
     for (const [ref, bounds] of Object.entries(input.boundsByRef)) {
@@ -694,6 +866,8 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
   }
 
   // 3. Preflight validation + W3 cross-references + dry-run netlist compile + plan pre-expansion
+  let effectiveCircuitIr: CircuitIR | undefined;
+  let normalizedOverrides: Readonly<Record<string, number>> | undefined;
   let preflight: PreflightValidationResult | undefined;
   let dryRunCompile: CompileResult | undefined;
   let resolvedLoadRef: string | undefined;
@@ -701,15 +875,27 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
   let mcPlanResult: Extract<MonteCarloPlanResult, { ok: true }> | undefined;
 
   if (circuitIr !== undefined) {
-    preflight = preflightValidate(circuitIr, effectiveSpec);
+    normalizedOverrides = normalizeComponentValueOverrides(
+      circuitIr,
+      input.componentValueOverrides
+    );
+    effectiveCircuitIr =
+      normalizedOverrides !== undefined
+        ? applyComponentValueOverridesToCircuitIr(circuitIr, normalizedOverrides)
+        : circuitIr;
+
+    preflight = preflightValidate(effectiveCircuitIr, effectiveSpec);
     diagnostics.push(...preflight.diagnostics);
     missingModelTemplates = preflight.missingModelTemplates;
 
-    validateW3CrossReferences(circuitIr, effectiveSpec, input, diagnostics);
+    validateW3CrossReferences(effectiveCircuitIr, effectiveSpec, input, diagnostics);
 
     if (effectiveSpec !== undefined && !hasErrorDiagnostics(diagnostics)) {
-      dryRunCompile = compileToNetlist(circuitIr, effectiveSpec, {
+      dryRunCompile = compileToNetlist(effectiveCircuitIr, effectiveSpec, {
         preflightResult: preflight,
+        ...(normalizedOverrides !== undefined
+          ? { componentValueOverrides: normalizedOverrides }
+          : {}),
       });
       const newCompileDiagnostics = dryRunCompile.diagnostics.slice(preflight.diagnostics.length);
       diagnostics.push(...newCompileDiagnostics);
@@ -717,26 +903,36 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
     }
 
     if (effectiveSpec !== undefined && !hasErrorDiagnostics(diagnostics)) {
-      resolvedLoadRef = resolveLoadResistorRef(circuitIr, effectiveSpec, input.loadRef);
+      resolvedLoadRef = resolveLoadResistorRef(effectiveCircuitIr, effectiveSpec, input.loadRef);
 
       if (effectiveSpec.corners !== undefined) {
-        const expanded = expandCornerPlans(circuitIr, effectiveSpec, {
+        const expanded = expandCornerPlans(effectiveCircuitIr, effectiveSpec, {
           ...(input.maxCornerCases !== undefined ? { maxCases: input.maxCornerCases } : {}),
           ...(resolvedLoadRef !== undefined ? { loadRef: resolvedLoadRef } : {}),
+          ...(normalizedOverrides !== undefined ? { nominalOverrides: normalizedOverrides } : {}),
         });
         if (!expanded.ok) {
           diagnostics.push(expanded.diagnostic);
         } else {
-          cornerExpansion = expanded;
+          cornerExpansion =
+            normalizedOverrides !== undefined
+              ? {
+                  ...expanded,
+                  plans: expanded.plans.map((plan) =>
+                    mergeOverridesIntoCornerPlan(plan, normalizedOverrides!)
+                  ),
+                }
+              : expanded;
         }
       }
 
       if (input.expandMonteCarlo && effectiveSpec.monteCarlo !== undefined) {
-        const generated = generateMonteCarloPlans(circuitIr, effectiveSpec.monteCarlo, {
+        const generated = generateMonteCarloPlans(effectiveCircuitIr, effectiveSpec.monteCarlo, {
           ...(input.maxMonteCarloSamples !== undefined
             ? { maxSamples: input.maxMonteCarloSamples }
             : {}),
           ...(resolvedLoadRef !== undefined ? { loadRef: resolvedLoadRef } : {}),
+          ...(normalizedOverrides !== undefined ? { nominalOverrides: normalizedOverrides } : {}),
         });
         if (!generated.ok) {
           diagnostics.push(generated.diagnostic);
@@ -748,7 +944,7 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
   }
 
   const validation = buildValidationSummary(
-    circuitIr,
+    effectiveCircuitIr ?? circuitIr,
     diagnostics,
     missingModelTemplates,
     specValidated,
@@ -757,7 +953,7 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
 
   if (
     hasErrorDiagnostics(diagnostics) ||
-    circuitIr === undefined ||
+    effectiveCircuitIr === undefined ||
     effectiveSpec === undefined ||
     preflight === undefined ||
     dryRunCompile === undefined ||
@@ -773,7 +969,7 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
 
   return {
     ok: true,
-    circuitIr,
+    circuitIr: effectiveCircuitIr,
     effectiveSpec,
     preflight,
     dryRunCompile,
@@ -781,6 +977,7 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
     missingModelTemplates,
     diagnostics,
     ...(resolvedLoadRef !== undefined ? { resolvedLoadRef } : {}),
+    ...(normalizedOverrides !== undefined ? { componentValueOverrides: normalizedOverrides } : {}),
     ...(cornerExpansion !== undefined ? { cornerExpansion } : {}),
     ...(mcPlanResult !== undefined ? { mcPlanResult } : {}),
     concurrency: input.concurrency ?? 1,
@@ -844,6 +1041,7 @@ interface ExecutionContext {
   readonly circuitIr: CircuitIR;
   readonly effectiveSpec: SimSpec;
   readonly preflight: PreflightValidationResult;
+  readonly baseComponentValueOverrides?: Readonly<Record<string, number>>;
   readonly pool: SolverPool;
   readonly concurrency: number;
   readonly timeoutMs?: number;
@@ -903,7 +1101,10 @@ async function executeSinglePlan(
     preflightResult: ctx.preflight,
     temperatureC: plan.temperatureC,
     supplyScale: plan.supplyScale,
-    componentValueOverrides: plan.componentValues,
+    componentValueOverrides: mergeComponentValueOverrides(
+      ctx.baseComponentValueOverrides,
+      plan.componentValues
+    ),
     title: `${ctx.circuitIr.project.name} [${plan.id}]`,
   });
 
@@ -1230,9 +1431,14 @@ function mergeOverridesIntoCornerPlan(
       merged[ref] = value;
     }
   }
+  const sortedKeys = Object.keys(merged).sort(compareCanonicalRef);
+  const sortedMerged: Record<string, number> = {};
+  for (const key of sortedKeys) {
+    sortedMerged[key] = merged[key]!;
+  }
   return {
     ...plan,
-    componentValues: merged,
+    componentValues: sortedMerged,
   };
 }
 
@@ -1379,7 +1585,8 @@ async function exportReproducibilityNetlists(
   preflight: PreflightValidationResult,
   nominal: CaseEvaluation | undefined,
   corners: CornerSummary | undefined,
-  monteCarlo: MonteCarloSummary | undefined
+  monteCarlo: MonteCarloSummary | undefined,
+  baseComponentValueOverrides?: Readonly<Record<string, number>>
 ): Promise<{
   readonly exportedNetlists: readonly RunManifestNetlistRecord[];
   readonly netlistByCaseId: ReadonlyMap<string, string>;
@@ -1443,7 +1650,10 @@ async function exportReproducibilityNetlists(
       preflightResult: preflight,
       temperatureC: plan.temperatureC,
       supplyScale: plan.supplyScale,
-      componentValueOverrides: plan.componentValues,
+      componentValueOverrides: mergeComponentValueOverrides(
+        baseComponentValueOverrides,
+        plan.componentValues
+      ),
       title: `${circuitIr.project.name} [${plan.id}]`,
     });
     if (!compiled.ok || compiled.netlist === undefined) {
@@ -1487,6 +1697,9 @@ export async function analyzeProject(
       ? { maxMonteCarloSamples: options.maxMonteCarloSamples }
       : {}),
     ...(options.loadRef !== undefined ? { loadRef: options.loadRef } : {}),
+    ...(options.componentValueOverrides !== undefined
+      ? { componentValueOverrides: options.componentValueOverrides }
+      : {}),
     ...(options.boundarySearches !== undefined
       ? { boundarySearches: options.boundarySearches }
       : {}),
@@ -1530,6 +1743,7 @@ export async function analyzeProject(
     missingModelTemplates,
     diagnostics,
     resolvedLoadRef,
+    componentValueOverrides: normalizedOverrides,
     cornerExpansion,
     mcPlanResult,
     concurrency,
@@ -1539,11 +1753,17 @@ export async function analyzeProject(
   const loadedManifest = await loadEprj3Manifest(projectPath);
   const digests =
     loadedManifest.ok && loadedManifest.manifest !== undefined
-      ? await computeProjectDigests(loadedManifest.manifest, effectiveSpec)
+      ? await computeProjectDigests(loadedManifest.manifest, effectiveSpec, normalizedOverrides)
       : {
           projectFiles: {} as Readonly<Record<string, string>>,
           specDigest: sha256Hex(canonicalJsonStringify(effectiveSpec)),
-          inputDigest: sha256Hex(canonicalJsonStringify({ projectPath, effectiveSpec })),
+          inputDigest: sha256Hex(
+            canonicalJsonStringify(
+              normalizedOverrides !== undefined
+                ? { projectPath, effectiveSpec, componentValueOverrides: normalizedOverrides }
+                : { projectPath, effectiveSpec }
+            )
+          ),
         };
 
   const solverFactory =
@@ -1558,6 +1778,9 @@ export async function analyzeProject(
     circuitIr,
     effectiveSpec,
     preflight,
+    ...(normalizedOverrides !== undefined
+      ? { baseComponentValueOverrides: normalizedOverrides }
+      : {}),
     pool,
     concurrency,
     ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
@@ -1572,6 +1795,7 @@ export async function analyzeProject(
 
   const nominalPlan = createNominalPlan(circuitIr, effectiveSpec, {
     ...(resolvedLoadRef !== undefined ? { loadRef: resolvedLoadRef } : {}),
+    ...(normalizedOverrides !== undefined ? { componentValues: normalizedOverrides } : {}),
   });
 
   let nominal: CaseEvaluation | undefined;
@@ -1965,7 +2189,8 @@ export async function analyzeProject(
       preflight,
       nominal,
       corners,
-      monteCarlo
+      monteCarlo,
+      normalizedOverrides
     );
     exportedNetlists = exported.exportedNetlists;
     if (nominal !== undefined) {

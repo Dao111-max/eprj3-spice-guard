@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -411,6 +411,212 @@ test("Cancellation (AbortSignal) and solver timeout return exit code 3 with stat
     assert.equal(timeoutRes.status, "incomplete");
     assert.equal(timeoutRes.ok, false);
     assert.ok(timeoutRes.diagnostics.some((d) => d.code === "SOLVER_TIMEOUT"));
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("componentValueOverrides shifts nominal, corners, boundary, sensitivity, MC distribution, and inputDigest without mutating .eprj3", async () => {
+  const tempDir = await mkdtemp(join(tmpdir(), "spice-guard-overrides-"));
+  try {
+    // 1. Divider-Load: baseline fails 2/4 corners; componentValueOverrides { R1: 910 } passes 4/4 corners & shifts nominal/boundary/digest
+    const divDir = join(tempDir, "divider");
+    const divFixture = await createDividerLoadProject(divDir);
+    const hashBeforeManifest = await sha256File(divFixture.manifestPath);
+    const hashBeforeEcfg = await sha256File(divFixture.ecfgPath);
+    const hashBeforeEsch2 = await sha256File(divFixture.esch2Path);
+
+    const divBaseline = await analyzeProject(divFixture.manifestPath, {
+      specPath: divFixture.specPath,
+      runSensitivity: false,
+    });
+    assert.equal(divBaseline.exitCode, 1);
+    assert.equal(divBaseline.corners?.yield.passed, 2);
+    assert.ok(divBaseline.manifest?.inputDigest);
+
+    const outDir = join(tempDir, "divider-out");
+    const divPostFix = await analyzeProject(divFixture.manifestPath, {
+      specPath: divFixture.specPath,
+      componentValueOverrides: { R1: 910 },
+      outDir,
+      concurrency: 2,
+    });
+
+    assert.equal(divPostFix.exitCode, 0, `Unexpected diagnostics: ${JSON.stringify(divPostFix.diagnostics)}`);
+    assert.equal(divPostFix.status, "pass");
+    assert.equal(divPostFix.ok, true);
+    assert.ok(divPostFix.manifest?.inputDigest);
+    assert.notEqual(
+      divPostFix.manifest.inputDigest,
+      divBaseline.manifest.inputDigest,
+      "inputDigest must differ when componentValueOverrides is provided"
+    );
+
+    // Case-insensitive ref produces canonical digest equal to { R1: 910 }
+    const divPostFixLower = await analyzeProject(divFixture.manifestPath, {
+      specPath: divFixture.specPath,
+      componentValueOverrides: { r1: 910 },
+      runSensitivity: false,
+    });
+    assert.equal(divPostFixLower.exitCode, 0);
+    assert.equal(divPostFixLower.manifest?.inputDigest, divPostFix.manifest.inputDigest);
+
+    // Nominal reflects R1 = 910 Ohm: Vout = 5 * 1000 / (910 + 1000)
+    assert.equal(divPostFix.nominal?.parameters.componentValues.R1, 910);
+    const expectedNomVout = (5 * 1000) / (910 + 1000);
+    assert.ok(
+      Math.abs((divPostFix.nominal?.limits[0]?.measuredValue ?? 0) - expectedNomVout) < 1e-4,
+      `Nominal Vout mismatch: got ${divPostFix.nominal?.limits[0]?.measuredValue}, expected ${expectedNomVout}`
+    );
+
+    // All 4 corners (R1 in [900.9, 919.1], R2 in [620, 1200]) pass
+    assert.equal(divPostFix.corners?.yield.planned, 4);
+    assert.equal(divPostFix.corners?.yield.passed, 4);
+    assert.equal(divPostFix.corners?.yield.failed, 0);
+    const cornerR1s = new Set(divPostFix.corners?.cases.map((c) => c.parameters.componentValues.R1));
+    assert.ok(cornerR1s.has(910 * 0.99) && cornerR1s.has(910 * 1.01));
+    const expectedWorstVout = (5 * 620) / (919.1 + 620);
+    assert.ok(Math.abs(2.0 + (divPostFix.corners?.worstMargin ?? -1) - expectedWorstVout) < 1e-4);
+
+    // Boundary search on R2 in [620, 1200] now sees always-pass (critical R2 = 606.67 < 620)
+    assert.equal(divPostFix.boundarySearches.length, 1);
+    assert.equal(divPostFix.boundarySearches[0]?.status, "always-pass");
+
+    // Sensitivity OAT & replay confirm around overridden nominal
+    assert.equal(divPostFix.sensitivity.length, 1);
+    assert.equal(divPostFix.sensitivity[0]?.topReplayConfirmation?.confirmed, true);
+
+    // Exported nominal netlist reflects overridden 910 Ohm
+    const exportedNominalCir = await readFile(join(outDir, "netlists", "nominal.cir"), "utf8");
+    assert.match(exportedNominalCir, /^R1\s+\S+\s+\S+\s+910\b/m);
+
+    // Shifted boundary check with R1 = 1100 Ohm -> critical R2 = 2200/3 ≈ 733.33 Ohm
+    const divShiftedBoundary = await analyzeProject(divFixture.manifestPath, {
+      specPath: divFixture.specPath,
+      componentValueOverrides: { R1: 1100 },
+      runSensitivity: false,
+    });
+    assert.equal(divShiftedBoundary.boundarySearches[0]?.status, "found");
+    const shiftedIv = divShiftedBoundary.boundarySearches[0]?.intervals[0];
+    assert.ok(shiftedIv);
+    const expectedBoundary = 2200 / 3;
+    assert.ok(
+      shiftedIv.lowerBound <= expectedBoundary && expectedBoundary <= shiftedIv.upperBound,
+      `Expected shifted boundary [${shiftedIv.lowerBound}, ${shiftedIv.upperBound}] to bracket ${expectedBoundary}`
+    );
+
+    // Original .eprj3 files untouched byte-for-byte
+    assert.equal(await sha256File(divFixture.manifestPath), hashBeforeManifest);
+    assert.equal(await sha256File(divFixture.ecfgPath), hashBeforeEcfg);
+    assert.equal(await sha256File(divFixture.esch2Path), hashBeforeEsch2);
+
+    // 2. RC Lowpass: Monte Carlo draws around overridden R1 = 2000 Ohm & matches analytical curve
+    const rcDir = join(tempDir, "rc");
+    const rcFixture = await createRcLowpassProject(rcDir);
+    const rcBaseline = await analyzeProject(rcFixture.manifestPath, {
+      specPath: rcFixture.specPath,
+      mcSamples: 20,
+      runSensitivity: false,
+    });
+    assert.equal(rcBaseline.exitCode, 0);
+
+    const rcSpecWide = {
+      ...rcFixture.spec,
+      limits: [{ id: "vout-5ms", probe: "v(OUT)", atS: 0.005, minV: 4.0, maxV: 4.9 }],
+    };
+    const rcOverridden = await analyzeProject(rcFixture.manifestPath, {
+      spec: rcSpecWide,
+      mcSamples: 40,
+      componentValueOverrides: { R1: 2000 },
+      concurrency: 2,
+      runSensitivity: false,
+    });
+    assert.equal(rcOverridden.exitCode, 0, `Unexpected diagnostics: ${JSON.stringify(rcOverridden.diagnostics)}`);
+    assert.notEqual(rcOverridden.manifest?.inputDigest, rcBaseline.manifest?.inputDigest);
+
+    const expectedRcNom = 5 * (1 - Math.exp(-0.005 / (2000 * 1e-6)));
+    assert.ok(
+      Math.abs((rcOverridden.nominal?.limits[0]?.measuredValue ?? 0) - expectedRcNom) <= 0.001,
+      `RC overridden nominal mismatch: got ${rcOverridden.nominal?.limits[0]?.measuredValue}, expected ${expectedRcNom}`
+    );
+
+    assert.equal(rcOverridden.monteCarlo?.cases.length, 40);
+    for (const c of rcOverridden.monteCarlo!.cases) {
+      const r1 = c.parameters.componentValues.R1!;
+      const c1 = c.parameters.componentValues.C1!;
+      assert.ok(r1 >= 1980 && r1 <= 2020, `MC R1 should draw around 2000 Ohm ±1%, got ${r1}`);
+      const expected = 5 * (1 - Math.exp(-0.005 / (r1 * c1)));
+      const measured = c.limits[0]!.measuredValue!;
+      assert.ok(Math.abs(measured - expected) <= 0.001, `MC analytical error > 1mV on ${c.id}`);
+    }
+
+    // 3. Non-varied override in MC (vary only C1 while overriding R1 = 2000 Ohm)
+    const rcNonVariedOv = await analyzeProject(rcFixture.manifestPath, {
+      spec: {
+        ...rcSpecWide,
+        monteCarlo: {
+          seed: 20261218,
+          samples: 10,
+          temperatureC: 25,
+          vary: [{ ref: "C1", distribution: "gaussian", relativeHalfWidth: 0.05 }],
+        },
+      },
+      componentValueOverrides: { R1: 2000 },
+      runSensitivity: false,
+    });
+    assert.equal(rcNonVariedOv.exitCode, 0);
+    for (const c of rcNonVariedOv.monteCarlo!.cases) {
+      const c1 = c.parameters.componentValues.C1!;
+      const expected = 5 * (1 - Math.exp(-0.005 / (2000 * c1)));
+      const measured = c.limits[0]!.measuredValue!;
+      assert.ok(
+        Math.abs(measured - expected) <= 0.001,
+        `Non-varied R1=2000 override not applied during MC on ${c.id}: got ${measured}, expected ${expected}`
+      );
+    }
+
+    // 4. Invalid componentValueOverrides rejected in preflight with 0 solver calls
+    const forbidSolver = (): SpiceSolver => {
+      throw new Error("Solver must NOT be instantiated when componentValueOverrides is invalid");
+    };
+
+    const unknownRefRes = await analyzeProject(divFixture.manifestPath, {
+      specPath: divFixture.specPath,
+      componentValueOverrides: { R999: 1000 },
+      solverFactory: forbidSolver,
+    });
+    assert.equal(unknownRefRes.exitCode, 2);
+    assert.equal(unknownRefRes.status, "invalid");
+    assert.equal(unknownRefRes.solverCalls, 0);
+    assert.ok(
+      unknownRefRes.diagnostics.some(
+        (d) => d.code === "UNKNOWN_SPEC_REFERENCE" && d.ref === "R999"
+      )
+    );
+
+    for (const badValue of [0, -100, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const badValRes = await analyzeProject(divFixture.manifestPath, {
+        specPath: divFixture.specPath,
+        componentValueOverrides: { R1: badValue },
+        solverFactory: forbidSolver,
+      });
+      assert.equal(badValRes.exitCode, 2, `Expected exit 2 for R1=${String(badValue)}`);
+      assert.equal(badValRes.status, "invalid");
+      assert.equal(badValRes.solverCalls, 0);
+      assert.ok(
+        badValRes.diagnostics.some((d) => d.code === "INVALID_SPEC_SEMANTICS" && d.ref === "R1")
+      );
+    }
+
+    const dupCaseRes = await analyzeProject(divFixture.manifestPath, {
+      specPath: divFixture.specPath,
+      componentValueOverrides: { R1: 910, r1: 820 },
+      solverFactory: forbidSolver,
+    });
+    assert.equal(dupCaseRes.exitCode, 2);
+    assert.equal(dupCaseRes.status, "invalid");
+    assert.equal(dupCaseRes.solverCalls, 0);
+    assert.ok(dupCaseRes.diagnostics.some((d) => d.code === "INVALID_SPEC_SEMANTICS"));
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }
