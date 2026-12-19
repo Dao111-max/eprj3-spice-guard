@@ -1,0 +1,270 @@
+{
+  "caseId": "case2-active-filter-ref",
+  "description": "Self-contained JLCEDA Pro .eprj3 project combining a 2nd-order Sallen-Key active lowpass filter (U1 LM358 5-pin + R1/R2 + X7R C1/C2) and a TL431 5.00 V shunt voltage reference & load stage (U2 TL431 + R_BIAS/R_TOP/R_BOT/R_LOAD/C_REF), verified under two SimSpecs (AC sweep + transient pulsed load-step) with E96 1% closed-loop retuning.",
+  "project": {
+    "manifest": "project/active-filter-ref.eprj3",
+    "sheets": ["sch/Schematic1/P1.esch2"],
+    "specs": [
+      "spec/ac-filter.sim-spec.json",
+      "spec/tran-ref-load.sim-spec.json"
+    ],
+    "expectedValidation": {
+      "ok": true,
+      "exitCode": 0,
+      "solverCalls": 0,
+      "sheetCount": 1,
+      "componentCount": 11,
+      "netCount": 8,
+      "unconnectedPinCount": 0,
+      "errorCount": 0,
+      "warningCount": 0,
+      "missingModelCount": 0
+    },
+    "formatValidate": {
+      "tool": "lceda-pro 4.1.128.eafc08c8",
+      "file": "project/sch/Schematic1/P1.esch2",
+      "ok": true,
+      "valueOk": true,
+      "errorCount": 0,
+      "warningCount": 0,
+      "infoCount": 1,
+      "records": 316,
+      "bytes": 96303
+    }
+  },
+  "acFilter": {
+    "spec": "spec/ac-filter.sim-spec.json",
+    "baseline": {
+      "status": "fail",
+      "exitCode": 1,
+      "diagnosticsCount": 0,
+      "nominal": {
+        "status": "pass",
+        "cutoffHz": 1065.7037,
+        "cutoffToleranceHz": 5.0,
+        "passbandGainDbAt50Hz": -0.0026,
+        "passbandGainToleranceDb": 0.01
+      },
+      "corners": {
+        "planned": 12,
+        "passed": 6,
+        "failed": 6,
+        "unknown": 0,
+        "effectiveYield": 0.5,
+        "worstCaseId": "corner-0011",
+        "cutoffRangeHz": { "min": 965.0833, "max": 1277.9456 },
+        "passbandGainRangeDb": { "min": -0.0048, "max": -0.0008 }
+      },
+      "monteCarlo": {
+        "seed": 20261219,
+        "algorithmVersion": "mulberry32-boxmuller-v1",
+        "temperatureC": 25,
+        "planned": 200,
+        "passed": 161,
+        "failed": 39,
+        "unknown": 0,
+        "effectiveYield": 0.805,
+        "cutoffHz": {
+          "min": 951.4718, "p05": 974.691, "p50": 1050.5763,
+          "p95": 1164.7652, "max": 1189.6996,
+          "mean": 1062.1482, "stdDev": 62.1698, "cpk": 0.3638
+        }
+      },
+      "boundarySearch": {
+        "id": "critical-temp-upper",
+        "parameterKind": "temperature",
+        "searchRangeC": [-20, 85],
+        "status": "found",
+        "converged": true,
+        "direction": "pass-to-fail",
+        "lowerBoundC": 73.84375,
+        "upperBoundC": 74.5,
+        "widthC": 0.65625,
+        "relativeWidth": 0.00625,
+        "maxRelativeWidth": 0.01,
+        "evaluationsUsed": 15
+      },
+      "sensitivity": {
+        "limitId": "filter-cutoff-hz",
+        "topFilterBranchRefs": ["C2", "R1", "R2"],
+        "rank1Ref": "C2",
+        "rank1Nets": ["FLT_INP", "GND"],
+        "rank1SpearmanRho": -0.9962,
+        "rank1OatNormalized": 1085.7899,
+        "rank1CombinedScore": 0.9981,
+        "rank2Ref": "R1",
+        "rank2Nets": ["FLT_MID", "VIN_FLT"],
+        "rank2SpearmanRho": -0.1184,
+        "rank2OatNormalized": 727.8919,
+        "rank2CombinedScore": 0.3944,
+        "rank3Ref": "R2",
+        "rank3OatNormalized": 337.7187,
+        "topReplayConfirmed": true
+      },
+      "fixProposal": {
+        "feasible": true,
+        "readOnlyGuaranteed": true,
+        "series": "E96",
+        "allowedRefs": ["R1", "R2"],
+        "evaluatedCandidates": 64,
+        "recommended": {
+          "ref": "R1",
+          "uniqueId": "gge2",
+          "originalValueOhm": 14300,
+          "candidateValueOhm": 17400,
+          "candidateFormatted": "17.4 kΩ",
+          "relativeChange": 0.216783,
+          "cornerPassed": 12,
+          "cornerPlanned": 12
+        },
+        "alternativeCandidateValuesOhm": [17800, 18200, 18700, 19100, 19600, 9530, 9760, 10000]
+      }
+    },
+    "postFix": {
+      "componentValueOverrides": { "R1": 17400 },
+      "status": "pass",
+      "exitCode": 0,
+      "diagnosticsCount": 0,
+      "nominal": { "status": "pass", "cutoffHz": 926.6264, "passbandGainDbAt50Hz": -0.0049 },
+      "corners": {
+        "planned": 12, "passed": 12, "failed": 0, "unknown": 0, "effectiveYield": 1,
+        "cutoffRangeHz": { "min": 836.148, "max": 1115.9097 },
+        "passbandGainRangeDb": { "min": -0.008, "max": -0.0024 },
+        "r1ToleranceCornerStress": { "r1Minus1PctOhm": 17226, "r1Minus1PctPassed": 12, "r1Plus1PctOhm": 17574, "r1Plus1PctPassed": 12 }
+      },
+      "monteCarlo": {
+        "seed": 20261219, "planned": 200, "passed": 200, "failed": 0, "unknown": 0, "effectiveYield": 1,
+        "cutoffHz": { "min": 821.4329, "p05": 844.7225, "p50": 914.4377, "p95": 1016.1929, "max": 1036.5972, "mean": 923.5971, "stdDev": 56.1344, "cpk": 1.0308 }
+      },
+      "boundarySearch": { "id": "critical-temp-upper", "status": "always-pass", "evaluationsUsed": 11 }
+    }
+  },
+  "tranRefLoad": {
+    "spec": "spec/tran-ref-load.sim-spec.json",
+    "baseline": {
+      "status": "fail",
+      "exitCode": 1,
+      "diagnosticsCount": 0,
+      "nominal": {
+        "status": "pass",
+        "vrefSteadyAvgV": 4.9518,
+        "vrefLoadstepMinV": 4.9513,
+        "vrefLoadstepMaxV": 4.9521,
+        "voltageToleranceV": 0.005
+      },
+      "corners": {
+        "planned": 12,
+        "passed": 8,
+        "failed": 4,
+        "unknown": 0,
+        "effectiveYield": 0.6667,
+        "worstCaseId": "corner-0009",
+        "vrefSteadyAvgRangeV": { "min": 4.9282, "max": 4.9697 },
+        "vrefLoadstepMinRangeV": { "min": 4.9276, "max": 4.9692 },
+        "vrefLoadstepMaxRangeV": { "min": 4.9286, "max": 4.97 }
+      },
+      "monteCarlo": {
+        "seed": 20261219,
+        "algorithmVersion": "mulberry32-boxmuller-v1",
+        "temperatureC": 25,
+        "planned": 200,
+        "passed": 155,
+        "failed": 45,
+        "unknown": 0,
+        "effectiveYield": 0.775,
+        "vrefSteadyAvgV": {
+          "min": 4.9159, "p05": 4.9241, "p50": 4.9515,
+          "p95": 4.9764, "max": 4.9852,
+          "mean": 4.9524, "stdDev": 0.0161, "cpk": 0.2572
+        }
+      },
+      "boundarySearches": {
+        "criticalLoadMin": {
+          "id": "critical-load-min",
+          "parameterKind": "component",
+          "ref": "R_LOAD",
+          "searchRangeOhm": [200, 1000],
+          "status": "found",
+          "converged": true,
+          "direction": "fail-to-pass",
+          "lowerBoundOhm": 345,
+          "upperBoundOhm": 350,
+          "widthOhm": 5,
+          "relativeWidth": 0.00625,
+          "maxRelativeWidth": 0.01,
+          "evaluationsUsed": 15
+        },
+        "criticalTempUpper": {
+          "id": "critical-temp-upper",
+          "parameterKind": "temperature",
+          "searchRangeC": [-20, 85],
+          "status": "found",
+          "converged": true,
+          "direction": "pass-to-fail",
+          "lowerBoundC": 56.125,
+          "upperBoundC": 56.78125,
+          "widthC": 0.65625,
+          "relativeWidth": 0.00625,
+          "maxRelativeWidth": 0.01,
+          "evaluationsUsed": 15
+        }
+      },
+      "sensitivity": {
+        "limitId": "vref-steady-avg",
+        "rank1Ref": "R_TOP",
+        "rank1Nets": ["VOUT_REF", "VREF_FB"],
+        "rank1SpearmanRho": 0.9071,
+        "rank1OatNormalized": 2.4528,
+        "rank1CombinedScore": 0.9535,
+        "rank2Ref": "R_BOT",
+        "rank2Nets": ["GND", "VREF_FB"],
+        "rank2SpearmanRho": -0.3442,
+        "rank2OatNormalized": 2.4394,
+        "rank2CombinedScore": 0.6694,
+        "topReplayConfirmed": true
+      },
+      "fixProposal": {
+        "feasible": true,
+        "readOnlyGuaranteed": true,
+        "series": "E96",
+        "allowedRefs": ["R_TOP"],
+        "evaluatedCandidates": 23,
+        "recommended": {
+          "ref": "R_TOP",
+          "uniqueId": "gge8",
+          "originalValueOhm": 9760,
+          "candidateValueOhm": 10000,
+          "candidateFormatted": "10 kΩ",
+          "relativeChange": 0.02459,
+          "cornerPassed": 12,
+          "cornerPlanned": 12
+        },
+        "alternativeCandidateValuesOhm": []
+      }
+    },
+    "postFix": {
+      "componentValueOverrides": { "R_TOP": 10000 },
+      "status": "pass",
+      "exitCode": 0,
+      "diagnosticsCount": 0,
+      "nominal": { "status": "pass", "vrefSteadyAvgV": 5.0121, "vrefLoadstepMinV": 5.0116, "vrefLoadstepMaxV": 5.0125 },
+      "corners": {
+        "planned": 12, "passed": 12, "failed": 0, "unknown": 0, "effectiveYield": 1,
+        "vrefSteadyAvgRangeV": { "min": 4.9883, "max": 5.0301 },
+        "vrefLoadstepMinRangeV": { "min": 4.9877, "max": 5.0296 },
+        "vrefLoadstepMaxRangeV": { "min": 4.9887, "max": 5.0305 },
+        "rTopToleranceCornerStress": { "rTopMinus1PctOhm": 9900, "rTopMinus1PctPassed": 12, "rTopPlus1PctOhm": 10100, "rTopPlus1PctPassed": 12 }
+      },
+      "monteCarlo": {
+        "seed": 20261219, "planned": 200, "passed": 200, "failed": 0, "unknown": 0, "effectiveYield": 1,
+        "vrefSteadyAvgV": { "min": 4.9753, "p05": 4.9837, "p50": 5.0118, "p95": 5.0373, "max": 5.0464, "mean": 5.0127, "stdDev": 0.0165, "cpk": 1.0594 },
+        "vrefLoadstepMinCpk": 1.1715,
+        "vrefLoadstepMaxCpk": 1.1536
+      },
+      "boundarySearches": {
+        "criticalLoadMin": { "id": "critical-load-min", "status": "found", "converged": true, "lowerBoundOhm": 345, "upperBoundOhm": 350, "relativeWidth": 0.00625, "evaluationsUsed": 15 },
+        "criticalTempUpper": { "id": "critical-temp-upper", "status": "always-pass", "evaluationsUsed": 11 }
+      }
+    }
+  }
+}

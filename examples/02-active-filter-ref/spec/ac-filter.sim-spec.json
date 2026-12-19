@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "ground": "GND",
+  "analysis": {
+    "kind": "ac",
+    "sweep": "dec",
+    "points": 80,
+    "startHz": 1,
+    "stopHz": 100000
+  },
+  "sources": [
+    {
+      "name": "V_CC",
+      "kind": "voltage",
+      "posNet": "VCC",
+      "negNet": "GND",
+      "waveform": {
+        "kind": "dc",
+        "value": 9.0
+      }
+    },
+    {
+      "name": "V_IN_FLT",
+      "kind": "voltage",
+      "posNet": "VIN_FLT",
+      "negNet": "GND",
+      "waveform": {
+        "kind": "ac",
+        "magnitude": 1,
+        "phaseDeg": 0,
+        "dcOffset": 4.5
+      }
+    }
+  ],
+  "tolerances": [
+    { "ref": "R1", "distribution": "uniform", "relativeHalfWidth": 0.01, "source": "schematic" },
+    { "ref": "R2", "distribution": "uniform", "relativeHalfWidth": 0.01, "source": "schematic" },
+    { "ref": "C1", "distribution": "uniform", "relativeHalfWidth": 0.1, "source": "schematic" },
+    { "ref": "C2", "distribution": "uniform", "relativeHalfWidth": 0.1, "source": "schematic" }
+  ],
+  "temperatureDrift": {
+    "nominalTempC": 25,
+    "defaultResistorTc1Ppm": 100,
+    "components": [
+      { "ref": "R1", "tc1Ppm": 100, "source": "schematic" },
+      { "ref": "R2", "tc1Ppm": 100, "source": "schematic" },
+      { "ref": "C1", "dielectric": "X7R", "source": "schematic" },
+      { "ref": "C2", "dielectric": "X7R", "source": "schematic" },
+      { "ref": "C_REF", "dielectric": "X7R", "source": "schematic" }
+    ]
+  },
+  "corners": {
+    "temperatureC": [-20, 25, 85],
+    "supplyScale": [0.9, 1.1],
+    "componentExtrema": [
+      { "ref": "C2", "values": [9e-9, 1.1e-8] }
+    ]
+  },
+  "monteCarlo": {
+    "seed": 20261219,
+    "samples": 200,
+    "temperatureC": 25,
+    "vary": [
+      { "ref": "R1", "distribution": "uniform", "relativeHalfWidth": 0.01, "source": "schematic" },
+      { "ref": "R2", "distribution": "uniform", "relativeHalfWidth": 0.01, "source": "schematic" },
+      { "ref": "C1", "distribution": "uniform", "relativeHalfWidth": 0.1, "source": "schematic" },
+      { "ref": "C2", "distribution": "uniform", "relativeHalfWidth": 0.1, "source": "schematic" }
+    ]
+  },
+  "boundarySearch": [
+    {
+      "id": "critical-temp-upper",
+      "parameter": { "kind": "temperature" },
+      "min": -20,
+      "max": 85,
+      "coarseSteps": 10,
+      "relativeTolerance": 0.01,
+      "maxEvaluations": 24,
+      "limitId": "filter-cutoff-hz"
+    }
+  ],
+  "fix": {
+    "allowedRefs": ["R1", "R2"],
+    "series": "E96",
+    "maxNeighbors": 16,
+    "maxChanges": 1,
+    "boundsByRef": {
+      "R1": { "min": 6800, "max": 33000 },
+      "R2": { "min": 3300, "max": 22000 }
+    }
+  },
+  "limits": [
+    {
+      "id": "filter-cutoff-hz",
+      "probe": "v(VOUT_FLT)",
+      "metric": "cutoff-hz",
+      "min": 750,
+      "max": 1130,
+      "unit": "Hz",
+      "description": "2nd-order Sallen-Key -3 dB cutoff frequency window across -20C..85C X7R drift and tolerances"
+    },
+    {
+      "id": "filter-passband-gain",
+      "probe": "v(VOUT_FLT)",
+      "metric": "gain-db",
+      "atHz": 50,
+      "min": -0.5,
+      "max": 0.5,
+      "unit": "dB",
+      "description": "Unity-gain passband flatness at 50 Hz (0 dB +/- 0.5 dB)"
+    }
+  ]
+}

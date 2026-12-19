@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "ground": "GND",
+  "analysis": {
+    "kind": "tran",
+    "stepS": 0.00002,
+    "stopS": 0.003,
+    "uic": false
+  },
+  "sources": [
+    {
+      "name": "V_CC",
+      "kind": "voltage",
+      "posNet": "VCC",
+      "negNet": "GND",
+      "waveform": {
+        "kind": "dc",
+        "value": 9.0
+      }
+    },
+    {
+      "name": "V_IN_FLT",
+      "kind": "voltage",
+      "posNet": "VIN_FLT",
+      "negNet": "GND",
+      "waveform": {
+        "kind": "dc",
+        "value": 4.5
+      }
+    },
+    {
+      "name": "I_LOAD_STEP",
+      "kind": "current",
+      "posNet": "VOUT_REF",
+      "negNet": "GND",
+      "waveform": {
+        "kind": "pulse",
+        "initial": 0,
+        "pulsed": 0.004,
+        "delayS": 0.0008,
+        "riseS": 0.00002,
+        "fallS": 0.00002,
+        "widthS": 0.001,
+        "periodS": 0.004
+      }
+    }
+  ],
+  "tolerances": [
+    { "ref": "R_TOP", "distribution": "uniform", "relativeHalfWidth": 0.01, "source": "schematic" },
+    { "ref": "R_BOT", "distribution": "uniform", "relativeHalfWidth": 0.005, "source": "schematic" },
+    { "ref": "R_BIAS", "distribution": "uniform", "relativeHalfWidth": 0.01, "source": "schematic" },
+    { "ref": "R_LOAD", "distribution": "uniform", "relativeHalfWidth": 0.01, "source": "schematic" },
+    { "ref": "C_REF", "distribution": "uniform", "relativeHalfWidth": 0.1, "source": "schematic" }
+  ],
+  "temperatureDrift": {
+    "nominalTempC": 25,
+    "defaultResistorTc1Ppm": 100,
+    "components": [
+      { "ref": "R_TOP", "tc1Ppm": 100, "source": "schematic" },
+      { "ref": "R_BOT", "tc1Ppm": 50, "source": "schematic" },
+      { "ref": "R_BIAS", "tc1Ppm": 100, "source": "schematic" },
+      { "ref": "R_LOAD", "tc1Ppm": 100, "source": "schematic" },
+      { "ref": "C_REF", "dielectric": "X7R", "source": "schematic" }
+    ]
+  },
+  "corners": {
+    "temperatureC": [-20, 25, 85],
+    "supplyScale": [0.92, 1.08],
+    "loadRef": "R_LOAD",
+    "loadOhm": [680, 2000]
+  },
+  "monteCarlo": {
+    "seed": 20261219,
+    "samples": 200,
+    "temperatureC": 25,
+    "vary": [
+      { "ref": "R_TOP", "distribution": "uniform", "relativeHalfWidth": 0.01, "source": "schematic" },
+      { "ref": "R_BOT", "distribution": "uniform", "relativeHalfWidth": 0.005, "source": "schematic" },
+      { "ref": "R_BIAS", "distribution": "uniform", "relativeHalfWidth": 0.01, "source": "schematic" },
+      { "ref": "R_LOAD", "distribution": "uniform", "relativeHalfWidth": 0.01, "source": "schematic" },
+      { "ref": "C_REF", "distribution": "uniform", "relativeHalfWidth": 0.1, "source": "schematic" }
+    ]
+  },
+  "boundarySearch": [
+    {
+      "id": "critical-load-min",
+      "parameter": { "kind": "component", "ref": "R_LOAD" },
+      "min": 200,
+      "max": 1000,
+      "coarseSteps": 10,
+      "relativeTolerance": 0.01,
+      "maxEvaluations": 24,
+      "limitId": "vref-loadstep-min"
+    },
+    {
+      "id": "critical-temp-upper",
+      "parameter": { "kind": "temperature" },
+      "min": -20,
+      "max": 85,
+      "coarseSteps": 10,
+      "relativeTolerance": 0.01,
+      "maxEvaluations": 24,
+      "limitId": "vref-steady-avg"
+    }
+  ],
+  "fix": {
+    "allowedRefs": ["R_TOP"],
+    "series": "E96",
+    "maxNeighbors": 12,
+    "maxChanges": 1,
+    "boundsByRef": {
+      "R_TOP": { "min": 7500, "max": 13000 }
+    }
+  },
+  "limits": [
+    {
+      "id": "vref-steady-avg",
+      "probe": "v(VOUT_REF)",
+      "metric": "avg",
+      "windowStartS": 0.0002,
+      "windowEndS": 0.0028,
+      "min": 4.94,
+      "max": 5.065,
+      "unit": "V",
+      "description": "TL431 5.00 V reference average output regulation window (4.940 V - 5.065 V)"
+    },
+    {
+      "id": "vref-loadstep-min",
+      "probe": "v(VOUT_REF)",
+      "metric": "min",
+      "windowStartS": 0.0002,
+      "windowEndS": 0.0028,
+      "min": 4.93,
+      "max": 5.07,
+      "unit": "V",
+      "description": "Minimum VOUT_REF during 0 -> 4 mA pulsed load step (dropout guard)"
+    },
+    {
+      "id": "vref-loadstep-max",
+      "probe": "v(VOUT_REF)",
+      "metric": "max",
+      "windowStartS": 0.0002,
+      "windowEndS": 0.0028,
+      "min": 4.93,
+      "max": 5.07,
+      "unit": "V",
+      "description": "Maximum VOUT_REF across light load and cold temperature"
+    }
+  ]
+}
