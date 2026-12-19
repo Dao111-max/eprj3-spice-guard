@@ -231,3 +231,30 @@ test("L01 never returns a credential embedded in untrusted result labels", async
   assert.ok(!JSON.stringify(report).includes(key));
   assert.equal(report.attempts, 0);
 });
+
+const matrixUrl = new URL("../../scripts/verify-llm-matrix.mjs", import.meta.url);
+
+test("L01 offline matrix skips every vendor before key lookup and never selects a remote adapter", async () => {
+  const { verifyProvider } = await import(matrixUrl.href);
+  for (const { id, model } of listLlmProviders()) {
+    const meta = { id, model, get apiKeyEnv() { return assert.fail("accessed vendor key"); } };
+    const row = await verifyProvider({}, [], meta, false);
+    assert.deepEqual(row, { provider: id, model, status: "skipped", reason: "OFFLINE" });
+  }
+});
+
+test("L01 matrix excludes successful local recovery from vendor pass rates", async () => {
+  const { summarize } = await import(matrixUrl.href);
+  const translation = { id: "test", valid: true, misses: [], attempts: 2, fallback: false };
+  const explanation = { id: "test", cited: true, complete: true, attempts: 1, fallback: false };
+  const run = (t: object, e: object) => summarize("mock", "fixture", [t], [e], performance.now());
+  assert.equal(run(translation, explanation).status, "pass");
+  assert.equal(run({ ...translation, misses: ["window"] }, explanation).status, "fail");
+  const row = run({ ...translation, fallback: true, reason: "VALIDATION_FAILED" },
+    { ...explanation, fallback: true, reason: "UNVERIFIED_METRICS" });
+  assert.equal(row.status, "fallback");
+  assert.equal(row.retries, 1);
+  assert.equal(row.dualValidation.rate, 0);
+  assert.equal(row.semanticPasses, 0);
+  assert.equal(row.verified, 0);
+});
