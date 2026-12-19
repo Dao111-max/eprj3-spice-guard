@@ -201,13 +201,18 @@ export interface ComponentCornerExtremaSpec {
   readonly values: readonly number[];
 }
 
+export interface RelativeCornerExtremaSpec {
+  readonly ref: string;
+  readonly relativeHalfWidth: number;
+}
+
 export interface CornersSpec {
   readonly temperatureC?: readonly number[];
   readonly supplyScale?: readonly number[];
   readonly loadRef?: string;
   readonly loadOhm?: readonly number[];
   readonly includeToleranceExtrema?: boolean;
-  readonly componentExtrema?: readonly ComponentCornerExtremaSpec[];
+  readonly componentExtrema?: readonly (ComponentCornerExtremaSpec | RelativeCornerExtremaSpec)[];
 }
 
 export interface MonteCarloVarySpec {
@@ -1336,7 +1341,7 @@ function validateCorners(raw: unknown, diagnostics: Diagnostic[]): CornersSpec |
     loadRef?: string;
     loadOhm?: number[];
     includeToleranceExtrema?: boolean;
-    componentExtrema?: ComponentCornerExtremaSpec[];
+    componentExtrema?: (ComponentCornerExtremaSpec | RelativeCornerExtremaSpec)[];
   } = {};
 
   if (raw.temperatureC !== undefined) {
@@ -1411,7 +1416,7 @@ function validateCorners(raw: unknown, diagnostics: Diagnostic[]): CornersSpec |
     if (!Array.isArray(raw.componentExtrema)) {
       pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", "corners.componentExtrema must be an array.");
     } else {
-      const extrema: ComponentCornerExtremaSpec[] = [];
+      const extrema: (ComponentCornerExtremaSpec | RelativeCornerExtremaSpec)[] = [];
       const seenRefs = new Set<string>();
       for (let i = 0; i < raw.componentExtrema.length; i++) {
         const entry = raw.componentExtrema[i];
@@ -1420,7 +1425,7 @@ function validateCorners(raw: unknown, diagnostics: Diagnostic[]): CornersSpec |
           pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", `${path} must be an object.`);
           continue;
         }
-        checkAllowedKeys(entry, new Set(["ref", "values"]), path, diagnostics);
+        checkAllowedKeys(entry, new Set(["ref", "values", "relativeHalfWidth"]), path, diagnostics);
         const { ref, values } = entry;
         if (!isNonEmptyString(ref) || hasLineBreak(ref)) {
           pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", `${path}.ref must be a non-empty component designator.`);
@@ -1438,6 +1443,16 @@ function validateCorners(raw: unknown, diagnostics: Diagnostic[]): CornersSpec |
         }
         seenRefs.add(refKey);
 
+        if (entry.relativeHalfWidth !== undefined) {
+          const width = entry.relativeHalfWidth;
+          if (values !== undefined || !isFiniteNumber(width) || width <= 0 || width >= 1) {
+            pushDiag(diagnostics, "INVALID_SPEC_SCHEMA",
+              `${path} requires either values or relativeHalfWidth in (0, 1).`, { ref: cleanRef });
+          } else {
+            extrema.push({ ref: cleanRef, relativeHalfWidth: width });
+          }
+          continue;
+        }
         if (!Array.isArray(values) || values.length === 0) {
           pushDiag(diagnostics, "INVALID_SPEC_SCHEMA", `${path}.values must be a non-empty number array.`, {
             ref: cleanRef,

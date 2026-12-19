@@ -54,6 +54,7 @@ export {
   type BoundarySearchParameterSpec,
   type BoundarySearchSpec,
   type ComponentCornerExtremaSpec,
+  type RelativeCornerExtremaSpec,
   type ComponentTemperatureDriftSpec,
   type CornersSpec,
   type DcAnalysisSpec,

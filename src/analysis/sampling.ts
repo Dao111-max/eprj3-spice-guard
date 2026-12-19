@@ -3,6 +3,7 @@ import {
   resolveGroundSpec,
   type CircuitIR,
   type ComponentCornerExtremaSpec,
+  type RelativeCornerExtremaSpec,
   type ComponentIR,
   type Diagnostic,
   type MonteCarloSpec,
@@ -37,7 +38,7 @@ export interface CornerExpandOptions {
   readonly defaultTemperatureC?: number;
   readonly loadRef?: string;
   readonly includeToleranceExtrema?: boolean;
-  readonly extraComponentExtrema?: readonly ComponentCornerExtremaSpec[];
+  readonly extraComponentExtrema?: readonly (ComponentCornerExtremaSpec | RelativeCornerExtremaSpec)[];
   readonly nominalOverrides?: Readonly<Record<string, number>>;
 }
 
@@ -375,63 +376,79 @@ function buildCaseId(prefix: string, oneBasedIndex: number, totalCount: number):
   return `${prefix}-${String(oneBasedIndex).padStart(width, "0")}`;
 }
 
+function toleranceWidths(spec: SimSpec) {
+  const refTolMap = new Map<string, number>();
+  const classTolMap = new Map<ToleranceTargetClass, number>();
+  for (const tol of spec.tolerances ?? []) {
+    if (!Number.isFinite(tol.relativeHalfWidth) || tol.relativeHalfWidth <= 0 || tol.relativeHalfWidth >= 1) {
+      continue;
+    }
+    if (tol.ref !== undefined) {
+      refTolMap.set(tol.ref.trim().toLowerCase(), tol.relativeHalfWidth);
+    } else if (tol.componentKind !== undefined) {
+      classTolMap.set(tol.componentKind, tol.relativeHalfWidth);
+    }
+  }
+
+  const mcVaryMap = new Map<string, number>();
+  for (const vary of spec.monteCarlo?.vary ?? []) {
+    if (Number.isFinite(vary.relativeHalfWidth) && vary.relativeHalfWidth > 0 && vary.relativeHalfWidth < 1) {
+      mcVaryMap.set(vary.ref.trim().toLowerCase(), vary.relativeHalfWidth);
+    }
+  }
+  return { refTolMap, classTolMap, mcVaryMap };
+}
+
+function explicitExtrema(
+  entry: ComponentCornerExtremaSpec | RelativeCornerExtremaSpec,
+  original: number | undefined,
+  override: number | undefined
+): readonly number[] | undefined {
+  if ("relativeHalfWidth" in entry) {
+    const center = override ?? original;
+    if (!center || !Number.isFinite(center) || center <= 0) return undefined;
+    return [center * (1 - entry.relativeHalfWidth), center * (1 + entry.relativeHalfWidth)];
+  }
+  const values = entry.values.filter(v => Number.isFinite(v) && v > 0);
+  if (!override || !original || values.length < 2) return values;
+
+  // Legacy specs store ±tolerance as absolute endpoints. Only move a sweep
+  // centered on the old nominal. Independent absolute stress values stay fixed.
+  let low = Infinity;
+  let high = 0;
+  for (const value of values) {
+    low = Math.min(low, value);
+    high = Math.max(high, value);
+  }
+  const center = low + (high - low) / 2;
+  if (Math.abs(center - original) > 1e-12 * original) return values;
+  return values.map(v => override * (v / original));
+}
+
 function resolveComponentExtrema(
   ir: CircuitIR | undefined,
   spec: SimSpec,
   options: CornerExpandOptions,
-  sweptLoadRef: string | undefined
-): readonly ComponentCornerExtremaSpec[] {
+  sweptLoadRef: string | undefined,
+  nominalOverrideMap: ReadonlyMap<string, number>
+): ComponentCornerExtremaSpec[] | Diagnostic {
   const extremaMap = new Map<string, ComponentCornerExtremaSpec>();
-
-  const insertExplicit = (entries: readonly ComponentCornerExtremaSpec[] | undefined): void => {
-    if (!entries) return;
-    for (const entry of entries) {
-      const cleanRef = entry.ref.trim();
-      const validValues = entry.values.filter((v) => Number.isFinite(v) && v > 0);
-      if (!cleanRef || validValues.length === 0) continue;
-      extremaMap.set(cleanRef.toLowerCase(), {
-        ref: cleanRef,
-        values: validValues,
+  for (const entry of [...(spec.corners?.componentExtrema ?? []), ...(options.extraComponentExtrema ?? [])]) {
+    const ref = entry.ref.trim();
+    const key = ref.toLowerCase();
+    const original = findComponentByRef(ir, ref)?.parsedValue?.value;
+    const values = explicitExtrema(entry, original, nominalOverrideMap.get(key));
+    if (!values) {
+      return createDiagnostic({
+        code: "INVALID_SPEC_SEMANTICS", severity: "error", stage: "analysis", ref,
+        message: `Cannot expand relative extrema without a positive nominal value for "${ref}".`,
       });
     }
-  };
+    if (ref && values.length) extremaMap.set(key, { ref, values });
+  }
 
-  insertExplicit(spec.corners?.componentExtrema);
-  insertExplicit(options.extraComponentExtrema);
-
-  const includeToleranceExtrema =
-    options.includeToleranceExtrema === true || spec.corners?.includeToleranceExtrema === true;
-
-  if (includeToleranceExtrema && ir) {
-    const refTolMap = new Map<string, number>();
-    const classTolMap = new Map<ToleranceTargetClass, number>();
-    for (const tol of spec.tolerances ?? []) {
-      if (!Number.isFinite(tol.relativeHalfWidth) || tol.relativeHalfWidth <= 0 || tol.relativeHalfWidth >= 1) {
-        continue;
-      }
-      if (tol.ref !== undefined) {
-        refTolMap.set(tol.ref.trim().toLowerCase(), tol.relativeHalfWidth);
-      } else if (tol.componentKind !== undefined) {
-        classTolMap.set(tol.componentKind, tol.relativeHalfWidth);
-      }
-    }
-
-    const mcVaryMap = new Map<string, number>();
-    for (const vary of spec.monteCarlo?.vary ?? []) {
-      if (Number.isFinite(vary.relativeHalfWidth) && vary.relativeHalfWidth > 0 && vary.relativeHalfWidth < 1) {
-        mcVaryMap.set(vary.ref.trim().toLowerCase(), vary.relativeHalfWidth);
-      }
-    }
-
-    const nominalOverrideMap = new Map<string, number>();
-    if (options.nominalOverrides) {
-      for (const [ref, val] of Object.entries(options.nominalOverrides)) {
-        const clean = ref.trim().toLowerCase();
-        if (clean && Number.isFinite(val) && val > 0) {
-          nominalOverrideMap.set(clean, val);
-        }
-      }
-    }
+  if (ir && (options.includeToleranceExtrema || spec.corners?.includeToleranceExtrema)) {
+    const { refTolMap, classTolMap, mcVaryMap } = toleranceWidths(spec);
 
     const sweptLoadKey = sweptLoadRef?.trim().toLowerCase();
 
@@ -496,12 +513,21 @@ export function expandCornerPlans(
   const loadValues = hasLoadSweep ? [...spec.corners!.loadOhm!] : [];
   const loadRef = resolveLoadResistorRef(ir, spec, options.loadRef);
 
-  const sortedExtrema = resolveComponentExtrema(
-    ir,
-    spec,
-    options,
-    hasLoadSweep ? loadRef : undefined
-  );
+  const overrides = new Map<string, number>();
+  for (const [ref, value] of Object.entries(options.nominalOverrides ?? {})) {
+    if (ref.trim() && Number.isFinite(value) && value > 0) overrides.set(ref.trim().toLowerCase(), value);
+  }
+  const sortedExtrema = resolveComponentExtrema(ir, spec, options, hasLoadSweep ? loadRef : undefined, overrides);
+  if (!Array.isArray(sortedExtrema)) {
+    return { ok: false, planned: 0, budget: maxCases, diagnostic: sortedExtrema };
+  }
+  // Expand each swept axis once, then include non-swept nominal overrides in every plan.
+  for (const axis of sortedExtrema) overrides.delete(axis.ref.toLowerCase());
+  if (hasLoadSweep && loadRef) overrides.delete(loadRef.toLowerCase());
+  const fixedValues: Record<string, number> = {};
+  for (const [ref, value] of Object.entries(options.nominalOverrides ?? {})) {
+    if (overrides.has(ref.trim().toLowerCase())) fixedValues[ref.trim()] = value;
+  }
 
   // Compute total Cartesian product cardinality BEFORE allocating plans.
   let totalPlanned = temperatures.length * supplyScales.length * (hasLoadSweep ? loadValues.length : 1);
@@ -546,7 +572,7 @@ export function expandCornerPlans(
     loadOhm: number | undefined,
     extremaValues: Readonly<Record<string, number>>
   ): void => {
-    const rawCompValues: Record<string, number> = { ...extremaValues };
+    const rawCompValues: Record<string, number> = { ...fixedValues, ...extremaValues };
     if (loadOhm !== undefined && loadRef !== undefined) {
       rawCompValues[loadRef] = loadOhm;
     }

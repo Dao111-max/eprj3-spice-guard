@@ -5,7 +5,6 @@ import { join, resolve } from "node:path";
 import {
   DEFAULT_OAT_PERTURBATION_RATIO,
   computeOatSensitivity,
-  computeYieldStats,
   confirmTopSensitivityReplay,
   createFailedCaseEvaluation,
   createNominalPlan,
@@ -56,15 +55,8 @@ import {
   type SimSpec,
   type ValidationSummary,
 } from "../core/index.js";
-import {
-  DEFAULT_FIX_MAX_CHANGES,
-  DEFAULT_FIX_MAX_EVALUATIONS,
-  DEFAULT_FIX_MAX_NEIGHBORS,
-  DEFAULT_FIX_SERIES,
-  compareCanonicalRef,
-  extractFixableTargets,
-  searchAndRankFixes,
-} from "../fixer/index.js";
+import { compareCanonicalRef } from "../fixer/index.js";
+import { runFixProposalSearch } from "./fix-evaluator.js";
 import {
   loadEprj3Manifest,
   parseEprj3Project,
@@ -315,6 +307,7 @@ type PreflightGateResult =
     }
   | {
       readonly ok: true;
+      readonly sourceIr: CircuitIR;
       readonly circuitIr: CircuitIR;
       readonly effectiveSpec: SimSpec;
       readonly preflight: PreflightValidationResult;
@@ -927,7 +920,7 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
       resolvedLoadRef = resolveLoadResistorRef(effectiveCircuitIr, effectiveSpec, input.loadRef);
 
       if (effectiveSpec.corners !== undefined) {
-        const expanded = expandCornerPlans(effectiveCircuitIr, effectiveSpec, {
+        const expanded = expandCornerPlans(circuitIr, effectiveSpec, {
           ...(input.maxCornerCases !== undefined ? { maxCases: input.maxCornerCases } : {}),
           ...(resolvedLoadRef !== undefined ? { loadRef: resolvedLoadRef } : {}),
           ...(normalizedOverrides !== undefined ? { nominalOverrides: normalizedOverrides } : {}),
@@ -935,15 +928,7 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
         if (!expanded.ok) {
           diagnostics.push(expanded.diagnostic);
         } else {
-          cornerExpansion =
-            normalizedOverrides !== undefined
-              ? {
-                  ...expanded,
-                  plans: expanded.plans.map((plan) =>
-                    mergeOverridesIntoCornerPlan(plan, normalizedOverrides!)
-                  ),
-                }
-              : expanded;
+          cornerExpansion = expanded;
         }
       }
 
@@ -974,6 +959,7 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
 
   if (
     hasErrorDiagnostics(diagnostics) ||
+    circuitIr === undefined ||
     effectiveCircuitIr === undefined ||
     effectiveSpec === undefined ||
     preflight === undefined ||
@@ -992,6 +978,7 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
 
   return {
     ok: true,
+    sourceIr: circuitIr,
     circuitIr: effectiveCircuitIr,
     effectiveSpec,
     preflight,
@@ -1414,179 +1401,6 @@ function inferBoundaryUnit(
   return undefined;
 }
 
-function resolveFixAllowedRefs(
-  circuitIr: CircuitIR,
-  effectiveSpec: SimSpec,
-  explicitAllowedRefs: readonly string[] | undefined,
-  resolvedLoadRef: string | undefined
-): readonly string[] {
-  const explicit = explicitAllowedRefs ?? effectiveSpec.fix?.allowedRefs;
-  if (explicit !== undefined) {
-    return explicit;
-  }
-
-  const hasLoadSweep =
-    effectiveSpec.corners?.loadOhm !== undefined &&
-    effectiveSpec.corners.loadOhm.length > 0 &&
-    resolvedLoadRef !== undefined;
-  const loadLower = resolvedLoadRef?.trim().toLowerCase();
-
-  return extractFixableTargets(circuitIr)
-    .filter((target) => !(hasLoadSweep && target.ref.trim().toLowerCase() === loadLower))
-    .map((target) => target.ref);
-}
-
-function mergeOverridesIntoCornerPlan(
-  plan: SamplePlan,
-  overrides: Readonly<Record<string, number>>
-): SamplePlan {
-  const existingLower = new Set(
-    Object.keys(plan.componentValues).map((key) => key.trim().toLowerCase())
-  );
-  let needsMerge = false;
-  for (const ref of Object.keys(overrides)) {
-    if (!existingLower.has(ref.trim().toLowerCase())) {
-      needsMerge = true;
-      break;
-    }
-  }
-  if (!needsMerge) {
-    return plan;
-  }
-
-  const merged: Record<string, number> = { ...plan.componentValues };
-  for (const [ref, value] of Object.entries(overrides)) {
-    if (!existingLower.has(ref.trim().toLowerCase()) && Number.isFinite(value)) {
-      merged[ref] = value;
-    }
-  }
-  const sortedKeys = Object.keys(merged).sort(compareCanonicalRef);
-  const sortedMerged: Record<string, number> = {};
-  for (const key of sortedKeys) {
-    sortedMerged[key] = merged[key]!;
-  }
-  return {
-    ...plan,
-    componentValues: sortedMerged,
-  };
-}
-
-interface RunFixSearchParams {
-  readonly ctx: ExecutionContext;
-  readonly projectPath: string;
-  readonly inputDigest: string;
-  readonly resolvedLoadRef?: string;
-  readonly allowedRefs?: readonly string[];
-  readonly series?: FixSeries;
-  readonly boundsByRef?: Readonly<Record<string, FixComponentBoundsSpec>>;
-  readonly maxNeighbors?: number;
-  readonly maxChanges?: number;
-  readonly maxEvaluations?: number;
-  readonly maxCornerCases?: number;
-  readonly baselineFailedCornerIds: readonly string[];
-}
-
-async function runFixProposalSearch(params: RunFixSearchParams): Promise<FixProposal> {
-  const { ctx, projectPath, inputDigest, resolvedLoadRef } = params;
-  const { circuitIr, effectiveSpec } = ctx;
-
-  const components = extractFixableTargets(circuitIr);
-  const allowedRefs = resolveFixAllowedRefs(
-    circuitIr,
-    effectiveSpec,
-    params.allowedRefs,
-    resolvedLoadRef
-  );
-
-  const series = params.series ?? effectiveSpec.fix?.series ?? DEFAULT_FIX_SERIES;
-  const boundsByRef = params.boundsByRef ?? effectiveSpec.fix?.boundsByRef;
-  const maxNeighbors =
-    params.maxNeighbors ?? effectiveSpec.fix?.maxNeighbors ?? DEFAULT_FIX_MAX_NEIGHBORS;
-  const maxChanges = params.maxChanges ?? effectiveSpec.fix?.maxChanges ?? DEFAULT_FIX_MAX_CHANGES;
-  const maxEvaluations = params.maxEvaluations ?? DEFAULT_FIX_MAX_EVALUATIONS;
-
-  const proposal = await searchAndRankFixes(
-    {
-      projectPath,
-      inputDigest,
-      components,
-      allowedRefs,
-      series,
-      ...(boundsByRef !== undefined ? { boundsByRef } : {}),
-      maxNeighbors,
-      maxChanges,
-      maxEvaluations,
-      baselineFailedCornerIds: params.baselineFailedCornerIds,
-      ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}),
-    },
-    async (overrides) => {
-      let plans: SamplePlan[];
-      if (effectiveSpec.corners !== undefined) {
-        const expanded = expandCornerPlans(circuitIr, effectiveSpec, {
-          nominalOverrides: overrides,
-          ...(resolvedLoadRef !== undefined ? { loadRef: resolvedLoadRef } : {}),
-          ...(params.maxCornerCases !== undefined ? { maxCases: params.maxCornerCases } : {}),
-        });
-        if (!expanded.ok) {
-          return {
-            cornerYield: computeYieldStats(["unknown"]),
-            failedCornerIds: ["corner-budget-exceeded"],
-          };
-        }
-        plans = expanded.plans.map((plan) => mergeOverridesIntoCornerPlan(plan, overrides));
-      } else {
-        plans = [
-          createNominalPlan(circuitIr, effectiveSpec, {
-            ...(resolvedLoadRef !== undefined ? { loadRef: resolvedLoadRef } : {}),
-            componentValues: overrides,
-          }),
-        ];
-      }
-
-      const evals = await runPlansBatch(ctx, plans);
-      const cornerYield = computeYieldStats(evals.map((ev) => ev.status));
-      const failedCornerIds = evals
-        .filter((ev) => ev.status !== "pass")
-        .map((ev) => ev.id);
-
-      let worstMargin: number | undefined;
-      for (const ev of evals) {
-        if (ev.worstMargin !== undefined && Number.isFinite(ev.worstMargin)) {
-          if (worstMargin === undefined || ev.worstMargin < worstMargin) {
-            worstMargin = ev.worstMargin;
-          }
-        }
-      }
-
-      return {
-        cornerYield,
-        ...(worstMargin !== undefined ? { worstMargin } : {}),
-        failedCornerIds,
-      };
-    }
-  );
-
-  if (!proposal.feasible) {
-    ctx.diagnostics.push(
-      createDiagnostic({
-        code: "NO_FEASIBLE_FIX",
-        severity: "warning",
-        stage: "fix",
-        message: proposal.failureReason ?? "No feasible standard-series fix passed all corners.",
-        suggestion:
-          "Expand fix.allowedRefs, increase maxNeighbors/maxChanges, switch to E96 series, or review limit margins.",
-        details: {
-          series: proposal.series,
-          evaluatedCandidates: proposal.evaluatedCandidates,
-          allowedRefs: proposal.allowedRefs,
-          failedCornerIds: proposal.failedCornerIds ?? [],
-        },
-      })
-    );
-  }
-
-  return proposal;
-}
 
 function sanitizeCaseFileName(caseId: string): string {
   const cleaned = caseId.replace(/[^A-Za-z0-9_.-]+/g, "_");
@@ -2310,6 +2124,8 @@ export async function analyzeProject(
 
       fixProposal = await runFixProposalSearch({
         ctx,
+        sourceIr: gate.sourceIr,
+        runPlans: plans => runPlansBatch(ctx, plans),
         projectPath,
         inputDigest: digests.inputDigest,
         ...(resolvedLoadRef !== undefined ? { resolvedLoadRef } : {}),
@@ -2656,6 +2472,8 @@ export async function proposeFixes(
     if (!isRunCancelled(ctx)) {
       fixProposal = await runFixProposalSearch({
         ctx,
+        sourceIr: gate.sourceIr,
+        runPlans: plans => runPlansBatch(ctx, plans),
         projectPath,
         inputDigest: digests.inputDigest,
         ...(resolvedLoadRef !== undefined ? { resolvedLoadRef } : {}),
