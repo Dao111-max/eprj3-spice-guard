@@ -42,6 +42,20 @@ for (const entry of manifest.models) {
   }
 }
 
+const requiredReportAssets = ["styles.css", "workbench.js"];
+for (const reportFile of requiredReportAssets) {
+  const target = path.join(assetsDestDir, "report", reportFile);
+  if (!existsSync(target)) {
+    throw new Error(`[prepare-assets] Missing copied report asset file: ${target}`);
+  }
+  const content = readFileSync(target, "utf8");
+  if (/https?:\/\//i.test(content)) {
+    throw new Error(
+      `[prepare-assets] Report asset "${reportFile}" must not contain external http(s):// URLs.`
+    );
+  }
+}
+
 const requiredSchemas = ["sim-spec.v1.schema.json", "result.v1.schema.json"];
 for (const schemaFile of requiredSchemas) {
   const target = path.join(schemasDestDir, schemaFile);
@@ -51,5 +65,5 @@ for (const schemaFile of requiredSchemas) {
 }
 
 console.log(
-  `[prepare-assets] Copied ${manifest.models.length} SPICE model asset(s) to dist/assets/models and ${requiredSchemas.length} schema(s) to dist/schemas.`
+  `[prepare-assets] Copied ${manifest.models.length} SPICE model asset(s), ${requiredReportAssets.length} report asset(s) to dist/assets, and ${requiredSchemas.length} schema(s) to dist/schemas.`
 );
