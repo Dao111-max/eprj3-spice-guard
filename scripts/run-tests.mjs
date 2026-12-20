@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -51,6 +52,13 @@ function discoverTestFiles(dir) {
 
 const cliArgs = process.argv.slice(2);
 const hasExplicitTargets = cliArgs.some((arg) => !arg.startsWith("-"));
+const hasExplicitConcurrency = cliArgs.some(
+  (arg) => arg === "--test-concurrency" || arg.startsWith("--test-concurrency=")
+);
+const defaultTestConcurrency = Math.min(4, Math.max(1, availableParallelism()));
+const concurrencyArgs = hasExplicitConcurrency
+  ? []
+  : [`--test-concurrency=${defaultTestConcurrency}`];
 
 /** @type {string[]} */
 let testArgs;
@@ -67,7 +75,7 @@ if (hasExplicitTargets) {
 
 const result = spawnSync(
   process.execPath,
-  ["--import", "tsx", "--test", ...testArgs],
+  ["--import", "tsx", "--test", ...concurrencyArgs, ...testArgs],
   {
     cwd: hasExplicitTargets ? process.cwd() : repoRoot,
     stdio: "inherit",

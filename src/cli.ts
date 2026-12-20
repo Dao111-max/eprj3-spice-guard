@@ -51,7 +51,7 @@ Usage:
   spice-guard validate <eprj3> [--spec <json>] [--json]
   spice-guard spec <eprj3> --prompt <text> [--provider <id|auto|offline>] [--model <name>] [--base-url <url>] [--strict-online] [--out <sim-spec.json>] [--json]
   spice-guard explain <result.json> [--provider <id|auto|offline>] [--model <name>] [--base-url <url>] [--strict-online] [--out <file.md>] [--json]
-  spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>] [--explain] [--provider <id|auto|offline>]
+  spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--joint] [--no-joint] [--joint-budget <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>] [--explain] [--provider <id|auto|offline>]
   spice-guard fix <eprj3> --spec <json> [--out-project <copy>] [--confirm|--yes] [--verify] [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--concurrency <n>] [--strict-part-match] [--skip-reconcile] [--headless] [--timeout <ms>]
   spice-guard --help | -h
   spice-guard --version | -v`);
@@ -349,6 +349,82 @@ function printAnalysisResultHuman(result: AnalysisResult): void {
     }
   }
 
+  if (result.jointAnalysis !== undefined) {
+    const ja = result.jointAnalysis;
+    if (ja.worstCaseSearch !== undefined) {
+      const wcs = ja.worstCaseSearch;
+      const wc = wcs.worstCase;
+      const sr = wcs.safetyRadius;
+      console.log(
+        `  Joint Worst-Case Search (${wcs.status}): evals=${wcs.evaluationsUsed}/${wcs.budget}, space=${wcs.fullCombinatorialSpace}, speedup=${wcs.speedupRatio}x, cacheHits=${wcs.cacheHits}`
+      );
+      const compEntries = Object.entries(wc.componentValues)
+        .map(([ref, val]) => {
+          const valStr =
+            val !== 0 && Math.abs(val) < 1e-3
+              ? Number(val.toPrecision(4)).toExponential()
+              : formatNum(val, 6);
+          return `${ref}=${valStr}`;
+        })
+        .join(", ");
+      const measuredStr =
+        wc.measuredValue !== undefined
+          ? `, measured=${formatNum(wc.measuredValue)}${wc.unit ? ` ${wc.unit}` : ""}`
+          : "";
+      console.log(
+        `    Worst Case (${wc.caseId}): status=${wc.status}, limit=${
+          wc.worstLimitId ?? "n/a"
+        }${measuredStr}, margin=${formatNum(wc.worstMargin)}, T=${formatNum(
+          wc.temperatureC
+        )}C, V=${formatNum(wc.supplyScale)}x${compEntries ? `, ${compEntries}` : ""}`
+      );
+      const alphaStr =
+        sr.alpha !== undefined
+          ? `, alpha=${formatNum(sr.alpha, 4)}${
+              sr.alphaLower !== undefined && sr.alphaUpper !== undefined
+                ? ` [${formatNum(sr.alphaLower, 4)}, ${formatNum(sr.alphaUpper, 4)}]`
+                : ""
+            }`
+          : "";
+      console.log(
+        `    Safety Radius: status=${sr.status}${alphaStr}, evals=${sr.evaluationsUsed}`
+      );
+    }
+    if (ja.heatmaps !== undefined && ja.heatmaps.length > 0) {
+      console.log(`  Joint Heatmaps (${ja.heatmaps.length}):`);
+      for (const hm of ja.heatmaps) {
+        const safePct = (hm.safeRatio * 100).toFixed(1);
+        console.log(
+          `    ${hm.id} (${hm.xAxis.label} x ${hm.yAxis.label}, bg=${hm.backgroundMode}): pass=${hm.passCount}/${hm.totalCells} (${safePct}%), fail=${hm.failCount}, unknown=${hm.unknownCount}, worstMargin=${formatNum(
+            hm.worstCell?.worstMargin
+          )}`
+        );
+      }
+    }
+    if (ja.conditionalBoundaries !== undefined && ja.conditionalBoundaries.length > 0) {
+      console.log(`  Conditional Boundaries (${ja.conditionalBoundaries.length}):`);
+      for (const cb of ja.conditionalBoundaries) {
+        const sliceSummaries = cb.slices
+          .map((s) => {
+            const iv =
+              s.lowerBound !== undefined && s.upperBound !== undefined
+                ? `[${formatNum(s.lowerBound)}, ${formatNum(s.upperBound)}]${
+                    cb.searchAxis.unit ? ` ${cb.searchAxis.unit}` : ""
+                  }`
+                : s.status;
+            return `${s.conditionLabel}: ${iv}`;
+          })
+          .join(" | ");
+        console.log(
+          `    ${cb.id} (${cb.searchAxis.label} vs ${cb.conditionAxis.label}, bg=${cb.backgroundMode}): ${sliceSummaries}`
+        );
+        if (cb.safeEnvelope !== undefined) {
+          console.log(`      Envelope: ${cb.safeEnvelope.summary}`);
+        }
+      }
+    }
+  }
+
   if (result.fixProposal !== undefined) {
     const fp = result.fixProposal;
     if (fp.feasible && fp.bestCandidate !== undefined) {
@@ -399,13 +475,16 @@ function printAnalysisResultHuman(result: AnalysisResult): void {
 
 async function runAnalyzeCommand(args: string[]): Promise<number> {
   const usageHint =
-    "Usage: spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>] [--explain] [--provider <id|auto|offline>]";
+    "Usage: spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--joint] [--no-joint] [--joint-budget <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>] [--explain] [--provider <id|auto|offline>]";
 
   let asJson = false;
   let specPath: string | undefined;
   let outDir: string | undefined;
   let htmlPath: string | undefined;
   let mcSamples: number | undefined;
+  let jointFlag = false;
+  let noJointFlag = false;
+  let jointBudget: number | undefined;
   let proposeFixesFlag = false;
   let explain = false;
   let provider = "offline";
@@ -419,6 +498,20 @@ async function runAnalyzeCommand(args: string[]): Promise<number> {
     if (token === undefined) continue;
     if (token === "--json") {
       asJson = true;
+    } else if (token === "--joint") {
+      jointFlag = true;
+    } else if (token === "--no-joint") {
+      noJointFlag = true;
+    } else if (token === "--joint-budget") {
+      const next = args[++i];
+      const parsed = next !== undefined ? Number(next) : Number.NaN;
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        usageError = `Invalid --joint-budget value (expected positive integer >= 1): ${
+          next ?? "(missing)"
+        }`;
+      } else {
+        jointBudget = parsed;
+      }
     } else if (token === "--propose-fixes") {
       proposeFixesFlag = true;
     } else if (token === "--explain") {
@@ -486,6 +579,36 @@ async function runAnalyzeCommand(args: string[]): Promise<number> {
     }
   }
 
+  if (!usageError && jointFlag && noJointFlag) {
+    usageError = "Cannot combine --joint and --no-joint.";
+  }
+
+  if (!usageError && jointBudget !== undefined && noJointFlag) {
+    usageError = "Cannot combine --joint-budget with --no-joint.";
+  }
+
+  if (!usageError && jointBudget !== undefined && !jointFlag && specPath !== undefined) {
+    try {
+      const rawSpecText = await readFile(resolve(specPath), "utf8");
+      const parsedSpec = JSON.parse(rawSpecText.replace(/^\uFEFF/, "")) as {
+        jointAnalysis?: { worstCaseSearch?: { enabled?: unknown } } | null;
+      };
+      if (
+        parsedSpec !== null &&
+        typeof parsedSpec === "object" &&
+        !Array.isArray(parsedSpec) &&
+        (parsedSpec.jointAnalysis === undefined ||
+          parsedSpec.jointAnalysis === null ||
+          parsedSpec.jointAnalysis.worstCaseSearch?.enabled === false)
+      ) {
+        usageError =
+          "Option --joint-budget requires --joint or an active jointAnalysis block in the SimSpec.";
+      }
+    } catch {
+      // Let analyzeProject report file read or JSON parse errors cleanly
+    }
+  }
+
   if (!usageError && !projectPath) {
     usageError = `Missing <eprj3>. ${usageHint}`;
   }
@@ -539,6 +662,8 @@ async function runAnalyzeCommand(args: string[]): Promise<number> {
     ...(outDir !== undefined ? { outDir } : {}),
     ...(htmlPath !== undefined ? { htmlPath } : {}),
     ...(mcSamples !== undefined ? { mcSamples } : {}),
+    ...(jointFlag ? { jointAnalysis: true } : noJointFlag ? { jointAnalysis: false } : {}),
+    ...(jointBudget !== undefined ? { jointBudget } : {}),
     ...(proposeFixesFlag ? { proposeFixes: true } : {}),
     ...(concurrency !== undefined ? { concurrency } : {}),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),

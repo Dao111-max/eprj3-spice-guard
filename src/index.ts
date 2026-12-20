@@ -57,6 +57,15 @@ export {
   type ProposeFixesOptions,
   type ProposeFixesResult,
 } from "./app/analyze.js";
+export {
+  resolveEffectiveJointSpec,
+  resolveWorstCaseAxes,
+  runJointAnalysisStage,
+  validateJointAnalysisCrossReferences,
+  validateJointAnalysisOptions,
+  type JointRunnerParams,
+  type ResolveWorstCaseAxesParams,
+} from "./app/joint-runner.js";
 
 // Stage 5 offline single-file HTML report workbench & waveform utilities
 export * from "./render/index.js";

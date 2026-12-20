@@ -39,6 +39,8 @@ import {
   type FixComponentBoundsSpec,
   type FixProposal,
   type FixSeries,
+  type JointAnalysisResult,
+  type JointAnalysisSpec,
   type LimitMetric,
   type MissingModelTemplate,
   type MonteCarloSummary,
@@ -58,6 +60,12 @@ import {
 import { compareCanonicalRef } from "../fixer/index.js";
 import { decideAnalysis } from "./analysis-status.js";
 import { runFixProposalSearch } from "./fix-evaluator.js";
+import {
+  resolveEffectiveJointSpec,
+  runJointAnalysisStage,
+  validateJointAnalysisCrossReferences,
+  validateJointAnalysisOptions,
+} from "./joint-runner.js";
 import {
   loadEprj3Manifest,
   parseEprj3Project,
@@ -97,6 +105,8 @@ export interface AnalyzeProjectOptions {
   readonly loadRef?: string;
   readonly componentValueOverrides?: Readonly<Record<string, number>>;
   readonly boundarySearches?: readonly BoundarySearchSpec[];
+  readonly jointAnalysis?: boolean | JointAnalysisSpec;
+  readonly jointBudget?: number;
   readonly runSensitivity?: boolean;
   readonly oatPerturbationRatio?: number;
   readonly proposeFixes?: boolean;
@@ -289,6 +299,8 @@ interface PreflightGateInput {
   readonly loadRef?: string;
   readonly componentValueOverrides?: Readonly<Record<string, number>>;
   readonly boundarySearches?: readonly BoundarySearchSpec[];
+  readonly jointAnalysis?: boolean | JointAnalysisSpec;
+  readonly jointBudget?: number;
   readonly allowedRefs?: readonly string[];
   readonly boundsByRef?: Readonly<Record<string, FixComponentBoundsSpec>>;
   readonly fixMaxNeighbors?: number;
@@ -320,6 +332,7 @@ type PreflightGateResult =
       readonly componentValueOverrides?: Readonly<Record<string, number>>;
       readonly cornerExpansion?: Extract<CornerPlanExpansionResult, { ok: true }>;
       readonly mcPlanResult?: Extract<MonteCarloPlanResult, { ok: true }>;
+      readonly effectiveJointSpec?: JointAnalysisSpec;
       readonly concurrency: number;
     };
 
@@ -693,6 +706,8 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
   validatePositiveIntegerOption(input.fixMaxNeighbors, "fixMaxNeighbors", diagnostics);
   validatePositiveIntegerOption(input.fixMaxChanges, "fixMaxChanges", diagnostics);
   validatePositiveIntegerOption(input.fixMaxEvaluations, "fixMaxEvaluations", diagnostics);
+  validatePositiveIntegerOption(input.jointBudget, "jointBudget", diagnostics);
+  const validatedJointOption = validateJointAnalysisOptions(input.jointAnalysis, diagnostics);
 
   if (
     input.timeoutMs !== undefined &&
@@ -891,6 +906,7 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
   let resolvedLoadRef: string | undefined;
   let cornerExpansion: Extract<CornerPlanExpansionResult, { ok: true }> | undefined;
   let mcPlanResult: Extract<MonteCarloPlanResult, { ok: true }> | undefined;
+  let effectiveJointSpec: JointAnalysisSpec | undefined;
 
   if (circuitIr !== undefined) {
     normalizedOverrides = normalizeComponentValueOverrides(
@@ -907,6 +923,11 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
     missingModelTemplates = preflight.missingModelTemplates;
 
     validateW3CrossReferences(effectiveCircuitIr, effectiveSpec, input, diagnostics);
+    if (effectiveSpec !== undefined && (typeof input.jointAnalysis !== "object" || validatedJointOption !== undefined)) {
+      const preLoadRef = resolveLoadResistorRef(effectiveCircuitIr, effectiveSpec, input.loadRef);
+      effectiveJointSpec = resolveEffectiveJointSpec(effectiveSpec, validatedJointOption, effectiveCircuitIr, preLoadRef, input.jointBudget);
+      validateJointAnalysisCrossReferences(effectiveCircuitIr, effectiveSpec, effectiveJointSpec, diagnostics, normalizedOverrides);
+    }
 
     if (effectiveSpec !== undefined && !hasErrorDiagnostics(diagnostics)) {
       dryRunCompile = compileToNetlist(effectiveCircuitIr, effectiveSpec, {
@@ -994,6 +1015,7 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
     ...(normalizedOverrides !== undefined ? { componentValueOverrides: normalizedOverrides } : {}),
     ...(cornerExpansion !== undefined ? { cornerExpansion } : {}),
     ...(mcPlanResult !== undefined ? { mcPlanResult } : {}),
+    ...(effectiveJointSpec !== undefined ? { effectiveJointSpec } : {}),
     concurrency: input.concurrency ?? 1,
   };
 }
@@ -1678,6 +1700,8 @@ export async function analyzeProject(
     ...(options.boundarySearches !== undefined
       ? { boundarySearches: options.boundarySearches }
       : {}),
+    ...(options.jointAnalysis !== undefined ? { jointAnalysis: options.jointAnalysis } : {}),
+    ...(options.jointBudget !== undefined ? { jointBudget: options.jointBudget } : {}),
     ...(options.allowedRefs !== undefined ? { allowedRefs: options.allowedRefs } : {}),
     ...(options.fixMaxNeighbors !== undefined
       ? { fixMaxNeighbors: options.fixMaxNeighbors }
@@ -1734,6 +1758,7 @@ export async function analyzeProject(
     componentValueOverrides: normalizedOverrides,
     cornerExpansion,
     mcPlanResult,
+    effectiveJointSpec,
     concurrency,
   } = gate;
 
@@ -1811,6 +1836,7 @@ export async function analyzeProject(
   let monteCarlo: MonteCarloSummary | undefined;
   const boundarySearches: BoundarySearchResult[] = [];
   const sensitivity: SensitivityRanking[] = [];
+  let jointAnalysis: JointAnalysisResult | undefined;
   let fixProposal: FixProposal | undefined;
 
   const componentByRefLower = new Map<string, ComponentIR>();
@@ -2118,6 +2144,18 @@ export async function analyzeProject(
       }
     }
 
+    // 5b. Multi-dimensional joint analysis (worst-case search, heatmaps, conditional boundaries)
+    if (effectiveJointSpec !== undefined && !isRunCancelled(ctx)) {
+      jointAnalysis = await runJointAnalysisStage({
+        circuitIr, effectiveSpec, jointSpec: effectiveJointSpec, nominalPlan, nominal, corners,
+        ...(resolvedLoadRef !== undefined ? { resolvedLoadRef } : {}),
+        ...(normalizedOverrides !== undefined ? { baseComponentValueOverrides: normalizedOverrides } : {}),
+        runSingle: (plan) => executeSinglePlan(ctx, plan),
+        runBatch: (plans) => runPlansBatch(ctx, plans),
+        ...(options.signal !== undefined ? { signal: options.signal } : {}),
+      });
+    }
+
     // 6. Optional read-only E24/E96 fix proposals
     if (options.proposeFixes === true && !isRunCancelled(ctx)) {
       const baselineFailedCornerIds =
@@ -2161,7 +2199,7 @@ export async function analyzeProject(
   if (corners !== undefined) primaryCases.push(...corners.cases);
   if (monteCarlo !== undefined) primaryCases.push(...monteCarlo.cases);
 
-  const decision = decideAnalysis(primaryCases, boundarySearches, diagnostics, isRunCancelled(ctx), ctx.hadTimeout);
+  const decision = decideAnalysis(primaryCases, boundarySearches, diagnostics, isRunCancelled(ctx), ctx.hadTimeout, jointAnalysis);
 
   // Export reproducibility bundle when outDir is requested
   let exportedNetlists: readonly RunManifestNetlistRecord[] = [];
@@ -2264,6 +2302,7 @@ export async function analyzeProject(
     ...(annotatedMonteCarlo !== undefined ? { monteCarlo: annotatedMonteCarlo } : {}),
     boundarySearches,
     sensitivity,
+    ...(jointAnalysis !== undefined ? { jointAnalysis } : {}),
     ...(fixProposal !== undefined ? { fixProposal } : {}),
     ...(capturedWaveforms !== undefined && capturedWaveforms.length > 0
       ? { waveforms: capturedWaveforms }
