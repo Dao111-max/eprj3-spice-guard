@@ -10,6 +10,7 @@ import type {
   Diagnostic,
   FixProposal,
   FormatValidateSummary,
+  JointAnalysisResult,
   MetricDistributionStats,
   MissingModelTemplate,
   ProbeWaveformBundle,
@@ -31,6 +32,7 @@ import {
   type HistogramChartData,
   type TornadoChartData,
 } from "./charts.js";
+import { hasJointAnalysisContent, renderJointAnalysisSection } from "./joint-charts.js";
 
 export interface RenderHtmlReportOptions {
   readonly title?: string;
@@ -90,6 +92,7 @@ export interface ReportPayload {
   readonly monteCarlo?: CompactSweepStats;
   readonly boundarySearches: readonly BoundarySearchResult[];
   readonly sensitivity: readonly SensitivityRanking[];
+  readonly jointAnalysis?: JointAnalysisResult;
   readonly fixProposal?: FixProposal;
   readonly manifest?: RunManifest;
   readonly diagnostics: readonly Diagnostic[];
@@ -294,6 +297,7 @@ export function buildReportPayload(
     ...(mcCompact !== undefined ? { monteCarlo: mcCompact } : {}),
     boundarySearches: result.boundarySearches,
     sensitivity: result.sensitivity,
+    ...(result.jointAnalysis !== undefined ? { jointAnalysis: result.jointAnalysis } : {}),
     ...(result.fixProposal !== undefined ? { fixProposal: result.fixProposal } : {}),
     ...(result.manifest !== undefined ? { manifest: result.manifest } : {}),
     diagnostics: combinedDiagnostics,
@@ -767,7 +771,7 @@ function renderBomAction(change: ChangeSetEntry): string {
   return `<br><strong>同步替换 BOM 料号</strong><br>${escapeHtml(summary)}`;
 }
 
-function renderArtifactsSection(payload: ReportPayload): string {
+function renderArtifactsSection(payload: ReportPayload, sectionNumber = 5): string {
   // 5A. ChangeSet Table
   const activeChangeSet =
     payload.comparison?.appliedChangeSet ?? payload.fixProposal?.bestCandidate?.changeSet;
@@ -949,7 +953,7 @@ function renderArtifactsSection(payload: ReportPayload): string {
 
   return `<section id="artifacts" class="sg-section">
     <div class="sg-section-head">
-      <h2 class="sg-section-title">5. Fix ChangeSet, Diagnostics & Reproducible .cir Manifest</h2>
+      <h2 class="sg-section-title">${sectionNumber}. Fix ChangeSet, Diagnostics & Reproducible .cir Manifest</h2>
       <div class="sg-section-meta">100% Offline Reproducible Artifact</div>
     </div>
     ${changeSetHtml}
@@ -983,6 +987,9 @@ export function renderHtmlReport(
     `<p class="sg-subtitle">${label}Specification: ${escapeHtml(spec)} · Completeness: ${escapeHtml(completeness)}</p>` +
     reasons.map(reason => `<p class="sg-subtitle">${escapeHtml(reason)}</p>`).join("");
   const cmp = payload.comparison;
+  const hasJoint = hasJointAnalysisContent(payload.jointAnalysis);
+  const artifactsSectionNumber = hasJoint ? 6 : 5;
+  const jointNavLink = hasJoint ? '\n      <a href="#joint">5. 多维极限边界</a>' : "";
   const headerHtml = `<header class="sg-header">
     <div class="sg-header-top">
       <div>
@@ -1005,18 +1012,19 @@ export function renderHtmlReport(
       <a href="#overview">1. Overview</a>
       <a href="#waveforms">2. Waveforms</a>
       <a href="#montecarlo">3. Monte Carlo</a>
-      <a href="#sensitivity">4. Sensitivity</a>
-      <a href="#artifacts">5. ChangeSet & .cir</a>
+      <a href="#sensitivity">4. Sensitivity</a>${jointNavLink}
+      <a href="#artifacts">${artifactsSectionNumber}. ChangeSet & .cir</a>
     </nav>
   </header>`;
 
+  const jointSectionHtml = hasJoint ? `\n    ${renderJointAnalysisSection(payload.jointAnalysis)}` : "";
   const bodyHtml = `<main class="sg-page">
     ${headerHtml}
     ${renderOverviewSection(payload)}
     ${renderWaveformSection(payload)}
     ${renderMonteCarloSection(payload)}
-    ${renderSensitivitySection(payload)}
-    ${renderArtifactsSection(payload)}
+    ${renderSensitivitySection(payload)}${jointSectionHtml}
+    ${renderArtifactsSection(payload, artifactsSectionNumber)}
     <footer class="sg-footer">Generated offline by SpiceGuard (${escapeHtml(payload.generatedAt)}) · Zero external network dependencies</footer>
   </main>`;
 

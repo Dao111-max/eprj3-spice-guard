@@ -36,6 +36,15 @@ export {
 } from "./charts.js";
 
 export {
+  hasJointAnalysisContent,
+  renderConditionalBoundarySvg,
+  renderJointAnalysisSection,
+  renderJointHeatmapSvg,
+  renderJointWorstCaseBlock,
+  type JointHeatmapColorMode,
+} from "./joint-charts.js";
+
+export {
   buildReportPayload,
   renderHtmlReport,
   type CompactSweepStats,

@@ -3,7 +3,15 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import type { AnalysisResult, CaseEvaluation, SamplePlan } from "../../src/core/index.js";
+import type {
+  AnalysisResult,
+  CaseEvaluation,
+  ConditionalBoundaryResult,
+  JointAnalysisResult,
+  JointHeatmapResult,
+  JointWorstCaseSearchResult,
+  SamplePlan,
+} from "../../src/core/index.js";
 import {
   AnalysisWaveformCollector,
   CornerEnvelopeAccumulator,
@@ -11,8 +19,13 @@ import {
   downsampleRealSeries,
   escapeHtml,
   extractProbeTrace,
+  hasJointAnalysisContent,
   loadReportAsset,
+  renderConditionalBoundarySvg,
   renderHtmlReport,
+  renderJointAnalysisSection,
+  renderJointHeatmapSvg,
+  renderJointWorstCaseBlock,
   resolveReportAssetsDir,
   serializeJsonForScript,
   writeHtmlReport,
@@ -280,6 +293,7 @@ test("report assets resolve cleanly, contain zero external URLs, and workbench.j
   const css = loadReportAsset("styles.css");
   const js = loadReportAsset("workbench.js");
   assert.equal(/https?:\/\//i.test(css), false, "styles.css must not contain http(s):// URLs");
+  assert.equal(/url\s*\(\s*['"]?(?:https?:|\/\/)/i.test(css), false, "styles.css must not contain external url()");
   assert.equal(/https?:\/\//i.test(js), false, "workbench.js must not contain http(s):// URLs");
   assert.equal(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/i.test(js), false);
   assert.doesNotThrow(() => new Function(js), "workbench.js must be syntactically valid JS");
@@ -891,4 +905,908 @@ test("workbench.js hydrates interactive controls cleanly in an isolated mock DOM
   cirDl.dispatch("click");
   assert.equal(downloadedBlob, true);
   assert.ok(cirStatus.textContent.includes("Downloaded"));
+});
+
+
+function makeSampleJointAnalysis(): JointAnalysisResult {
+  const worstCaseSearch: JointWorstCaseSearchResult = {
+    status: "converged",
+    converged: true,
+    algorithm: "adaptive-sensitivity-joint-v1",
+    limitId: "vout-reg",
+    fullCombinatorialSpace: 294912,
+    evaluationsUsed: 28,
+    budget: 80,
+    cacheHits: 6,
+    speedupRatio: 10532.57,
+    topK: 2,
+    stageBreakdown: {
+      screening: 10,
+      predictedCorner: 2,
+      interactionRefinement: 6,
+      localSearch: 4,
+      safetyRadius: 6,
+    },
+    axes: [
+      {
+        id: "temperature",
+        kind: "temperature",
+        label: "Temperature",
+        unit: "°C",
+        nominal: 25,
+        min: -20,
+        max: 85,
+        levels: [-20, 25, 85],
+        source: "environment",
+      },
+      {
+        id: "supplyScale",
+        kind: "supplyScale",
+        label: "Supply Scale",
+        unit: "×",
+        nominal: 1,
+        min: 0.9,
+        max: 1.1,
+        levels: [0.9, 1, 1.1],
+        source: "environment",
+      },
+      {
+        id: "component:R6",
+        kind: "component",
+        ref: "R6",
+        label: "R6",
+        unit: "Ω",
+        nominal: 10000,
+        min: 9500,
+        max: 10500,
+        levels: [9500, 10000, 10500],
+        source: "tolerance",
+      },
+    ],
+    axisSensitivities: [
+      {
+        axisId: "temperature",
+        label: "Temperature",
+        kind: "temperature",
+        unit: "°C",
+        sensitivityScore: 0.92,
+        worstDirection: "max",
+        worstValue: 85,
+        deltaMarginAtMin: 0.12,
+        deltaMarginAtMax: -0.45,
+        selectedInTopK: true,
+      },
+      {
+        axisId: "supplyScale",
+        label: "Supply Scale",
+        kind: "supplyScale",
+        unit: "×",
+        sensitivityScore: 0.78,
+        worstDirection: "min",
+        worstValue: 0.9,
+        deltaMarginAtMin: -0.31,
+        deltaMarginAtMax: 0.18,
+        selectedInTopK: true,
+      },
+      {
+        axisId: "component:R6",
+        label: "R6",
+        kind: "component",
+        ref: "R6",
+        unit: "Ω",
+        sensitivityScore: 0.14,
+        worstDirection: "min",
+        worstValue: 9500,
+        selectedInTopK: false,
+      },
+    ],
+    topKAxisIds: ["temperature", "supplyScale"],
+    nominalPoint: {
+      caseId: "joint-nom",
+      status: "pass",
+      worstMargin: 0.42,
+      worstLimitId: "vout-reg",
+      measuredValue: 5.02,
+      unit: "V",
+      temperatureC: 25,
+      supplyScale: 1,
+      componentValues: { R6: 10000 },
+      axisValues: { temperature: 25, supplyScale: 1, "component:R6": 10000 },
+      normalizedOffsets: { temperature: 0, supplyScale: 0, "component:R6": 0 },
+    },
+    worstCase: {
+      caseId: "joint-wc-14",
+      status: "fail",
+      worstMargin: -0.28,
+      worstLimitId: "vout-reg",
+      measuredValue: 4.52,
+      unit: "V",
+      temperatureC: 85,
+      supplyScale: 0.9,
+      componentValues: { R6: 9500 },
+      axisValues: { temperature: 85, supplyScale: 0.9, "component:R6": 9500 },
+      normalizedOffsets: { temperature: 1, supplyScale: -1, "component:R6": -1 },
+    },
+    safetyRadius: {
+      status: "found",
+      converged: true,
+      nominalStatus: "pass",
+      alpha: 0.625,
+      alphaLower: 0.61,
+      alphaUpper: 0.64,
+      intervalWidth: 0.03,
+      evaluationsUsed: 6,
+      nearestFailure: {
+        caseId: "joint-sr-6",
+        status: "fail",
+        worstMargin: -0.015,
+        worstLimitId: "vout-reg",
+        measuredValue: 4.785,
+        unit: "V",
+        temperatureC: 62.5,
+        supplyScale: 0.9375,
+        componentValues: { R6: 9687.5 },
+        axisValues: { temperature: 62.5, supplyScale: 0.9375, "component:R6": 9687.5 },
+        normalizedOffsets: { temperature: 0.625, supplyScale: -0.625, "component:R6": -0.625 },
+      },
+    },
+  };
+
+  const hm1: JointHeatmapResult = {
+    id: "hm-temp-supply",
+    title: "Temperature vs Supply Margin",
+    limitId: "vout-reg",
+    unit: "V",
+    backgroundMode: "worst-tolerance",
+    fixedConditions: { R_LOAD: 100, mode: "steady" },
+    xAxis: { id: "temperature", kind: "temperature", label: "Temperature", unit: "°C", values: [-20, 25, 85] },
+    yAxis: { id: "supplyScale", kind: "supplyScale", label: "Supply Scale", unit: "×", values: [0.9, 1.0, 1.1] },
+    cells: [
+      { xi: 0, yi: 0, x: -20, y: 0.9, status: "pass", worstMargin: 0.12, worstLimitId: "vout-reg", measuredValue: 4.92, unit: "V", caseId: "hm-0-0" },
+      { xi: 1, yi: 0, x: 25, y: 0.9, status: "pass", worstMargin: 0.04, worstLimitId: "vout-reg", measuredValue: 4.84, unit: "V", caseId: "hm-1-0" },
+      { xi: 2, yi: 0, x: 85, y: 0.9, status: "fail", worstMargin: -0.28, worstLimitId: "vout-reg", measuredValue: 4.52, unit: "V", caseId: "hm-2-0" },
+      { xi: 0, yi: 1, x: -20, y: 1.0, status: "pass", worstMargin: 0.35, worstLimitId: "vout-reg", measuredValue: 5.01, unit: "V", caseId: "hm-0-1" },
+      { xi: 1, yi: 1, x: 25, y: 1.0, status: "pass", worstMargin: 0.42, worstLimitId: "vout-reg", measuredValue: 5.02, unit: "V", caseId: "hm-1-1" },
+      { xi: 2, yi: 1, x: 85, y: 1.0, status: "fail", worstMargin: -0.08, worstLimitId: "vout-reg", measuredValue: 4.72, unit: "V", caseId: "hm-2-1" },
+      { xi: 0, yi: 2, x: -20, y: 1.1, status: "pass", worstMargin: 0.38, worstLimitId: "vout-reg", measuredValue: 5.05, unit: "V", caseId: "hm-0-2" },
+      { xi: 1, yi: 2, x: 25, y: 1.1, status: "pass", worstMargin: 0.31, worstLimitId: "vout-reg", measuredValue: 5.09, unit: "V", caseId: "hm-1-2" },
+      { xi: 2, yi: 2, x: 85, y: 1.1, status: "unknown", caseId: "hm-2-2" },
+    ],
+    totalCells: 9,
+    passCount: 6,
+    failCount: 2,
+    unknownCount: 1,
+    safeRatio: 6 / 9,
+    failRatio: 2 / 9,
+    minMargin: -0.28,
+    maxMargin: 0.42,
+    nominalMarker: { x: 25, y: 1.0 },
+    worstCell: { xi: 2, yi: 0, x: 85, y: 0.9, status: "fail", worstMargin: -0.28, worstLimitId: "vout-reg", measuredValue: 4.52, unit: "V", caseId: "hm-2-0" },
+    evaluationsUsed: 9,
+    cacheHits: 1,
+  };
+
+  const hm2: JointHeatmapResult = {
+    ...hm1,
+    id: "hm-nominal-bg",
+    title: "Nominal Background Sweep",
+    backgroundMode: "nominal",
+    fixedConditions: { R_LOAD: 200 },
+  };
+
+  const cbFailToPass: ConditionalBoundaryResult = {
+    id: "cb-supply-rload",
+    title: "Min Safe R_LOAD vs Supply Voltage",
+    limitId: "vout-reg",
+    backgroundMode: "worst-tolerance",
+    fixedConditions: { temperatureC: 85 },
+    conditionAxis: { id: "supplyScale", kind: "supplyScale", label: "Supply", unit: "V", values: [8.28, 9.0, 9.72] },
+    searchAxis: { id: "component:R_LOAD", kind: "component", ref: "R_LOAD", label: "R_LOAD", unit: "Ω", min: 50, max: 500 },
+    slices: [
+      {
+        index: 0,
+        conditionValue: 8.28,
+        conditionLabel: "8.28 V",
+        status: "found",
+        converged: true,
+        lowerBound: 220,
+        upperBound: 240,
+        midpoint: 230,
+        width: 20,
+        relativeWidth: 0.044,
+        direction: "fail-to-pass",
+        lastPassValue: 240,
+        firstFailValue: 220,
+        lastPassCaseId: "cb-0-p",
+        firstFailCaseId: "cb-0-f",
+        evaluationsUsed: 8,
+      },
+      {
+        index: 1,
+        conditionValue: 9.0,
+        conditionLabel: "9.00 V",
+        status: "found",
+        converged: false,
+        lowerBound: 140,
+        upperBound: 170,
+        midpoint: 155,
+        width: 30,
+        relativeWidth: 0.067,
+        direction: "fail-to-pass",
+        lastPassValue: 170,
+        firstFailValue: 140,
+        evaluationsUsed: 7,
+      },
+      {
+        index: 2,
+        conditionValue: 9.72,
+        conditionLabel: "9.72 V",
+        status: "always-pass",
+        converged: true,
+        direction: "fail-to-pass",
+        evaluationsUsed: 5,
+      },
+    ],
+    mostRestrictiveSliceIndex: 0,
+    safeEnvelope: {
+      guaranteedSafeMin: 240,
+      direction: "fail-to-pass",
+      summary: "R_LOAD ≥ 240 Ω across all supply corners",
+    },
+    evaluationsUsed: 20,
+  };
+
+  const cbPassToFail: ConditionalBoundaryResult = {
+    id: "cb-temp-iload",
+    title: "Max Safe Current vs Temperature",
+    limitId: "vdrop",
+    backgroundMode: "nominal",
+    fixedConditions: { supplyScale: 1.0 },
+    conditionAxis: { id: "temperature", kind: "temperature", label: "Temperature", unit: "°C", values: [-20, 25, 85] },
+    searchAxis: { id: "component:I_LOAD", kind: "component", ref: "I_LOAD", label: "I_LOAD", unit: "mA", min: 10, max: 100 },
+    slices: [
+      {
+        index: 0,
+        conditionValue: -20,
+        conditionLabel: "-20 °C",
+        status: "found",
+        converged: true,
+        lowerBound: 76,
+        upperBound: 80,
+        midpoint: 78,
+        direction: "pass-to-fail",
+        lastPassValue: 76,
+        firstFailValue: 80,
+        evaluationsUsed: 6,
+      },
+      {
+        index: 1,
+        conditionValue: 25,
+        conditionLabel: "25 °C",
+        status: "found",
+        converged: true,
+        lowerBound: 60,
+        upperBound: 64,
+        midpoint: 62,
+        direction: "pass-to-fail",
+        lastPassValue: 60,
+        firstFailValue: 64,
+        evaluationsUsed: 6,
+      },
+      {
+        index: 2,
+        conditionValue: 85,
+        conditionLabel: "85 °C",
+        status: "always-fail",
+        converged: true,
+        direction: "pass-to-fail",
+        evaluationsUsed: 4,
+      },
+    ],
+    mostRestrictiveSliceIndex: 2,
+    safeEnvelope: {
+      guaranteedSafeMax: 60,
+      direction: "pass-to-fail",
+      summary: "I_LOAD ≤ 60 mA at T ≤ 25 °C",
+    },
+    evaluationsUsed: 16,
+  };
+
+  return {
+    worstCaseSearch,
+    heatmaps: [hm1, hm2],
+    conditionalBoundaries: [cbFailToPass, cbPassToFail],
+  };
+}
+
+function makeBaseResult(jointAnalysis?: JointAnalysisResult): AnalysisResult {
+  return {
+    specStatus: "fail",
+    completeness: "complete",
+    incompleteReasons: [],
+    schemaVersion: 1,
+    ok: false,
+    status: "fail",
+    exitCode: 1,
+    solverCalls: 42,
+    projectPath: "demo/joint-project.eprj3",
+    projectName: "joint-demo",
+    validation: {
+      sheetCount: 1,
+      componentCount: 8,
+      netCount: 6,
+      unconnectedPinCount: 0,
+      errorCount: 0,
+      warningCount: 0,
+      infoCount: 0,
+      missingModelCount: 0,
+      specValidated: true,
+      netlistCompiled: true,
+    },
+    missingModelTemplates: [],
+    nominal: makeCaseEval("nominal", 0, "pass", 0.42),
+    boundarySearches: [],
+    sensitivity: [],
+    ...(jointAnalysis !== undefined ? { jointAnalysis } : {}),
+    diagnostics: [],
+  };
+}
+
+test("renderHtmlReport keeps exact 5-section layout with zero regression when jointAnalysis is absent or empty", () => {
+  assert.equal(hasJointAnalysisContent(undefined), false);
+  assert.equal(hasJointAnalysisContent({}), false);
+  assert.equal(hasJointAnalysisContent({ heatmaps: [], conditionalBoundaries: [] }), false);
+
+  for (const joint of [undefined, {}, { heatmaps: [], conditionalBoundaries: [] }] as Array<
+    JointAnalysisResult | undefined
+  >) {
+    const html = renderHtmlReport(makeBaseResult(joint));
+    const sectionIds = [...html.matchAll(/<section id="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(sectionIds, ["overview", "waveforms", "montecarlo", "sensitivity", "artifacts"]);
+    assert.equal(html.includes('href="#joint"'), false);
+    assert.equal(html.includes('id="joint"'), false);
+    assert.ok(html.includes('<a href="#artifacts">5. ChangeSet & .cir</a>'));
+    assert.ok(html.includes("5. Fix ChangeSet, Diagnostics & Reproducible .cir Manifest"));
+    assert.equal(html.includes("6. ChangeSet"), false);
+  }
+});
+
+test("joint analysis SSR renders worst-case KPIs, safety radius variants, 2D heatmap, direction-aware boundary curve with zero URLs and 2 scripts", async () => {
+  const joint = makeSampleJointAnalysis();
+  assert.equal(hasJointAnalysisContent(joint), true);
+
+  // Verify source file joint-charts.ts itself contains zero http(s):// URLs
+  const jointChartsSrc = await readFile(
+    join(resolveReportAssetsDir(), "..", "..", "src", "render", "joint-charts.ts"),
+    "utf8"
+  );
+  assert.equal(/https?:\/\//i.test(jointChartsSrc), false, "joint-charts.ts must contain ZERO http(s):// URLs");
+
+  // Full HTML report with jointAnalysis
+  const html = renderHtmlReport(makeBaseResult(joint));
+  assert.equal(/https?:\/\//i.test(html), false, "HTML must contain ZERO http(s):// URLs");
+  assert.equal(/xmlns\s*=/i.test(html), false, "Inline SVG must omit xmlns attribute");
+  assert.equal((html.match(/<script\b/gi) ?? []).length, 2, "Must have strictly 2 <script> tags");
+  assert.equal((html.match(/<\/script>/gi) ?? []).length, 2, "Must have strictly 2 </script> tags");
+
+  const sectionIds = [...html.matchAll(/<section id="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(sectionIds, ["overview", "waveforms", "montecarlo", "sensitivity", "joint", "artifacts"]);
+  assert.ok(html.includes('<a href="#joint">5. 多维极限边界</a>'));
+  assert.ok(html.includes('<a href="#artifacts">6. ChangeSet & .cir</a>'));
+  assert.ok(html.includes("5. 多维极限边界与安全工作区"));
+  assert.ok(html.includes("6. Fix ChangeSet, Diagnostics & Reproducible .cir Manifest"));
+
+  // Verify KPIs, speedup, safety radius bar, stage breakdown, and dangerous point table
+  assert.ok(html.includes("294,912"));
+  assert.ok(html.includes("10,533×"));
+  assert.ok(html.includes("sg-radius-track"));
+  assert.ok(html.includes("sg-radius-band"));
+  assert.ok(html.includes("joint-sr-6"));
+  assert.ok(html.includes("Screening"));
+  assert.ok(html.includes("Top-K"));
+
+  // Safety radius status variants: safe-in-box & nominal-failed
+  const safeHtml = renderJointWorstCaseBlock({
+    ...joint.worstCaseSearch!,
+    safetyRadius: { status: "safe-in-box", converged: true, nominalStatus: "pass", alpha: 1, evaluationsUsed: 2 },
+  });
+  assert.ok(safeHtml.includes("sg-radius-fill-safe"));
+  assert.ok(safeHtml.includes("100.0%"));
+
+  const nomFailHtml = renderJointWorstCaseBlock({
+    ...joint.worstCaseSearch!,
+    safetyRadius: { status: "nominal-failed", converged: true, nominalStatus: "fail", alpha: 0, evaluationsUsed: 1 },
+  });
+  assert.ok(nomFailHtml.includes("sg-radius-fill-failed"));
+  assert.ok(nomFailHtml.includes("0.0%"));
+
+  // Heatmap SVG: margin vs status mode, explicit 0 threshold, worst cell, nominal diamond
+  const hmMarginSvg = renderJointHeatmapSvg(joint.heatmaps![0]!, "margin");
+  assert.equal(/https?:\/\//i.test(hmMarginSvg), false);
+  assert.equal(/xmlns/i.test(hmMarginSvg), false);
+  assert.ok(hmMarginSvg.includes("0 界限"));
+  assert.ok(hmMarginSvg.includes("<polygon"));
+  assert.ok(hmMarginSvg.includes("-0.28"));
+
+  const hmStatusSvg = renderJointHeatmapSvg(joint.heatmaps![0]!, "status");
+  assert.ok(hmStatusSvg.includes(">PASS<"));
+  assert.ok(hmStatusSvg.includes(">FAIL<"));
+
+  // Conditional boundary SVG: fail-to-pass vs pass-to-fail shading polarity & bands toggle
+  const cbF2p = renderConditionalBoundarySvg(joint.conditionalBoundaries![0]!, true);
+  assert.ok(cbF2p.includes('viewBox="0 0 880 340"'));
+  assert.equal(/xmlns/i.test(cbF2p), false);
+  assert.ok(cbF2p.includes('opacity="0.24"'), "Convergence error band should appear when showBands=true");
+  assert.ok(cbF2p.includes("最严苛"));
+  // For fail-to-pass, top polygon (touching padT=46) is green (#10b981)
+  assert.ok(/<polygon points="[^"]*,46 [^"]*" fill="#10b981"/.test(cbF2p));
+
+  const cbP2f = renderConditionalBoundarySvg(joint.conditionalBoundaries![1]!, false);
+  assert.equal(cbP2f.includes('opacity="0.24"'), false, "Convergence error band should be omitted when showBands=false");
+  // For pass-to-fail, top polygon (touching padT=46) is red (#ef4444)
+  assert.ok(/<polygon points="[^"]*,46 [^"]*" fill="#ef4444"/.test(cbP2f));
+
+  // Embedded JSON payload carries lossless jointAnalysis
+  const match = /<script id="spice-guard-report-data" type="application\/json">([\s\S]*?)<\/script>/.exec(html);
+  assert.ok(match && match[1]);
+  const parsed = JSON.parse(match[1]) as { jointAnalysis?: JointAnalysisResult };
+  assert.equal(parsed.jointAnalysis?.worstCaseSearch?.fullCombinatorialSpace, 294912);
+  assert.equal(parsed.jointAnalysis?.heatmaps?.length, 2);
+  assert.equal(parsed.jointAnalysis?.conditionalBoundaries?.length, 2);
+});
+
+test("joint analysis SSR strictly escapes XSS payloads across all circuit and metadata strings", () => {
+  const xssScript = "<script>alert(1)</script>";
+  const xssImg = '<img src=x onerror="alert(2)">';
+  const xssBreakout = '</script><script>alert("pwn")</script>';
+
+  const base = makeSampleJointAnalysis();
+  const poisoned: JointAnalysisResult = {
+    worstCaseSearch: {
+      ...base.worstCaseSearch!,
+      limitId: `lim_${xssScript}`,
+      message: `msg ${xssImg} ${xssBreakout}`,
+      axes: base.worstCaseSearch!.axes.map((a) => ({
+        ...a,
+        label: `${a.label}_${xssImg}`,
+        unit: `${a.unit ?? ""}_${xssScript}`,
+        ...(a.ref ? { ref: `${a.ref}_${xssBreakout}` } : {}),
+      })),
+      worstCase: {
+        ...base.worstCaseSearch!.worstCase,
+        caseId: `case_${xssScript}`,
+        worstLimitId: `wlim_${xssImg}`,
+        unit: `V_${xssBreakout}`,
+      },
+      safetyRadius: {
+        ...base.worstCaseSearch!.safetyRadius,
+        reason: `reason_${xssScript}`,
+        nearestFailure: {
+          ...base.worstCaseSearch!.safetyRadius.nearestFailure!,
+          caseId: `nf_${xssImg}`,
+          worstLimitId: `nflim_${xssBreakout}`,
+          unit: `V_${xssScript}`,
+        },
+      },
+    },
+    heatmaps: [
+      {
+        ...base.heatmaps![0]!,
+        id: `hm_${xssScript}`,
+        title: `Title ${xssImg} ${xssBreakout}`,
+        limitId: `hlim_${xssScript}`,
+        unit: `u_${xssImg}`,
+        fixedConditions: { [`key_${xssScript}`]: `val_${xssImg}` },
+        xAxis: { ...base.heatmaps![0]!.xAxis, label: `X_${xssImg}`, unit: `xu_${xssScript}` },
+        yAxis: { ...base.heatmaps![0]!.yAxis, label: `Y_${xssBreakout}`, unit: `yu_${xssImg}` },
+        worstCell: {
+          ...base.heatmaps![0]!.worstCell!,
+          caseId: `wc_${xssBreakout}`,
+          worstLimitId: `wcl_${xssScript}`,
+          unit: `wcu_${xssImg}`,
+        },
+      },
+    ],
+    conditionalBoundaries: [
+      {
+        ...base.conditionalBoundaries![0]!,
+        id: `cb_${xssScript}`,
+        title: `CB ${xssImg}`,
+        limitId: `cblim_${xssBreakout}`,
+        fixedConditions: { [`ck_${xssImg}`]: `cv_${xssScript}` },
+        conditionAxis: {
+          ...base.conditionalBoundaries![0]!.conditionAxis,
+          label: `Cond_${xssScript}`,
+          unit: `cu_${xssImg}`,
+        },
+        searchAxis: {
+          ...base.conditionalBoundaries![0]!.searchAxis,
+          label: `Search_${xssBreakout}`,
+          unit: `su_${xssScript}`,
+        },
+        slices: base.conditionalBoundaries![0]!.slices.map((s) => ({
+          ...s,
+          conditionLabel: `${s.conditionLabel}_${xssImg}`,
+          message: `smsg_${xssBreakout}`,
+        })),
+        safeEnvelope: {
+          ...base.conditionalBoundaries![0]!.safeEnvelope!,
+          summary: `env_${xssScript}_${xssImg}`,
+        },
+      },
+    ],
+  };
+
+  const sectionHtml = renderJointAnalysisSection(poisoned);
+  assert.equal(sectionHtml.includes("<script"), false);
+  assert.equal(sectionHtml.includes("<img"), false);
+  assert.ok(sectionHtml.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+  assert.ok(sectionHtml.includes("&lt;img src=x onerror="));
+
+  const fullHtml = renderHtmlReport(makeBaseResult(poisoned));
+  assert.equal(/https?:\/\//i.test(fullHtml), false);
+  assert.equal((fullHtml.match(/<script\b/gi) ?? []).length, 2);
+  assert.equal((fullHtml.match(/<\/script>/gi) ?? []).length, 2);
+  assert.equal(fullHtml.includes(xssScript), false);
+  assert.equal(fullHtml.includes("<img"), false);
+});
+
+test("workbench.js initJointAnalysis hydrates 2D heatmap and conditional boundary interactions in isolated mock DOM", async () => {
+  const { runInNewContext } = await import("node:vm");
+  const js = loadReportAsset("workbench.js");
+  const joint = makeSampleJointAnalysis();
+
+  class FakeEl {
+    public tag: string;
+    public namespaceURI: string | null = null;
+    public attrs = new Map<string, string>();
+    public style: Record<string, string> = {};
+    public className = "";
+    public textContent = "";
+    public value = "0";
+    public checked = true;
+    public children: FakeEl[] = [];
+    public listeners = new Map<string, Array<(ev: unknown) => void>>();
+    public classList = {
+      active: false,
+      toggle: (cls: string, on?: boolean) => {
+        if (cls === "sg-btn-active") {
+          this.classList.active = on === undefined ? !this.classList.active : !!on;
+        }
+      },
+    };
+    public constructor(tag: string, ns: string | null = null) {
+      this.tag = tag;
+      this.namespaceURI = ns;
+    }
+    public get firstChild(): FakeEl | null {
+      return this.children[0] ?? null;
+    }
+    public appendChild(child: FakeEl): FakeEl {
+      this.children.push(child);
+      return child;
+    }
+    public removeChild(child: FakeEl): FakeEl {
+      const idx = this.children.indexOf(child);
+      if (idx >= 0) this.children.splice(idx, 1);
+      return child;
+    }
+    public setAttribute(k: string, v: string): void {
+      this.attrs.set(k, v);
+    }
+    public getAttribute(k: string): string | null {
+      return this.attrs.get(k) ?? null;
+    }
+    public addEventListener(evt: string, fn: (ev: unknown) => void): void {
+      const arr = this.listeners.get(evt) ?? [];
+      arr.push(fn);
+      this.listeners.set(evt, arr);
+    }
+    public dispatch(evt: string, payload: unknown = {}): void {
+      for (const fn of this.listeners.get(evt) ?? []) fn(payload);
+    }
+  }
+
+  const collectText = (el: FakeEl): string =>
+    el.textContent + el.children.map(collectText).join(" ");
+
+  const byId = new Map<string, FakeEl>();
+  const register = (id: string, tag: string): FakeEl => {
+    const el = new FakeEl(tag);
+    byId.set(id, el);
+    return el;
+  };
+
+  const dataNode = register("spice-guard-report-data", "script");
+  dataNode.textContent = JSON.stringify({
+    waveforms: [],
+    histograms: [],
+    tornados: [],
+    netlists: [],
+    jointAnalysis: joint,
+  });
+
+  const hmChart = register("sg-joint-hm-chart", "div");
+  const hmReadout = register("sg-joint-hm-readout", "div");
+  const hmMeta = register("sg-joint-hm-meta", "div");
+  const hmSel = register("sg-joint-hm-select", "select");
+
+  const cbChart = register("sg-joint-cb-chart", "div");
+  const cbReadout = register("sg-joint-cb-readout", "div");
+  const cbMeta = register("sg-joint-cb-meta", "div");
+  const cbSel = register("sg-joint-cb-select", "select");
+  const cbBands = register("sg-joint-cb-bands", "input");
+
+  const btnMargin = new FakeEl("button");
+  btnMargin.setAttribute("data-joint-hm-mode", "margin");
+  const btnStatus = new FakeEl("button");
+  btnStatus.setAttribute("data-joint-hm-mode", "status");
+
+  const initialSvg = new FakeEl("svg", "svg-ns-token");
+  const ctx = {
+    document: {
+      body: new FakeEl("body"),
+      getElementById: (id: string) => byId.get(id) ?? null,
+      querySelector: (sel: string) => (sel === "svg" ? initialSvg : null),
+      querySelectorAll: (sel: string) =>
+        sel === "[data-joint-hm-mode]" ? [btnMargin, btnStatus] : [],
+      createElement: (tag: string) => new FakeEl(tag),
+      createElementNS: (ns: string, tag: string) => new FakeEl(tag, ns),
+    },
+  };
+
+  runInNewContext(js, ctx);
+
+  // 1. Heatmap hydration & per-cell hover/click pin/unpin
+  const hmSvg = hmChart.children[0];
+  assert.ok(hmSvg);
+  assert.equal(hmSvg.tag, "svg");
+  assert.equal(hmSvg.namespaceURI, "svg-ns-token");
+
+  const hmHits = hmSvg.children.filter((c) => c.getAttribute("class") === "sg-hm-cell-hit");
+  assert.equal(hmHits.length, 9);
+
+  // Hover worst fail cell (index 2: xi=2, yi=0, T=85, supply=0.9, margin=-0.28, hm-2-0)
+  hmHits[2]!.dispatch("mouseenter");
+  const hoverText = collectText(hmReadout);
+  assert.ok(hoverText.includes("85 °C"));
+  assert.ok(hoverText.includes("FAIL"));
+  assert.ok(hoverText.includes("-0.28"));
+  assert.ok(hoverText.includes("vout-reg"));
+  assert.ok(hoverText.includes("hm-2-0"));
+
+  // Click to pin cell 2; hovering cell 0 keeps cell 2 pinned
+  hmHits[2]!.dispatch("click");
+  assert.ok(collectText(hmReadout).includes("已固定"));
+  hmHits[0]!.dispatch("mouseenter");
+  assert.ok(collectText(hmReadout).includes("hm-2-0"), "Pinned readout should stay locked on hover");
+
+  // Click cell 2 again to unpin; then hovering cell 0 updates readout to hm-0-0
+  hmHits[2]!.dispatch("click");
+  assert.equal(collectText(hmReadout).includes("已固定"), false);
+  hmHits[0]!.dispatch("mouseenter");
+  assert.ok(collectText(hmReadout).includes("hm-0-0"));
+
+  // Switch to status mode
+  btnStatus.dispatch("click");
+  assert.equal(btnStatus.classList.active, true);
+  assert.equal(btnMargin.classList.active, false);
+  assert.ok(collectText(hmChart.children[0]!).includes("PASS"));
+  assert.ok(collectText(hmChart.children[0]!).includes("FAIL"));
+
+  // Switch heatmap selector to index 1
+  hmSel.value = "1";
+  hmSel.dispatch("change");
+  assert.ok(collectText(hmMeta).includes("背景: nominal"));
+  assert.ok(collectText(hmChart.children[0]!).includes("Nominal Background Sweep"));
+
+  // 2. Conditional boundary hydration, slice hover crosshair, band toggle, curve selector
+  const cbSvg = cbChart.children[0];
+  assert.ok(cbSvg);
+  assert.equal(cbSvg.tag, "svg");
+  assert.equal(cbSvg.namespaceURI, "svg-ns-token");
+  assert.equal(cbSvg.getAttribute("viewBox"), "0 0 880 340");
+
+  const hasBandPolygon = (svgNode: FakeEl): boolean =>
+    svgNode.children.some((c) => c.tag === "polygon" && c.getAttribute("opacity") === "0.24");
+  assert.equal(hasBandPolygon(cbSvg), true, "Convergence band polygon should be drawn when checked");
+
+  const sliceHits = cbSvg.children.filter((c) => c.getAttribute("class") === "sg-cb-slice-hit");
+  assert.equal(sliceHits.length, 3);
+
+  const crossLines = cbSvg.children.filter(
+    (c) => c.tag === "line" && c.getAttribute("stroke-dasharray") === "3,3"
+  );
+  assert.equal(crossLines.length, 1);
+  assert.equal(crossLines[0]!.getAttribute("visibility"), "hidden");
+
+  sliceHits[0]!.dispatch("mouseenter");
+  assert.equal(crossLines[0]!.getAttribute("visibility"), "visible");
+  const cbHoverTxt = collectText(cbReadout);
+  assert.ok(cbHoverTxt.includes("8.28 V"));
+  assert.ok(cbHoverTxt.includes("240 Ω"));
+  assert.ok(cbHoverTxt.includes("220 Ω"));
+  assert.ok(cbHoverTxt.includes("[220, 240]"));
+  assert.ok(cbHoverTxt.includes("fail-to-pass"));
+  assert.ok(cbHoverTxt.includes("FOUND (converged)"));
+  assert.ok(cbHoverTxt.includes("8"));
+
+  sliceHits[0]!.dispatch("mouseleave");
+  assert.equal(crossLines[0]!.getAttribute("visibility"), "hidden");
+
+  // Uncheck bands toggle
+  cbBands.checked = false;
+  cbBands.dispatch("change");
+  assert.equal(hasBandPolygon(cbChart.children[0]!), false, "Unchecking bands must remove band polygon");
+
+  // Switch curve selector to index 1 (pass-to-fail curve)
+  cbSel.value = "1";
+  cbSel.dispatch("change");
+  assert.ok(collectText(cbMeta).includes("I_LOAD ≤ 60 mA"));
+  assert.ok(collectText(cbChart.children[0]!).includes("Max Safe Current vs Temperature"));
+});
+
+test("joint analysis fixes: worstCell unit fallback, single mostRestrictiveSlice highlight, and >=14px colorbar 0-threshold label separation", async () => {
+  const { runInNewContext } = await import("node:vm");
+  const base = makeSampleJointAnalysis();
+
+  // 1. worstCell without own unit falls back to hm.unit; asymmetric +0.059V vs -1.02V triggers leader + >=14px separation
+  const { unit: _dropUnit, ...wcWithoutUnit } = base.heatmaps![0]!.worstCell!;
+  const asymHm: JointHeatmapResult = {
+    ...base.heatmaps![0]!,
+    unit: "V",
+    minMargin: -1.02,
+    maxMargin: 0.059,
+    cells: base.heatmaps![0]!.cells.map((c, idx) =>
+      idx === 0
+        ? { ...c, status: "pass", worstMargin: 0.059 }
+        : idx === 2
+          ? { ...c, status: "fail", worstMargin: -1.02 }
+          : { ...c, status: "pass", worstMargin: 0.05 }
+    ),
+    worstCell: { ...wcWithoutUnit, worstMargin: -1.02 },
+  };
+
+  // 2. Divergent slice.index (array index 0 has slice.index=1, array index 1 has slice.index=0)
+  const divCb: ConditionalBoundaryResult = {
+    ...base.conditionalBoundaries![0]!,
+    mostRestrictiveSliceIndex: 0,
+    slices: [
+      { ...base.conditionalBoundaries![0]!.slices[1]!, index: 1, conditionLabel: "Slice-Idx-1" },
+      { ...base.conditionalBoundaries![0]!.slices[0]!, index: 0, conditionLabel: "Slice-Idx-0" },
+    ],
+  };
+
+  // Verify SSR section summary badges & SVGs
+  const sectionHtml = renderJointAnalysisSection({
+    heatmaps: [asymHm],
+    conditionalBoundaries: [divCb],
+  });
+  assert.ok(sectionHtml.includes("裕度=-1.02 V"), "SSR worstCell badge should fall back to hm.unit");
+  assert.ok(
+    sectionHtml.includes("最严苛切片: Slice-Idx-0"),
+    "SSR boundary badge should match by slice.index before array index"
+  );
+
+  const asymSvg = renderJointHeatmapSvg(asymHm, "margin");
+  assert.ok(asymSvg.includes("<polyline"), "Asymmetric colorbar should emit leader polyline when shifted");
+  const topTickMatch = /<text[^>]+y="([0-9.]+)"[^>]*>\+0\.059 V<\/text>/.exec(asymSvg);
+  const zeroLblMatch = /<text[^>]+y="([0-9.]+)"[^>]*>0 界限<\/text>/.exec(asymSvg);
+  assert.ok(topTickMatch && zeroLblMatch, "Expected top tick and 0 界限 text elements");
+  const topSep = Number(zeroLblMatch[1]) - Number(topTickMatch[1]);
+  assert.ok(topSep >= 14, `Expected >=14px separation below top label, got ${topSep}`);
+
+  // Symmetrically check bottom crowding (+1.02 V vs -0.059 V)
+  const botCrowdHm: JointHeatmapResult = {
+    ...asymHm,
+    minMargin: -0.059,
+    maxMargin: 1.02,
+    cells: asymHm.cells.map((c, idx) =>
+      idx === 0
+        ? { ...c, status: "pass", worstMargin: 1.02 }
+        : idx === 2
+          ? { ...c, status: "fail", worstMargin: -0.059 }
+          : { ...c, status: "pass", worstMargin: 0.5 }
+    ),
+  };
+  const botSvg = renderJointHeatmapSvg(botCrowdHm, "margin");
+  const botTickMatch = /<text[^>]+y="([0-9.]+)"[^>]*>-0\.059 V<\/text>/.exec(botSvg);
+  const botZeroMatch = /<text[^>]+y="([0-9.]+)"[^>]*>0 界限<\/text>/.exec(botSvg);
+  assert.ok(botTickMatch && botZeroMatch);
+  const botSep = Number(botTickMatch[1]) - Number(botZeroMatch[1]);
+  assert.ok(botSep >= 14, `Expected >=14px separation above bottom label, got ${botSep}`);
+
+  // Divergent slice.index SSR must highlight strictly ONE slice (no double-highlight)
+  const divCbSvg = renderConditionalBoundarySvg(divCb, true);
+  assert.equal((divCbSvg.match(/>最严苛</g) ?? []).length, 1, "Must highlight strictly 1 most-restrictive slice");
+
+  // Verify identical behavior after workbench.js hydration in isolated FakeDOM
+  class FakeEl {
+    public tag: string;
+    public namespaceURI: string | null = null;
+    public attrs = new Map<string, string>();
+    public style: Record<string, string> = {};
+    public className = "";
+    public textContent = "";
+    public value = "0";
+    public checked = true;
+    public children: FakeEl[] = [];
+    public listeners = new Map<string, Array<(ev: unknown) => void>>();
+    public classList = { toggle: (_cls: string, _on?: boolean) => {} };
+    public constructor(tag: string, ns: string | null = null) {
+      this.tag = tag;
+      this.namespaceURI = ns;
+    }
+    public get firstChild(): FakeEl | null {
+      return this.children[0] ?? null;
+    }
+    public appendChild(child: FakeEl): FakeEl {
+      this.children.push(child);
+      return child;
+    }
+    public removeChild(child: FakeEl): FakeEl {
+      const idx = this.children.indexOf(child);
+      if (idx >= 0) this.children.splice(idx, 1);
+      return child;
+    }
+    public setAttribute(k: string, v: string): void {
+      this.attrs.set(k, v);
+    }
+    public getAttribute(k: string): string | null {
+      return this.attrs.get(k) ?? null;
+    }
+    public addEventListener(evt: string, fn: (ev: unknown) => void): void {
+      const arr = this.listeners.get(evt) ?? [];
+      arr.push(fn);
+      this.listeners.set(evt, arr);
+    }
+  }
+  const collectText = (el: FakeEl): string =>
+    el.textContent + el.children.map(collectText).join(" ");
+
+  const byId = new Map<string, FakeEl>();
+  const reg = (id: string, tag: string): FakeEl => {
+    const el = new FakeEl(tag);
+    byId.set(id, el);
+    return el;
+  };
+  reg("spice-guard-report-data", "script").textContent = JSON.stringify({
+    waveforms: [],
+    histograms: [],
+    tornados: [],
+    netlists: [],
+    jointAnalysis: { heatmaps: [asymHm], conditionalBoundaries: [divCb] },
+  });
+  const hmChart = reg("sg-joint-hm-chart", "div");
+  reg("sg-joint-hm-readout", "div");
+  const hmMeta = reg("sg-joint-hm-meta", "div");
+  const cbChart = reg("sg-joint-cb-chart", "div");
+  reg("sg-joint-cb-readout", "div");
+  const cbMeta = reg("sg-joint-cb-meta", "div");
+  reg("sg-joint-cb-bands", "input");
+
+  const initialSvg = new FakeEl("svg", "svg-ns-token");
+  runInNewContext(loadReportAsset("workbench.js"), {
+    document: {
+      body: new FakeEl("body"),
+      getElementById: (id: string) => byId.get(id) ?? null,
+      querySelector: (sel: string) => (sel === "svg" ? initialSvg : null),
+      querySelectorAll: () => [],
+      createElement: (tag: string) => new FakeEl(tag),
+      createElementNS: (ns: string, tag: string) => new FakeEl(tag, ns),
+    },
+  });
+
+  assert.ok(collectText(hmMeta).includes("裕度=-1.02 V"), "Hydrated worstCell badge should fall back to hm.unit");
+  const hydHmSvg = hmChart.children[0]!;
+  assert.ok(hydHmSvg.children.some((c) => c.tag === "polyline"), "Hydrated asymmetric colorbar should draw leader polyline");
+  const hydTopTxt = hydHmSvg.children.find((c) => c.tag === "text" && c.textContent === "+0.059 V");
+  const hydZeroTxt = hydHmSvg.children.find((c) => c.tag === "text" && c.textContent === "0 界限");
+  assert.ok(hydTopTxt && hydZeroTxt);
+  assert.ok(Number(hydZeroTxt.getAttribute("y")) - Number(hydTopTxt.getAttribute("y")) >= 14);
+
+  assert.ok(collectText(cbMeta).includes("最严苛切片: Slice-Idx-0"));
+  const hydCbSvg = cbChart.children[0]!;
+  const mrLabels = hydCbSvg.children.filter((c) => c.tag === "text" && c.textContent === "最严苛");
+  assert.equal(mrLabels.length, 1, "Hydrated boundary chart must highlight strictly 1 most-restrictive slice");
 });

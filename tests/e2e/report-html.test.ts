@@ -407,3 +407,330 @@ test("E02 XSS Injection Defense & CLI fix preview --html: malicious HTML/script 
     await rm(tempDir, { recursive: true, force: true });
   }
 });
+
+
+test("E02 Phase 2 TL431 Joint Analysis: real-WASM offline HTML includes #joint (worst-case + 5x5 heatmap + 3-supply boundary), exact result.json parity, XSS defense, and real embedded workbench.js hydration", async () => {
+  const t0 = performance.now();
+  const tempDir = await mkdtemp(join(tmpdir(), "spice-guard-e02-joint-tl431-"));
+  try {
+    const baseSpec = JSON.parse(await readFile(CASE2_TRAN_SPEC, "utf8")) as SimSpec;
+    const { monteCarlo: _mc, boundarySearch: _bs, ...restSpec } = baseSpec;
+    const tolerances = restSpec.tolerances?.map((tol) =>
+      tol.ref === "R_TOP" ? { ...tol, relativeHalfWidth: 0.01 } : tol
+    );
+
+    const jointSpec: SimSpec = {
+      ...restSpec,
+      ...(tolerances !== undefined ? { tolerances } : {}),
+      jointAnalysis: {
+        worstCaseSearch: {
+          refs: ["R_TOP", "R_BOT", "R_BIAS", "C_REF"],
+          maxEvaluations: 60,
+          findNearestFailure: true,
+        },
+        heatmaps: [
+          {
+            id: "tl431-supply-load-5x5",
+            title: "TL431 供电缩放 × R_LOAD 裕度热力图",
+            xAxis: { parameter: { kind: "supplyScale" }, min: 0.92, max: 1.08, steps: 5 },
+            yAxis: { parameter: { kind: "component", ref: "R_LOAD" }, min: 250, max: 1000, steps: 5 },
+            backgroundMode: "nominal",
+            fixed: { temperatureC: 25 },
+          },
+        ],
+        conditionalBoundaries: [
+          {
+            id: "tl431-supply-critical-rload",
+            title: "TL431 临界负载电阻 vs 供电电压",
+            conditionAxis: { parameter: { kind: "supplyScale" }, values: [0.92, 1.0, 1.08] },
+            searchParameter: { kind: "component", ref: "R_LOAD" },
+            min: 200,
+            max: 1000,
+            coarseSteps: 8,
+            relativeTolerance: 0.01,
+            maxEvaluations: 32,
+            limitId: "vref-loadstep-min",
+            fixed: { temperatureC: 25 },
+          },
+        ],
+      },
+    };
+
+    const outDir = join(tempDir, "out");
+    const standaloneHtmlPath = join(tempDir, "tl431-joint.html");
+    const result = await analyzeProject(CASE2_PROJECT, {
+      spec: jointSpec,
+      componentValueOverrides: { R_TOP: 10_000 },
+      concurrency: CONCURRENCY,
+      runSensitivity: false,
+      outDir,
+      htmlPath: standaloneHtmlPath,
+    });
+
+    // Verify real-WASM joint analysis results across all 3 stages
+    assert.equal(result.status, "fail");
+    assert.equal(result.completeness, "complete");
+    assert.equal(result.exitCode, 1);
+
+    const wcs = result.jointAnalysis?.worstCaseSearch;
+    assert.ok(wcs, "Expected worstCaseSearch result");
+    assert.equal(wcs.fullCombinatorialSpace, 192);
+    assert.equal(wcs.converged, true);
+    assert.equal(wcs.worstCase.status, "fail");
+    assert.equal(wcs.worstCase.temperatureC, -20);
+    assert.equal(wcs.worstCase.supplyScale, 1.08);
+    assert.equal(wcs.worstCase.componentValues.R_LOAD, 2000);
+    assert.ok(Math.abs((wcs.worstCase.componentValues.R_TOP ?? 0) - 10_100) < 1);
+    assert.ok(Math.abs((wcs.worstCase.componentValues.R_BOT ?? 0) - 9_950) < 1);
+    assert.equal(wcs.safetyRadius.status, "found");
+    assert.equal(wcs.safetyRadius.converged, true);
+
+    const realHm = result.jointAnalysis?.heatmaps?.[0];
+    assert.ok(realHm, "Expected 5x5 heatmap result");
+    assert.equal(realHm.totalCells, 25);
+    assert.equal(realHm.unknownCount, 0);
+    assert.ok(realHm.passCount > 0 && realHm.failCount > 0);
+    assert.ok(realHm.worstCell, "Expected worstCell on TL431 heatmap");
+
+    const realCb = result.jointAnalysis?.conditionalBoundaries?.[0];
+    assert.ok(realCb, "Expected 3-supply conditional boundary result");
+    assert.equal(realCb.slices.length, 3);
+    assert.equal(realCb.mostRestrictiveSliceIndex, 0);
+    for (const sl of realCb.slices) {
+      assert.equal(sl.status, "found");
+      assert.equal(sl.converged, true);
+    }
+
+    // Read generated HTML and disk result.json
+    const outHtmlPath = join(outDir, "report.html");
+    assert.equal(existsSync(outHtmlPath), true, "Expected out/report.html");
+    assert.equal(existsSync(standaloneHtmlPath), true, "Expected standalone HTML");
+    const html = await readFile(outHtmlPath, "utf8");
+    const standaloneHtml = await readFile(standaloneHtmlPath, "utf8");
+    const diskResult = JSON.parse(
+      await readFile(join(outDir, "result.json"), "utf8")
+    ) as AnalysisResult;
+
+    // 1. Offline / zero-URL / strictly 2-script / no-xmlns assertions
+    assertZeroExternalResources(html, "TL431 Joint out/report.html");
+    assertZeroExternalResources(standaloneHtml, "TL431 Joint standalone HTML");
+    assert.equal(/xmlns\s*=/i.test(html), false, "Inline SVGs must omit xmlns attribute");
+
+    // 2. #joint section + nav + #artifacts shifted to 6.
+    const sectionIds = [...html.matchAll(/<section id="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(sectionIds, [
+      "overview",
+      "waveforms",
+      "montecarlo",
+      "sensitivity",
+      "joint",
+      "artifacts",
+    ]);
+    assert.ok(html.includes('<a href="#joint">5. 多维极限边界</a>'));
+    assert.ok(html.includes('<a href="#artifacts">6. ChangeSet & .cir</a>'));
+    assert.ok(html.includes("5. 多维极限边界与安全工作区"));
+    assert.ok(html.includes("6. Fix ChangeSet, Diagnostics & Reproducible .cir Manifest"));
+
+    // 3. Exact deep equality between HTML embedded payload and result.json / AnalysisResult
+    const embeddedPayload = extractEmbeddedPayload(html);
+    assert.deepEqual(embeddedPayload.jointAnalysis, result.jointAnalysis);
+    assert.deepEqual(embeddedPayload.jointAnalysis, diskResult.jointAnalysis);
+
+    // 4. XSS defense on real jointAnalysis titles, axis labels, and slice conditionLabels
+    const xssScript = "<script>alert(1)</script>";
+    const xssImg = '<img src=x onerror="alert(2)">';
+    const xssBreakout = '</script><script>alert("joint-xss")</script>';
+    const xssResult: AnalysisResult = {
+      ...result,
+      jointAnalysis: {
+        ...result.jointAnalysis!,
+        heatmaps: [
+          {
+            ...realHm,
+            title: `HM ${xssScript} ${xssImg}`,
+            xAxis: { ...realHm.xAxis, label: `Supply_${xssImg}` },
+            yAxis: { ...realHm.yAxis, label: `Load_${xssBreakout}` },
+          },
+        ],
+        conditionalBoundaries: [
+          {
+            ...realCb,
+            title: `CB ${xssBreakout}`,
+            conditionAxis: { ...realCb.conditionAxis, label: `Cond_${xssScript}` },
+            searchAxis: { ...realCb.searchAxis, label: `Search_${xssImg}` },
+            slices: realCb.slices.map((sl) => ({
+              ...sl,
+              conditionLabel: `${sl.conditionLabel}_${xssImg}_${xssScript}`,
+            })),
+          },
+        ],
+      },
+    };
+    const xssHtml = renderHtmlReport(xssResult);
+    assertZeroExternalResources(xssHtml, "TL431 Joint XSS HTML");
+    assert.equal(xssHtml.includes(xssScript), false);
+    assert.equal(xssHtml.includes("<img"), false);
+    assert.equal(xssHtml.includes(xssBreakout), false);
+    assert.ok(xssHtml.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+    assert.ok(xssHtml.includes("&lt;img src=x onerror="));
+    assert.deepEqual(extractEmbeddedPayload(xssHtml).jointAnalysis, xssResult.jointAnalysis);
+
+    // 5. Hydrate the REAL embedded workbench.js script in an isolated node:vm FakeDOM
+    const { runInNewContext } = await import("node:vm");
+    const jsonMatch =
+      /<script id="spice-guard-report-data" type="application\/json">([\s\S]*?)<\/script>/.exec(
+        html
+      );
+    assert.ok(jsonMatch && jsonMatch[1], "Expected embedded JSON script");
+    const scriptMatches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    assert.equal(scriptMatches.length, 1, "Expected exactly 1 inline workbench <script>");
+    const embeddedWorkbenchJs = scriptMatches[0]![1]!;
+
+    class FakeEl {
+      public tag: string;
+      public namespaceURI: string | null = null;
+      public attrs = new Map<string, string>();
+      public style: Record<string, string> = {};
+      public className = "";
+      public textContent = "";
+      public value = "0";
+      public checked = true;
+      public children: FakeEl[] = [];
+      public listeners = new Map<string, Array<(ev: unknown) => void>>();
+      public classList = {
+        toggle: (_cls: string, _on?: boolean) => {},
+      };
+      public constructor(tag: string, ns: string | null = null) {
+        this.tag = tag;
+        this.namespaceURI = ns;
+      }
+      public get firstChild(): FakeEl | null {
+        return this.children[0] ?? null;
+      }
+      public appendChild(child: FakeEl): FakeEl {
+        this.children.push(child);
+        return child;
+      }
+      public removeChild(child: FakeEl): FakeEl {
+        const idx = this.children.indexOf(child);
+        if (idx >= 0) this.children.splice(idx, 1);
+        return child;
+      }
+      public setAttribute(k: string, v: string): void {
+        this.attrs.set(k, v);
+      }
+      public getAttribute(k: string): string | null {
+        return this.attrs.get(k) ?? null;
+      }
+      public addEventListener(evt: string, fn: (ev: unknown) => void): void {
+        const arr = this.listeners.get(evt) ?? [];
+        arr.push(fn);
+        this.listeners.set(evt, arr);
+      }
+      public dispatch(evt: string, payload: unknown = {}): void {
+        for (const fn of this.listeners.get(evt) ?? []) fn(payload);
+      }
+    }
+
+    const collectText = (el: FakeEl): string =>
+      el.textContent + el.children.map(collectText).join(" ");
+
+    const byId = new Map<string, FakeEl>();
+    const reg = (id: string, tag: string): FakeEl => {
+      const el = new FakeEl(tag);
+      byId.set(id, el);
+      return el;
+    };
+
+    const dataScriptEl = reg("spice-guard-report-data", "script");
+    dataScriptEl.textContent = jsonMatch[1];
+
+    const hmChart = reg("sg-joint-hm-chart", "div");
+    const hmReadout = reg("sg-joint-hm-readout", "div");
+    reg("sg-joint-hm-meta", "div");
+    const cbChart = reg("sg-joint-cb-chart", "div");
+    const cbReadout = reg("sg-joint-cb-readout", "div");
+    reg("sg-joint-cb-meta", "div");
+    reg("sg-joint-cb-bands", "input");
+
+    const btnMargin = new FakeEl("button");
+    btnMargin.setAttribute("data-joint-hm-mode", "margin");
+    const btnStatus = new FakeEl("button");
+    btnStatus.setAttribute("data-joint-hm-mode", "status");
+    const initialSvg = new FakeEl("svg", "svg-ns-token");
+
+    runInNewContext(embeddedWorkbenchJs, {
+      document: {
+        body: new FakeEl("body"),
+        getElementById: (id: string) => byId.get(id) ?? null,
+        querySelector: (sel: string) => (sel === "svg" ? initialSvg : null),
+        querySelectorAll: (sel: string) =>
+          sel === "[data-joint-hm-mode]" ? [btnMargin, btnStatus] : [],
+        createElement: (tag: string) => new FakeEl(tag),
+        createElementNS: (ns: string, tag: string) => new FakeEl(tag, ns),
+      },
+    });
+
+    // Verify heatmap cell hover matches real worstCell
+    const hmSvg = hmChart.children[0];
+    assert.ok(hmSvg && hmSvg.tag === "svg" && hmSvg.namespaceURI === "svg-ns-token");
+    const hmHits = hmSvg.children.filter((c) => c.getAttribute("class") === "sg-hm-cell-hit");
+    assert.equal(hmHits.length, 25);
+
+    const worstIdx = realHm.cells.findIndex(
+      (c) => c.xi === realHm.worstCell!.xi && c.yi === realHm.worstCell!.yi
+    );
+    assert.ok(worstIdx >= 0, "Expected worstCell index in cells[]");
+    hmHits[worstIdx]!.dispatch("mouseenter");
+    const hmReadoutTxt = collectText(hmReadout);
+    assert.ok(hmReadoutTxt.includes("FAIL"), `Expected FAIL in heatmap readout: ${hmReadoutTxt}`);
+    if (realHm.worstCell!.caseId) {
+      assert.ok(
+        hmReadoutTxt.includes(realHm.worstCell!.caseId),
+        `Expected worstCell caseId ${realHm.worstCell!.caseId} in readout: ${hmReadoutTxt}`
+      );
+    }
+    if (realHm.worstCell!.worstLimitId) {
+      assert.ok(
+        hmReadoutTxt.includes(realHm.worstCell!.worstLimitId),
+        `Expected worstLimitId ${realHm.worstCell!.worstLimitId} in readout: ${hmReadoutTxt}`
+      );
+    }
+
+    // Verify conditional boundary slice hover matches real slice 0
+    const cbSvg = cbChart.children[0];
+    assert.ok(cbSvg && cbSvg.tag === "svg" && cbSvg.namespaceURI === "svg-ns-token");
+    const cbHits = cbSvg.children.filter((c) => c.getAttribute("class") === "sg-cb-slice-hit");
+    assert.equal(cbHits.length, 3);
+
+    cbHits[0]!.dispatch("mouseenter");
+    const slice0 = realCb.slices[0]!;
+    const cbReadoutTxt = collectText(cbReadout);
+    assert.ok(
+      cbReadoutTxt.includes(slice0.conditionLabel),
+      `Expected conditionLabel ${slice0.conditionLabel} in boundary readout: ${cbReadoutTxt}`
+    );
+    assert.ok(
+      cbReadoutTxt.includes("fail-to-pass"),
+      `Expected direction fail-to-pass in boundary readout: ${cbReadoutTxt}`
+    );
+    assert.ok(
+      cbReadoutTxt.includes("FOUND (converged)"),
+      `Expected FOUND (converged) in boundary readout: ${cbReadoutTxt}`
+    );
+    assert.ok(
+      cbReadoutTxt.includes(String(slice0.evaluationsUsed)),
+      `Expected evaluationsUsed ${slice0.evaluationsUsed} in boundary readout: ${cbReadoutTxt}`
+    );
+
+    console.log(
+      `[E02 Phase 2 TL431 Joint HTML] evals=${wcs.evaluationsUsed}/192, alpha=${wcs.safetyRadius.alpha?.toFixed(
+        4
+      )}, hm=${realHm.passCount}/${realHm.totalCells} pass, cb=${realCb.slices
+        .map((s) => `${s.conditionLabel}:[${s.lowerBound?.toFixed(1)},${s.upperBound?.toFixed(1)}]Ω`)
+        .join(" | ")} (${Math.round(performance.now() - t0)} ms)`
+    );
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});

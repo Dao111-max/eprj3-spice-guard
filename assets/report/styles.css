@@ -470,6 +470,262 @@ html, body {
   color: var(--ink);
 }
 
+/* Joint Analysis & Safety Working Area */
+.sg-joint-block {
+  margin-bottom: 18px;
+}
+
+.sg-joint-block:last-child {
+  margin-bottom: 0;
+}
+
+.sg-badge-speedup {
+  background: #ede9fe;
+  color: #5b21b6;
+  border: 1px solid #c4b5fd;
+  margin-left: 4px;
+}
+
+.sg-joint-meta-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.sg-stage-strip {
+  background: var(--surface-alt);
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+}
+
+.sg-stage-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-subtle);
+  margin-bottom: 6px;
+}
+
+.sg-stage-bar {
+  display: flex;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #e2e8f0;
+  margin-bottom: 8px;
+}
+
+.sg-stage-seg {
+  display: block;
+  height: 100%;
+}
+
+.sg-stage-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  color: var(--ink-muted);
+}
+
+.sg-stage-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sg-radius-card {
+  background: var(--surface-alt);
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+
+.sg-radius-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 24px;
+}
+
+.sg-radius-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.sg-radius-track {
+  position: relative;
+  width: 100%;
+  height: 16px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  border: 1px solid var(--border);
+  margin: 28px 0 6px;
+}
+
+.sg-radius-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+
+.sg-radius-fill-safe {
+  background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+}
+
+.sg-radius-fill-found {
+  background: linear-gradient(90deg, #f59e0b 0%, #ef4444 100%);
+}
+
+.sg-radius-fill-failed {
+  background: var(--fail);
+  min-width: 6px;
+}
+
+.sg-radius-fill-muted {
+  background: #94a3b8;
+}
+
+.sg-radius-band {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  background: rgba(2, 132, 199, 0.28);
+  border: 1px solid #0284c7;
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.sg-radius-marker {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  background: #0f172a;
+  transform: translateX(-1px);
+  pointer-events: none;
+}
+
+.sg-radius-pin {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-bottom: 4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #0f172a;
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sg-radius-marker-left .sg-radius-pin {
+  left: 0;
+  transform: none;
+}
+
+.sg-radius-marker-right .sg-radius-pin {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+.sg-radius-scale {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-subtle);
+}
+
+.sg-radius-nearest {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.sg-radius-nearest-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+
+.sg-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.sg-param-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid var(--border-soft);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink);
+}
+
+.sg-param-chip-hot {
+  background: var(--fail-bg);
+  border-color: var(--fail-border);
+  color: #991b1b;
+}
+
+.sg-chip-off {
+  color: var(--ink-subtle);
+  font-size: 11px;
+}
+
+.sg-param-chip-hot .sg-chip-off {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.sg-row-highlight {
+  background: #fffbeb;
+}
+
+.sg-offset-high {
+  color: var(--fail);
+  font-weight: 700;
+}
+
+.sg-offset-mid {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.sg-hm-cell-hit,
+.sg-cb-slice-hit {
+  cursor: pointer;
+}
+
+.sg-hm-cell-hit:hover {
+  fill: rgba(15, 23, 42, 0.06);
+}
+
 .sg-footer {
   text-align: center;
   font-size: 12px;

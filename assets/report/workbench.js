@@ -1006,9 +1006,876 @@
     updateViewer();
   }
 
+  /* ========================== 5. JOINT ANALYSIS WORKBENCH ========================== */
+  function fmtSigned(v, digits) {
+    if (typeof v !== "number" || !isFinite(v)) return "n/a";
+    if (v === 0) return "0";
+    return (v > 0 ? "+" : "") + fmtNum(v, digits === undefined ? 3 : digits);
+  }
+
+  function clamp01(v) {
+    if (typeof v !== "number" || !isFinite(v)) return 0;
+    return Math.max(0, Math.min(1, v));
+  }
+
+  function hexToRgb(hex) {
+    var clean = hex.replace("#", "");
+    var n = parseInt(clean, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function lerpHex(hexA, hexB, t) {
+    var f = clamp01(t);
+    var a = hexToRgb(hexA);
+    var b = hexToRgb(hexB);
+    var r = Math.round(a[0] + (b[0] - a[0]) * f);
+    var g = Math.round(a[1] + (b[1] - a[1]) * f);
+    var bl = Math.round(a[2] + (b[2] - a[2]) * f);
+    return "#" + ((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1);
+  }
+
+  function contrastInk(hex) {
+    var rgb = hexToRgb(hex);
+    var lum = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+    return lum < 145 ? "#ffffff" : "#0f172a";
+  }
+
+  function jointCellColor(status, margin, negMax, posMax, mode) {
+    if (mode === "status") {
+      if (status === "pass") return { fill: "#10b981", ink: "#ffffff" };
+      if (status === "fail") return { fill: "#dc2626", ink: "#ffffff" };
+      return { fill: "#cbd5e1", ink: "#334155" };
+    }
+    if (status === "unknown" || typeof margin !== "number" || !isFinite(margin)) {
+      return { fill: "#cbd5e1", ink: "#334155" };
+    }
+    if (margin < 0) {
+      var tn = clamp01(Math.abs(margin) / (negMax > 0 ? negMax : 1));
+      var fn =
+        tn <= 0.12
+          ? lerpHex("#fde047", "#fca5a5", tn / 0.12)
+          : lerpHex("#fca5a5", "#b91c1c", (tn - 0.12) / 0.88);
+      return { fill: fn, ink: contrastInk(fn) };
+    }
+    if (margin === 0) {
+      var fz = status === "fail" ? "#fca5a5" : "#fef08a";
+      return { fill: fz, ink: contrastInk(fz) };
+    }
+    var tp = clamp01(margin / (posMax > 0 ? posMax : 1));
+    var fp =
+      tp <= 0.12
+        ? lerpHex("#fef08a", "#bbf7d0", tp / 0.12)
+        : lerpHex("#bbf7d0", "#047857", (tp - 0.12) / 0.88);
+    return { fill: fp, ink: contrastInk(fp) };
+  }
+
+  function mapContinuousAxisPos(values, target, origin, span, reverse) {
+    var n = values ? values.length : 0;
+    if (n === 0 || typeof target !== "number" || !isFinite(target)) return null;
+    var cellSize = span / n;
+    function centerAt(idx) {
+      return reverse ? origin + (n - 1 - idx + 0.5) * cellSize : origin + (idx + 0.5) * cellSize;
+    }
+    if (n === 1) {
+      var tol = Math.max(1e-9, Math.abs(values[0]) * 1e-6);
+      return Math.abs(target - values[0]) <= tol ? centerAt(0) : null;
+    }
+    for (var i = 0; i < n - 1; i++) {
+      var a = values[i];
+      var b = values[i + 1];
+      if (!isFinite(a) || !isFinite(b)) continue;
+      var lo = Math.min(a, b);
+      var hi = Math.max(a, b);
+      var eps = Math.max(1e-12, (hi - lo) * 1e-6);
+      if (target >= lo - eps && target <= hi + eps) {
+        var frac = b === a ? 0 : clamp01((target - a) / (b - a));
+        var c0 = centerAt(i);
+        var c1 = centerAt(i + 1);
+        return c0 + frac * (c1 - c0);
+      }
+    }
+    return null;
+  }
+
+  function appendBadge(container, cls, text) {
+    var span = document.createElement("span");
+    span.className = "sg-badge " + cls;
+    span.textContent = text;
+    container.appendChild(span);
+  }
+
+  function initJointHeatmaps(heatmaps) {
+    var chartBox = document.getElementById("sg-joint-hm-chart");
+    var readoutEl = document.getElementById("sg-joint-hm-readout");
+    var metaEl = document.getElementById("sg-joint-hm-meta");
+    var hmSel = document.getElementById("sg-joint-hm-select");
+    var modeBtns = document.querySelectorAll("[data-joint-hm-mode]");
+    if (!chartBox || !heatmaps || heatmaps.length === 0) return;
+
+    var mode = "margin";
+    var pinnedKey = null;
+
+    function updateMeta(hm) {
+      if (!metaEl) return;
+      clearEl(metaEl);
+      appendBadge(metaEl, "sg-badge-pass", "安全占比 " + (hm.safeRatio * 100).toFixed(1) + "% (" + hm.passCount + "/" + hm.totalCells + ")");
+      appendBadge(metaEl, hm.failCount > 0 ? "sg-badge-fail" : "sg-badge-neutral", "失效占比 " + (hm.failRatio * 100).toFixed(1) + "% (" + hm.failCount + ")");
+      if (hm.worstCell) {
+        var wc = hm.worstCell;
+        var wcUnit = wc.unit || hm.unit;
+        appendBadge(
+          metaEl,
+          "sg-badge-warn",
+          "最差格点 (" + fmtNum(wc.x, 3) + ", " + fmtNum(wc.y, 3) + ") 裕度=" + fmtSigned(wc.worstMargin, 3) + (wcUnit ? " " + wcUnit : "")
+        );
+      }
+      appendBadge(metaEl, "sg-badge-info", "背景: " + hm.backgroundMode);
+      if (hm.fixedConditions) {
+        var fKeys = Object.keys(hm.fixedConditions);
+        for (var fi = 0; fi < fKeys.length; fi++) {
+          var fk = fKeys[fi];
+          appendBadge(metaEl, "sg-badge-neutral", fk + "=" + String(hm.fixedConditions[fk]));
+        }
+      }
+    }
+
+    function showCellReadout(hm, cell, isPinned) {
+      if (!readoutEl) return;
+      clearEl(readoutEl);
+      if (isPinned) {
+        addReadoutChip(readoutEl, "格点", "已固定 (再次点击取消)", "#0284c7");
+      }
+      var xUnit = hm.xAxis && hm.xAxis.unit ? " " + hm.xAxis.unit : "";
+      var yUnit = hm.yAxis && hm.yAxis.unit ? " " + hm.yAxis.unit : "";
+      var mUnit = cell.unit ? " " + cell.unit : hm.unit ? " " + hm.unit : "";
+      addReadoutChip(readoutEl, hm.xAxis.label, fmtNum(cell.x, 4) + xUnit, null);
+      addReadoutChip(readoutEl, hm.yAxis.label, fmtNum(cell.y, 4) + yUnit, null);
+      var stColor = cell.status === "pass" ? "#10b981" : cell.status === "fail" ? "#ef4444" : "#94a3b8";
+      addReadoutChip(readoutEl, "Status", String(cell.status || "unknown").toUpperCase(), stColor);
+      if (typeof cell.measuredValue === "number" && isFinite(cell.measuredValue)) {
+        addReadoutChip(readoutEl, "Measured", fmtNum(cell.measuredValue, 4) + mUnit, null);
+      }
+      addReadoutChip(readoutEl, "Worst Margin", fmtSigned(cell.worstMargin, 4) + mUnit, stColor);
+      addReadoutChip(readoutEl, "Limiting Spec", cell.worstLimitId || hm.limitId || "n/a", null);
+      addReadoutChip(readoutEl, "Case ID", cell.caseId || "n/a", null);
+    }
+
+    function renderHeatmap() {
+      var idx = hmSel ? Number(hmSel.value) || 0 : 0;
+      var hm = heatmaps[idx] || heatmaps[0];
+      if (!hm) return;
+      updateMeta(hm);
+
+      var xVals = hm.xAxis && hm.xAxis.values ? hm.xAxis.values : [];
+      var yVals = hm.yAxis && hm.yAxis.values ? hm.yAxis.values : [];
+      var cols = xVals.length;
+      var rows = yVals.length;
+      if (cols === 0 || rows === 0 || !hm.cells || hm.cells.length === 0) {
+        clearEl(chartBox);
+        var em = document.createElement("div");
+        em.className = "sg-empty";
+        em.textContent = "暂无二维热力图评估格点。";
+        chartBox.appendChild(em);
+        return;
+      }
+
+      var negMax = typeof hm.minMargin === "number" && hm.minMargin < 0 ? Math.abs(hm.minMargin) : 0;
+      var posMax = typeof hm.maxMargin === "number" && hm.maxMargin > 0 ? hm.maxMargin : 0;
+      for (var ci = 0; ci < hm.cells.length; ci++) {
+        var m = hm.cells[ci].worstMargin;
+        if (typeof m === "number" && isFinite(m)) {
+          if (m < 0 && Math.abs(m) > negMax) negMax = Math.abs(m);
+          if (m > 0 && m > posMax) posMax = m;
+        }
+      }
+
+      var W = 880;
+      var padL = 96;
+      var padR = 128;
+      var padT = 38;
+      var padB = 62;
+      var plotW = W - padL - padR;
+      var plotH = Math.max(240, Math.min(420, rows * 44));
+      var H = padT + plotH + padB;
+      var cellW = plotW / cols;
+      var cellH = plotH / rows;
+      var showCellText = cols <= 10 && rows <= 10;
+      var cellFontSize = cols > 7 || rows > 8 ? 9 : 10.5;
+      var strokeW = cols > 12 || rows > 12 ? 0.5 : 1;
+
+      var titleText = (hm.title || hm.id) + (hm.limitId ? " · " + hm.limitId : "");
+      var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": titleText + " 2D heatmap" });
+      svg.appendChild(svgEl("text", { x: padL, y: 22, "font-size": 12, "font-weight": "bold", fill: "#0f172a" }, titleText));
+      svg.appendChild(svgEl("rect", { x: padL, y: padT, width: plotW, height: plotH, fill: "#f8fafc", stroke: "#cbd5e1", "stroke-width": 1 }));
+
+      var worstCell = hm.worstCell || null;
+      if (!worstCell) {
+        for (var wi = 0; wi < hm.cells.length; wi++) {
+          var cand = hm.cells[wi];
+          if (typeof cand.worstMargin === "number" && isFinite(cand.worstMargin)) {
+            if (!worstCell || cand.worstMargin < worstCell.worstMargin) worstCell = cand;
+          }
+        }
+      }
+
+      var nomPosX = hm.nominalMarker ? mapContinuousAxisPos(xVals, hm.nominalMarker.x, padL, plotW, false) : null;
+      var nomPosY = hm.nominalMarker ? mapContinuousAxisPos(yVals, hm.nominalMarker.y, padT, plotH, true) : null;
+
+      for (var i = 0; i < hm.cells.length; i++) {
+        var c = hm.cells[i];
+        if (c.xi < 0 || c.xi >= cols || c.yi < 0 || c.yi >= rows) continue;
+        var rx = padL + c.xi * cellW;
+        var ry = padT + (rows - 1 - c.yi) * cellH;
+        var col = jointCellColor(c.status, c.worstMargin, negMax, posMax, mode);
+        svg.appendChild(svgEl("rect", { x: rx.toFixed(1), y: ry.toFixed(1), width: cellW.toFixed(1), height: cellH.toFixed(1), fill: col.fill, stroke: "#ffffff", "stroke-width": strokeW }));
+        if (showCellText) {
+          var lbl =
+            mode === "status"
+              ? c.status === "pass"
+                ? "PASS"
+                : c.status === "fail"
+                  ? "FAIL"
+                  : "?"
+              : c.status === "unknown" || typeof c.worstMargin !== "number" || !isFinite(c.worstMargin)
+                ? "?"
+                : fmtSigned(c.worstMargin, 3);
+          var cellCx = rx + cellW / 2;
+          var cellTextY = ry + cellH / 2 + 3.5;
+          if (
+            nomPosX !== null &&
+            nomPosY !== null &&
+            Math.abs(nomPosX - cellCx) < 26 &&
+            Math.abs(nomPosY - (ry + cellH / 2)) < 11
+          ) {
+            cellTextY = cellH >= 36 ? ry + cellH - 6 : ry + cellH / 2 + 12;
+          }
+          svg.appendChild(svgEl("text", { x: cellCx.toFixed(1), y: cellTextY.toFixed(1), "text-anchor": "middle", "font-size": cellFontSize, "font-weight": "600", fill: col.ink }, lbl));
+        }
+      }
+
+      if (worstCell && worstCell.xi >= 0 && worstCell.xi < cols && worstCell.yi >= 0 && worstCell.yi < rows) {
+        var wx = padL + worstCell.xi * cellW;
+        var wy = padT + (rows - 1 - worstCell.yi) * cellH;
+        svg.appendChild(svgEl("rect", { x: (wx + 1.2).toFixed(1), y: (wy + 1.2).toFixed(1), width: Math.max(1, cellW - 2.4).toFixed(1), height: Math.max(1, cellH - 2.4).toFixed(1), fill: "none", stroke: "#0f172a", "stroke-width": 2.4 }));
+        svg.appendChild(svgEl("rect", { x: (wx + 3.2).toFixed(1), y: (wy + 3.2).toFixed(1), width: Math.max(1, cellW - 6.4).toFixed(1), height: Math.max(1, cellH - 6.4).toFixed(1), fill: "none", stroke: "#ffffff", "stroke-width": 1, "stroke-dasharray": "3,2" }));
+      }
+
+      if (nomPosX !== null && nomPosY !== null) {
+        var r = 6.5;
+        var dPts = nomPosX.toFixed(1) + "," + (nomPosY - r).toFixed(1) + " " + (nomPosX + r).toFixed(1) + "," + nomPosY.toFixed(1) + " " + nomPosX.toFixed(1) + "," + (nomPosY + r).toFixed(1) + " " + (nomPosX - r).toFixed(1) + "," + nomPosY.toFixed(1);
+        svg.appendChild(svgEl("polygon", { points: dPts, fill: "#0284c7", stroke: "#ffffff", "stroke-width": 1.8 }));
+        svg.appendChild(svgEl("circle", { cx: nomPosX.toFixed(1), cy: nomPosY.toFixed(1), r: 1.8, fill: "#ffffff" }));
+      }
+
+      var xStep = cols > 12 ? Math.ceil(cols / 10) : 1;
+      for (var xi = 0; xi < cols; xi += xStep) {
+        var cx = padL + (xi + 0.5) * cellW;
+        svg.appendChild(svgEl("line", { x1: cx.toFixed(1), y1: padT + plotH, x2: cx.toFixed(1), y2: padT + plotH + 4, stroke: "#64748b", "stroke-width": 1 }));
+        svg.appendChild(svgEl("text", { x: cx.toFixed(1), y: padT + plotH + 18, "text-anchor": "middle", "font-size": 10, fill: "#475569" }, fmtNum(xVals[xi], 4)));
+      }
+      var yStep = rows > 12 ? Math.ceil(rows / 10) : 1;
+      for (var yi = 0; yi < rows; yi += yStep) {
+        var cy = padT + (rows - 1 - yi + 0.5) * cellH;
+        svg.appendChild(svgEl("line", { x1: padL - 4, y1: cy.toFixed(1), x2: padL, y2: cy.toFixed(1), stroke: "#64748b", "stroke-width": 1 }));
+        svg.appendChild(svgEl("text", { x: padL - 8, y: (cy + 3.5).toFixed(1), "text-anchor": "end", "font-size": 10, fill: "#475569" }, fmtNum(yVals[yi], 4)));
+      }
+
+      var xAxisTitle = hm.xAxis.label + (hm.xAxis.unit ? " (" + hm.xAxis.unit + ")" : "");
+      var yAxisTitle = hm.yAxis.label + (hm.yAxis.unit ? " (" + hm.yAxis.unit + ")" : "");
+      svg.appendChild(svgEl("text", { x: (padL + plotW / 2).toFixed(1), y: H - 12, "text-anchor": "middle", "font-size": 11, "font-weight": "bold", fill: "#334155" }, xAxisTitle));
+      svg.appendChild(svgEl("text", { x: 18, y: (padT + plotH / 2).toFixed(1), "text-anchor": "middle", "font-size": 11, "font-weight": "bold", fill: "#334155", transform: "rotate(-90 18 " + (padT + plotH / 2).toFixed(1) + ")" }, yAxisTitle));
+
+      // Legend bar
+      var legX = padL + plotW + 22;
+      var legW = 16;
+      var legBarH = Math.max(120, plotH - 58);
+      var legTop = padT + 14;
+      var unitSuffix = hm.unit ? " " + hm.unit : "";
+      if (mode === "margin") {
+        svg.appendChild(svgEl("text", { x: legX, y: padT + 4, "font-size": 10, "font-weight": "bold", fill: "#334155" }, "裕度 Margin"));
+        var totalRange = (posMax > 0 ? posMax : 0) + (negMax > 0 ? negMax : 0);
+        var effPos = totalRange > 0 ? posMax : 1;
+        var effNeg = totalRange > 0 ? negMax : 1;
+        var effSpan = effPos + effNeg;
+        var bands = 24;
+        var bandH = legBarH / bands;
+        for (var bi = 0; bi < bands; bi++) {
+          var vMid = effPos - ((bi + 0.5) / bands) * effSpan;
+          var bCol = jointCellColor(vMid >= 0 ? "pass" : "fail", vMid, effNeg, effPos, "margin").fill;
+          svg.appendChild(svgEl("rect", { x: legX, y: (legTop + bi * bandH).toFixed(1), width: legW, height: (bandH + 0.4).toFixed(1), fill: bCol }));
+        }
+        svg.appendChild(svgEl("rect", { x: legX, y: legTop, width: legW, height: legBarH, fill: "none", stroke: "#94a3b8", "stroke-width": 0.9 }));
+        var topLabelY = legTop + 8;
+        var botLabelY = legTop + legBarH;
+        if (posMax > 0) {
+          svg.appendChild(svgEl("text", { x: legX + legW + 6, y: topLabelY, "font-size": 9.5, fill: "#047857", "font-weight": "600" }, "+" + fmtNum(posMax, 3) + unitSuffix));
+        }
+        if (negMax > 0) {
+          svg.appendChild(svgEl("text", { x: legX + legW + 6, y: botLabelY, "font-size": 9.5, fill: "#b91c1c", "font-weight": "600" }, "-" + fmtNum(negMax, 3) + unitSuffix));
+        }
+        var zeroY = legTop + clamp01(effPos / effSpan) * legBarH;
+        var naturalZeroLabelY = zeroY + 3.5;
+        var minZeroLabelY = posMax > 0 ? topLabelY + 15 : topLabelY;
+        var maxZeroLabelY = negMax > 0 ? botLabelY - 15 : botLabelY;
+        var zeroLabelY =
+          minZeroLabelY <= maxZeroLabelY
+            ? Math.max(minZeroLabelY, Math.min(maxZeroLabelY, naturalZeroLabelY))
+            : naturalZeroLabelY;
+        var labelShifted = Math.abs(zeroLabelY - naturalZeroLabelY) > 1.5;
+        svg.appendChild(svgEl("line", { x1: legX - 4, y1: zeroY.toFixed(1), x2: legX + legW + 4, y2: zeroY.toFixed(1), stroke: "#0f172a", "stroke-width": 2 }));
+        if (labelShifted) {
+          svg.appendChild(
+            svgEl("polyline", {
+              points:
+                (legX + legW + 4) +
+                "," +
+                zeroY.toFixed(1) +
+                " " +
+                (legX + legW + 9) +
+                "," +
+                zeroY.toFixed(1) +
+                " " +
+                (legX + legW + 13) +
+                "," +
+                (zeroLabelY - 3).toFixed(1),
+              fill: "none",
+              stroke: "#0f172a",
+              "stroke-width": 1.2,
+            })
+          );
+          svg.appendChild(svgEl("text", { x: legX + legW + 15, y: zeroLabelY.toFixed(1), "font-size": 9.5, "font-weight": "bold", fill: "#0f172a" }, "0 界限"));
+        } else {
+          svg.appendChild(svgEl("polygon", { points: (legX + legW + 4) + "," + zeroY.toFixed(1) + " " + (legX + legW + 9) + "," + (zeroY - 3.5).toFixed(1) + " " + (legX + legW + 9) + "," + (zeroY + 3.5).toFixed(1), fill: "#0f172a" }));
+          svg.appendChild(svgEl("text", { x: legX + legW + 12, y: zeroLabelY.toFixed(1), "font-size": 9.5, "font-weight": "bold", fill: "#0f172a" }, "0 界限"));
+        }
+      } else {
+        svg.appendChild(svgEl("text", { x: legX, y: padT + 4, "font-size": 10, "font-weight": "bold", fill: "#334155" }, "状态 Status"));
+        svg.appendChild(svgEl("rect", { x: legX, y: legTop, width: 12, height: 12, rx: 2, fill: "#10b981" }));
+        svg.appendChild(svgEl("text", { x: legX + 18, y: legTop + 10, "font-size": 10, fill: "#334155" }, "Pass (" + hm.passCount + ")"));
+        svg.appendChild(svgEl("rect", { x: legX, y: legTop + 20, width: 12, height: 12, rx: 2, fill: "#dc2626" }));
+        svg.appendChild(svgEl("text", { x: legX + 18, y: legTop + 30, "font-size": 10, fill: "#334155" }, "Fail (" + hm.failCount + ")"));
+        svg.appendChild(svgEl("rect", { x: legX, y: legTop + 40, width: 12, height: 12, rx: 2, fill: "#cbd5e1" }));
+        svg.appendChild(svgEl("text", { x: legX + 18, y: legTop + 50, "font-size": 10, fill: "#334155" }, "Unknown (" + hm.unknownCount + ")"));
+      }
+
+      var markBaseY = legTop + legBarH + 16;
+      svg.appendChild(svgEl("polygon", { points: (legX + 6) + "," + (markBaseY - 5) + " " + (legX + 11) + "," + markBaseY + " " + (legX + 6) + "," + (markBaseY + 5) + " " + (legX + 1) + "," + markBaseY, fill: "#0284c7", stroke: "#ffffff", "stroke-width": 1 }));
+      svg.appendChild(svgEl("text", { x: legX + 17, y: markBaseY + 3.5, "font-size": 9.5, fill: "#334155" }, "Nominal"));
+      svg.appendChild(svgEl("rect", { x: legX + 1, y: markBaseY + 11, width: 10, height: 10, fill: "none", stroke: "#0f172a", "stroke-width": 2 }));
+      svg.appendChild(svgEl("text", { x: legX + 17, y: markBaseY + 20, "font-size": 9.5, fill: "#334155" }, "Worst Cell"));
+      if (mode === "margin" && hm.unknownCount > 0) {
+        svg.appendChild(svgEl("rect", { x: legX + 1, y: markBaseY + 26, width: 10, height: 10, fill: "#cbd5e1", stroke: "#94a3b8", "stroke-width": 0.7 }));
+        svg.appendChild(svgEl("text", { x: legX + 17, y: markBaseY + 35, "font-size": 9.5, fill: "#334155" }, "Unknown"));
+      }
+
+      // Hover & pin highlight outlines
+      var hoverOutline = svgEl("rect", { x: 0, y: 0, width: cellW.toFixed(1), height: cellH.toFixed(1), fill: "none", stroke: "#0284c7", "stroke-width": 2.4, visibility: "hidden", "pointer-events": "none" });
+      var pinOutline = svgEl("rect", { x: 0, y: 0, width: cellW.toFixed(1), height: cellH.toFixed(1), fill: "none", stroke: "#0f172a", "stroke-width": 2.8, "stroke-dasharray": "4,2", visibility: "hidden", "pointer-events": "none" });
+      svg.appendChild(hoverOutline);
+      svg.appendChild(pinOutline);
+
+      // Per-cell hit targets
+      for (var hi = 0; hi < hm.cells.length; hi++) {
+        (function (cell) {
+          if (cell.xi < 0 || cell.xi >= cols || cell.yi < 0 || cell.yi >= rows) return;
+          var hx = padL + cell.xi * cellW;
+          var hy = padT + (rows - 1 - cell.yi) * cellH;
+          var key = cell.xi + ":" + cell.yi;
+          var hit = svgEl("rect", {
+            "class": "sg-hm-cell-hit",
+            x: hx.toFixed(1),
+            y: hy.toFixed(1),
+            width: cellW.toFixed(1),
+            height: cellH.toFixed(1),
+            fill: "transparent",
+          });
+          hit.addEventListener("mouseenter", function () {
+            hoverOutline.setAttribute("x", hx.toFixed(1));
+            hoverOutline.setAttribute("y", hy.toFixed(1));
+            hoverOutline.setAttribute("visibility", "visible");
+            if (!pinnedKey) {
+              showCellReadout(hm, cell, false);
+            }
+          });
+          hit.addEventListener("mouseleave", function () {
+            hoverOutline.setAttribute("visibility", "hidden");
+          });
+          hit.addEventListener("click", function () {
+            if (pinnedKey === key) {
+              pinnedKey = null;
+              pinOutline.setAttribute("visibility", "hidden");
+              showCellReadout(hm, cell, false);
+            } else {
+              pinnedKey = key;
+              pinOutline.setAttribute("x", hx.toFixed(1));
+              pinOutline.setAttribute("y", hy.toFixed(1));
+              pinOutline.setAttribute("visibility", "visible");
+              showCellReadout(hm, cell, true);
+            }
+          });
+          svg.appendChild(hit);
+        })(hm.cells[hi]);
+      }
+
+      clearEl(chartBox);
+      chartBox.appendChild(svg);
+    }
+
+    if (hmSel) {
+      hmSel.addEventListener("change", function () {
+        pinnedKey = null;
+        renderHeatmap();
+      });
+    }
+    for (var mi = 0; mi < modeBtns.length; mi++) {
+      (function (btn) {
+        btn.addEventListener("click", function () {
+          mode = btn.getAttribute("data-joint-hm-mode") || "margin";
+          pinnedKey = null;
+          for (var j = 0; j < modeBtns.length; j++) {
+            modeBtns[j].classList.toggle("sg-btn-active", modeBtns[j] === btn);
+          }
+          renderHeatmap();
+        });
+      })(modeBtns[mi]);
+    }
+    renderHeatmap();
+  }
+
+  function initJointBoundaries(boundaries) {
+    var chartBox = document.getElementById("sg-joint-cb-chart");
+    var readoutEl = document.getElementById("sg-joint-cb-readout");
+    var metaEl = document.getElementById("sg-joint-cb-meta");
+    var cbSel = document.getElementById("sg-joint-cb-select");
+    var cbBands = document.getElementById("sg-joint-cb-bands");
+    if (!chartBox || !boundaries || boundaries.length === 0) return;
+
+    function updateMeta(cb) {
+      if (!metaEl) return;
+      clearEl(metaEl);
+      if (cb.mostRestrictiveSliceIndex !== undefined && cb.slices) {
+        var mr = null;
+        for (var si = 0; si < cb.slices.length; si++) {
+          var effSi = cb.slices[si].index !== undefined ? cb.slices[si].index : si;
+          if (effSi === cb.mostRestrictiveSliceIndex) {
+            mr = cb.slices[si];
+            break;
+          }
+        }
+        if (mr) {
+          var bTxt =
+            typeof mr.midpoint === "number" && isFinite(mr.midpoint)
+              ? fmtNum(mr.midpoint, 4) + (cb.searchAxis && cb.searchAxis.unit ? " " + cb.searchAxis.unit : "")
+              : String(mr.status || "n/a");
+          appendBadge(metaEl, "sg-badge-fail", "最严苛切片: " + mr.conditionLabel + " (" + bTxt + ")");
+        }
+      }
+      if (cb.safeEnvelope && cb.safeEnvelope.summary) {
+        appendBadge(metaEl, "sg-badge-pass", "安全包络: " + cb.safeEnvelope.summary);
+      }
+      appendBadge(metaEl, "sg-badge-info", "背景: " + cb.backgroundMode);
+      if (cb.fixedConditions) {
+        var fKeys = Object.keys(cb.fixedConditions);
+        for (var fi = 0; fi < fKeys.length; fi++) {
+          var fk = fKeys[fi];
+          appendBadge(metaEl, "sg-badge-neutral", fk + "=" + String(cb.fixedConditions[fk]));
+        }
+      }
+    }
+
+    function renderBoundary() {
+      var idx = cbSel ? Number(cbSel.value) || 0 : 0;
+      var cb = boundaries[idx] || boundaries[0];
+      if (!cb) return;
+      updateMeta(cb);
+
+      var slices = cb.slices || [];
+      if (slices.length === 0) {
+        clearEl(chartBox);
+        var em = document.createElement("div");
+        em.className = "sg-empty";
+        em.textContent = "暂无多条件临界边界切片数据。";
+        chartBox.appendChild(em);
+        return;
+      }
+
+      var showBands = !cbBands || cbBands.checked;
+      var dominantDir =
+        cb.safeEnvelope && cb.safeEnvelope.direction ? cb.safeEnvelope.direction : "fail-to-pass";
+      if (!cb.safeEnvelope || !cb.safeEnvelope.direction) {
+        for (var di = 0; di < slices.length; di++) {
+          if (slices[di].direction === "pass-to-fail" || slices[di].direction === "fail-to-pass") {
+            dominantDir = slices[di].direction;
+            break;
+          }
+        }
+      }
+
+      var yMin = cb.searchAxis.min;
+      var yMax = cb.searchAxis.max;
+      for (var yi = 0; yi < slices.length; yi++) {
+        var sl = slices[yi];
+        var vals = [sl.lowerBound, sl.upperBound, sl.midpoint, sl.lastPassValue, sl.firstFailValue];
+        for (var vi = 0; vi < vals.length; vi++) {
+          if (typeof vals[vi] === "number" && isFinite(vals[vi])) {
+            if (vals[vi] < yMin) yMin = vals[vi];
+            if (vals[vi] > yMax) yMax = vals[vi];
+          }
+        }
+      }
+      if (!isFinite(yMin) || !isFinite(yMax) || yMin >= yMax) {
+        var base = isFinite(yMin) ? yMin : 0;
+        yMin = base - 1;
+        yMax = base + 1;
+      }
+
+      var W = 880;
+      var H = 340;
+      var padL = 78;
+      var padR = 32;
+      var padT = 46;
+      var padB = 56;
+      var plotW = W - padL - padR;
+      var plotH = H - padT - padB;
+      var padX = Math.min(48, plotW * 0.06);
+      var innerW = Math.max(1, plotW - 2 * padX);
+
+      var cMin = Infinity;
+      var cMax = -Infinity;
+      var distinct = {};
+      var distinctCount = 0;
+      var allFinite = true;
+      for (var ci = 0; ci < slices.length; ci++) {
+        var cv = slices[ci].conditionValue;
+        if (typeof cv !== "number" || !isFinite(cv)) {
+          allFinite = false;
+          break;
+        }
+        if (cv < cMin) cMin = cv;
+        if (cv > cMax) cMax = cv;
+        var ck = String(cv);
+        if (!distinct[ck]) {
+          distinct[ck] = true;
+          distinctCount++;
+        }
+      }
+      var useNumericX = allFinite && slices.length >= 2 && cMax > cMin && distinctCount === slices.length;
+
+      function mapX(sIdx, val) {
+        if (slices.length === 1) return padL + plotW / 2;
+        if (useNumericX) return padL + padX + ((val - cMin) / (cMax - cMin)) * innerW;
+        return padL + padX + (sIdx / (slices.length - 1)) * innerW;
+      }
+      function mapY(y) {
+        return padT + plotH - ((y - yMin) / (yMax - yMin)) * plotH;
+      }
+
+      var plotted = [];
+      for (var pi = 0; pi < slices.length; pi++) {
+        var s = slices[pi];
+        var dir = s.direction || dominantDir;
+        var sx = mapX(pi, s.conditionValue);
+        var hasBounds =
+          typeof s.lowerBound === "number" &&
+          isFinite(s.lowerBound) &&
+          typeof s.upperBound === "number" &&
+          isFinite(s.upperBound);
+        var yCurve = null;
+        if (typeof s.midpoint === "number" && isFinite(s.midpoint)) {
+          yCurve = s.midpoint;
+        } else if (hasBounds) {
+          yCurve = 0.5 * (s.lowerBound + s.upperBound);
+        }
+        var yBound = yCurve;
+        if (yBound === null) {
+          if (s.status === "always-pass") yBound = dir === "fail-to-pass" ? yMin : yMax;
+          else if (s.status === "always-fail") yBound = dir === "fail-to-pass" ? yMax : yMin;
+        }
+        plotted.push({
+          arrayIdx: pi,
+          slice: s,
+          sx: sx,
+          yBoundary: yBound,
+          yCurve: yCurve,
+          direction: dir,
+          hasBounds: hasBounds,
+        });
+      }
+      plotted.sort(function (a, b) {
+        return a.sx - b.sx;
+      });
+
+      var titleText = (cb.title || cb.id) + (cb.limitId ? " · " + cb.limitId : "");
+      var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": titleText + " conditional boundary curve" });
+      svg.appendChild(svgEl("text", { x: padL, y: 18, "font-size": 12, "font-weight": "bold", fill: "#0f172a" }, titleText));
+      svg.appendChild(svgEl("rect", { x: padL, y: padT, width: plotW, height: plotH, fill: "#ffffff", stroke: "#cbd5e1", "stroke-width": 1 }));
+
+      // Dedicated legend row below title
+      svg.appendChild(svgEl("rect", { x: padL, y: 28, width: 10, height: 10, rx: 2, fill: "#10b981", opacity: "0.35", stroke: "#059669", "stroke-width": 0.8 }));
+      svg.appendChild(svgEl("text", { x: padL + 14, y: 36.5, "font-size": 9.5, fill: "#334155" }, "安全区 Safe"));
+      svg.appendChild(svgEl("rect", { x: padL + 84, y: 28, width: 10, height: 10, rx: 2, fill: "#ef4444", opacity: "0.32", stroke: "#dc2626", "stroke-width": 0.8 }));
+      svg.appendChild(svgEl("text", { x: padL + 98, y: 36.5, "font-size": 9.5, fill: "#334155" }, "失效区 Fail"));
+      svg.appendChild(svgEl("rect", { x: padL + 168, y: 28, width: 10, height: 10, rx: 2, fill: "#0284c7", opacity: "0.28", stroke: "#0284c7", "stroke-width": 0.8 }));
+      svg.appendChild(svgEl("text", { x: padL + 182, y: 36.5, "font-size": 9.5, fill: "#334155" }, "收敛误差带"));
+      svg.appendChild(svgEl("circle", { cx: padL + 248, cy: 33, r: 3.5, fill: "#0284c7" }));
+      svg.appendChild(svgEl("text", { x: padL + 255, y: 36.5, "font-size": 9.5, fill: "#334155" }, "已收敛"));
+      svg.appendChild(svgEl("circle", { cx: padL + 300, cy: 33, r: 3.5, fill: "#ffffff", stroke: "#d97706", "stroke-width": 1.6 }));
+      svg.appendChild(svgEl("text", { x: padL + 308, y: 36.5, "font-size": 9.5, fill: "#334155" }, "端点/未收敛"));
+      svg.appendChild(svgEl("circle", { cx: padL + 378, cy: 33, r: 5, fill: "none", stroke: "#dc2626", "stroke-width": 1.6, "stroke-dasharray": "2.5,1.5" }));
+      svg.appendChild(svgEl("text", { x: padL + 388, y: 36.5, "font-size": 9.5, fill: "#b91c1c" }, "最严苛切片"));
+
+      function pushTrap(x0, y0, x1, y1, dir) {
+        var py0 = mapY(y0);
+        var py1 = mapY(y1);
+        var topPts = x0.toFixed(1) + "," + padT + " " + x1.toFixed(1) + "," + padT + " " + x1.toFixed(1) + "," + py1.toFixed(1) + " " + x0.toFixed(1) + "," + py0.toFixed(1);
+        var botPts = x0.toFixed(1) + "," + py0.toFixed(1) + " " + x1.toFixed(1) + "," + py1.toFixed(1) + " " + x1.toFixed(1) + "," + (padT + plotH) + " " + x0.toFixed(1) + "," + (padT + plotH);
+        if (dir === "fail-to-pass") {
+          svg.appendChild(svgEl("polygon", { points: topPts, fill: "#10b981", opacity: "0.16" }));
+          svg.appendChild(svgEl("polygon", { points: botPts, fill: "#ef4444", opacity: "0.15" }));
+        } else {
+          svg.appendChild(svgEl("polygon", { points: topPts, fill: "#ef4444", opacity: "0.15" }));
+          svg.appendChild(svgEl("polygon", { points: botPts, fill: "#10b981", opacity: "0.16" }));
+        }
+      }
+
+      if (plotted.length === 1 && plotted[0].yBoundary !== null) {
+        pushTrap(padL + padX, plotted[0].yBoundary, padL + plotW - padX, plotted[0].yBoundary, plotted[0].direction);
+      } else {
+        for (var ti = 0; ti < plotted.length - 1; ti++) {
+          var a = plotted[ti];
+          var b = plotted[ti + 1];
+          if (a.yBoundary === null || b.yBoundary === null) continue;
+          if (a.direction === b.direction) {
+            pushTrap(a.sx, a.yBoundary, b.sx, b.yBoundary, a.direction);
+          } else {
+            var xm = 0.5 * (a.sx + b.sx);
+            pushTrap(a.sx, a.yBoundary, xm, a.yBoundary, a.direction);
+            pushTrap(xm, b.yBoundary, b.sx, b.yBoundary, b.direction);
+          }
+        }
+      }
+
+      // Y ticks
+      var yTicks = niceTicks(yMin, yMax, 5);
+      for (var yti = 0; yti < yTicks.length; yti++) {
+        var gy = mapY(yTicks[yti]);
+        svg.appendChild(svgEl("line", { x1: padL, y1: gy.toFixed(1), x2: padL + plotW, y2: gy.toFixed(1), stroke: "#e2e8f0", "stroke-width": 1 }));
+        svg.appendChild(svgEl("text", { x: padL - 8, y: (gy + 3.5).toFixed(1), "text-anchor": "end", "font-size": 10.5, fill: "#475569" }, fmtNum(yTicks[yti], 4)));
+      }
+
+      // X slice guides & labels
+      function isMrPlotted(item) {
+        if (cb.mostRestrictiveSliceIndex === undefined) return false;
+        var effIdx = item.slice.index !== undefined ? item.slice.index : item.arrayIdx;
+        return effIdx === cb.mostRestrictiveSliceIndex;
+      }
+      var xLblStep = plotted.length > 10 ? Math.ceil(plotted.length / 8) : 1;
+      for (var xi = 0; xi < plotted.length; xi++) {
+        var px = plotted[xi].sx;
+        var isMrLbl = isMrPlotted(plotted[xi]);
+        svg.appendChild(svgEl("line", { x1: px.toFixed(1), y1: padT, x2: px.toFixed(1), y2: padT + plotH, stroke: "#e2e8f0", "stroke-width": 1, "stroke-dasharray": "2,3" }));
+        if (xi % xLblStep === 0 || xi === plotted.length - 1 || isMrLbl) {
+          svg.appendChild(svgEl("text", { x: px.toFixed(1), y: padT + plotH + 18, "text-anchor": "middle", "font-size": 10, fill: "#475569" }, plotted[xi].slice.conditionLabel));
+        }
+      }
+
+      // Safe envelope dashed reference lines
+      if (cb.safeEnvelope) {
+        var uSuffix = cb.searchAxis && cb.searchAxis.unit ? " " + cb.searchAxis.unit : "";
+        if (typeof cb.safeEnvelope.guaranteedSafeMin === "number" && isFinite(cb.safeEnvelope.guaranteedSafeMin)) {
+          var gminY = mapY(cb.safeEnvelope.guaranteedSafeMin);
+          if (gminY >= padT && gminY <= padT + plotH) {
+            svg.appendChild(svgEl("line", { x1: padL, y1: gminY.toFixed(1), x2: padL + plotW, y2: gminY.toFixed(1), stroke: "#059669", "stroke-width": 1.3, "stroke-dasharray": "5,4" }));
+            svg.appendChild(svgEl("text", { x: padL + plotW - 4, y: (gminY - 4).toFixed(1), "text-anchor": "end", "font-size": 9.5, "font-weight": "bold", fill: "#047857" }, "安全下限 ≥ " + fmtNum(cb.safeEnvelope.guaranteedSafeMin, 4) + uSuffix));
+          }
+        }
+        if (typeof cb.safeEnvelope.guaranteedSafeMax === "number" && isFinite(cb.safeEnvelope.guaranteedSafeMax)) {
+          var gmaxY = mapY(cb.safeEnvelope.guaranteedSafeMax);
+          if (gmaxY >= padT && gmaxY <= padT + plotH) {
+            svg.appendChild(svgEl("line", { x1: padL, y1: gmaxY.toFixed(1), x2: padL + plotW, y2: gmaxY.toFixed(1), stroke: "#059669", "stroke-width": 1.3, "stroke-dasharray": "5,4" }));
+            svg.appendChild(svgEl("text", { x: padL + plotW - 4, y: (gmaxY + 11).toFixed(1), "text-anchor": "end", "font-size": 9.5, "font-weight": "bold", fill: "#047857" }, "安全上限 ≤ " + fmtNum(cb.safeEnvelope.guaranteedSafeMax, 4) + uSuffix));
+          }
+        }
+      }
+
+      // Convergence interval band
+      if (showBands) {
+        var bandRun = [];
+        var flushBand = function () {
+          if (bandRun.length === 1) {
+            var p1 = bandRun[0];
+            var yT = mapY(p1.slice.upperBound);
+            var yB = mapY(p1.slice.lowerBound);
+            svg.appendChild(svgEl("rect", { x: (p1.sx - 8).toFixed(1), y: yT.toFixed(1), width: 16, height: Math.max(2, yB - yT).toFixed(1), fill: "#0284c7", opacity: "0.24", stroke: "#0284c7", "stroke-width": 0.7, "stroke-opacity": "0.45" }));
+          } else if (bandRun.length >= 2) {
+            var tPts = [];
+            var bPts = [];
+            for (var bi = 0; bi < bandRun.length; bi++) {
+              tPts.push(bandRun[bi].sx.toFixed(1) + "," + mapY(bandRun[bi].slice.upperBound).toFixed(1));
+              bPts.push(bandRun[bi].sx.toFixed(1) + "," + mapY(bandRun[bi].slice.lowerBound).toFixed(1));
+            }
+            bPts.reverse();
+            svg.appendChild(svgEl("polygon", { points: tPts.concat(bPts).join(" "), fill: "#0284c7", opacity: "0.24", stroke: "#0284c7", "stroke-width": 0.7, "stroke-opacity": "0.45" }));
+          }
+          bandRun = [];
+        };
+        for (var bri = 0; bri < plotted.length; bri++) {
+          if (plotted[bri].hasBounds) bandRun.push(plotted[bri]);
+          else flushBand();
+        }
+        flushBand();
+      }
+
+      // Midpoint polyline
+      var lineRun = [];
+      var flushLine = function () {
+        if (lineRun.length >= 2) {
+          svg.appendChild(svgEl("polyline", { fill: "none", stroke: "#0f172a", "stroke-width": 2.2, points: lineRun.join(" ") }));
+        }
+        lineRun = [];
+      };
+      for (var li = 0; li < plotted.length; li++) {
+        if (plotted[li].yCurve !== null) {
+          lineRun.push(plotted[li].sx.toFixed(1) + "," + mapY(plotted[li].yCurve).toFixed(1));
+        } else {
+          flushLine();
+        }
+      }
+      flushLine();
+
+      // Whiskers & markers
+      for (var mi = 0; mi < plotted.length; mi++) {
+        var pm = plotted[mi];
+        var sm = pm.slice;
+        var hasPass = typeof sm.lastPassValue === "number" && isFinite(sm.lastPassValue);
+        var hasFail = typeof sm.firstFailValue === "number" && isFinite(sm.firstFailValue);
+        if (hasPass && hasFail) {
+          var pyPass = mapY(sm.lastPassValue);
+          var pyFail = mapY(sm.firstFailValue);
+          svg.appendChild(svgEl("line", { x1: pm.sx.toFixed(1), y1: pyPass.toFixed(1), x2: pm.sx.toFixed(1), y2: pyFail.toFixed(1), stroke: "#334155", "stroke-width": 1.4 }));
+          svg.appendChild(svgEl("line", { x1: (pm.sx - 5).toFixed(1), y1: pyPass.toFixed(1), x2: (pm.sx + 5).toFixed(1), y2: pyPass.toFixed(1), stroke: "#059669", "stroke-width": 2 }));
+          svg.appendChild(svgEl("line", { x1: (pm.sx - 5).toFixed(1), y1: pyFail.toFixed(1), x2: (pm.sx + 5).toFixed(1), y2: pyFail.toFixed(1), stroke: "#dc2626", "stroke-width": 2 }));
+        } else if (pm.hasBounds) {
+          svg.appendChild(svgEl("line", { x1: pm.sx.toFixed(1), y1: mapY(sm.lowerBound).toFixed(1), x2: pm.sx.toFixed(1), y2: mapY(sm.upperBound).toFixed(1), stroke: "#334155", "stroke-width": 1.2 }));
+        }
+
+        if (pm.yBoundary !== null) {
+          var cy = mapY(pm.yBoundary);
+          var isMr = isMrPlotted(pm);
+          if (sm.status === "always-pass") {
+            svg.appendChild(svgEl("circle", { cx: pm.sx.toFixed(1), cy: cy.toFixed(1), r: 4.8, fill: "#ffffff", stroke: "#059669", "stroke-width": 2.2 }));
+          } else if (sm.status === "always-fail") {
+            svg.appendChild(svgEl("circle", { cx: pm.sx.toFixed(1), cy: cy.toFixed(1), r: 4.8, fill: "#ffffff", stroke: "#dc2626", "stroke-width": 2.2 }));
+          } else if (sm.converged) {
+            svg.appendChild(svgEl("circle", { cx: pm.sx.toFixed(1), cy: cy.toFixed(1), r: 4.8, fill: "#0284c7", stroke: "#ffffff", "stroke-width": 1.6 }));
+          } else {
+            svg.appendChild(svgEl("circle", { cx: pm.sx.toFixed(1), cy: cy.toFixed(1), r: 4.8, fill: "#ffffff", stroke: "#d97706", "stroke-width": 2.2 }));
+          }
+          if (isMr) {
+            var tagY = cy - 15 < padT + 12 ? cy + 20 : cy - 15;
+            svg.appendChild(svgEl("circle", { cx: pm.sx.toFixed(1), cy: cy.toFixed(1), r: 8.5, fill: "none", stroke: "#dc2626", "stroke-width": 2, "stroke-dasharray": "3,2" }));
+            svg.appendChild(svgEl("text", { x: pm.sx.toFixed(1), y: tagY.toFixed(1), "text-anchor": "middle", "font-size": 9.5, "font-weight": "bold", fill: "#b91c1c" }, "最严苛"));
+          }
+        }
+      }
+
+      // Axis titles
+      var condTitle = cb.conditionAxis.label + (cb.conditionAxis.unit ? " (" + cb.conditionAxis.unit + ")" : "");
+      var searchTitle = cb.searchAxis.label + (cb.searchAxis.unit ? " (" + cb.searchAxis.unit + ")" : "");
+      svg.appendChild(svgEl("text", { x: (padL + plotW / 2).toFixed(1), y: H - 12, "text-anchor": "middle", "font-size": 11, "font-weight": "bold", fill: "#334155" }, condTitle));
+      svg.appendChild(svgEl("text", { x: 18, y: (padT + plotH / 2).toFixed(1), "text-anchor": "middle", "font-size": 11, "font-weight": "bold", fill: "#334155", transform: "rotate(-90 18 " + (padT + plotH / 2).toFixed(1) + ")" }, searchTitle));
+
+      // Interactive vertical crosshair & active point ring
+      var crossLine = svgEl("line", { x1: padL, y1: padT, x2: padL, y2: padT + plotH, stroke: "#0f172a", "stroke-width": 1.2, "stroke-dasharray": "3,3", visibility: "hidden", "pointer-events": "none" });
+      var activeRing = svgEl("circle", { cx: 0, cy: 0, r: 7, fill: "none", stroke: "#0284c7", "stroke-width": 2, visibility: "hidden", "pointer-events": "none" });
+      svg.appendChild(crossLine);
+      svg.appendChild(activeRing);
+
+      // Per-slice vertical hit rects
+      var sUnit = cb.searchAxis && cb.searchAxis.unit ? " " + cb.searchAxis.unit : "";
+      for (var hi = 0; hi < plotted.length; hi++) {
+        (function (item, iPos) {
+          var leftX = iPos === 0 ? padL : 0.5 * (plotted[iPos - 1].sx + item.sx);
+          var rightX = iPos === plotted.length - 1 ? padL + plotW : 0.5 * (item.sx + plotted[iPos + 1].sx);
+          var w = Math.max(4, rightX - leftX);
+          var hit = svgEl("rect", {
+            "class": "sg-cb-slice-hit",
+            x: leftX.toFixed(1),
+            y: padT,
+            width: w.toFixed(1),
+            height: plotH,
+            fill: "transparent",
+          });
+          hit.addEventListener("mouseenter", function () {
+            crossLine.setAttribute("x1", item.sx.toFixed(1));
+            crossLine.setAttribute("x2", item.sx.toFixed(1));
+            crossLine.setAttribute("visibility", "visible");
+            if (item.yBoundary !== null) {
+              activeRing.setAttribute("cx", item.sx.toFixed(1));
+              activeRing.setAttribute("cy", mapY(item.yBoundary).toFixed(1));
+              activeRing.setAttribute("visibility", "visible");
+            } else {
+              activeRing.setAttribute("visibility", "hidden");
+            }
+            if (!readoutEl) return;
+            clearEl(readoutEl);
+            var sl = item.slice;
+            addReadoutChip(readoutEl, cb.conditionAxis.label, sl.conditionLabel, null);
+            addReadoutChip(
+              readoutEl,
+              "Last Pass",
+              typeof sl.lastPassValue === "number" && isFinite(sl.lastPassValue) ? fmtNum(sl.lastPassValue, 4) + sUnit : "n/a",
+              "#059669"
+            );
+            addReadoutChip(
+              readoutEl,
+              "First Fail",
+              typeof sl.firstFailValue === "number" && isFinite(sl.firstFailValue) ? fmtNum(sl.firstFailValue, 4) + sUnit : "n/a",
+              "#dc2626"
+            );
+            addReadoutChip(
+              readoutEl,
+              "Interval",
+              item.hasBounds ? "[" + fmtNum(sl.lowerBound, 4) + ", " + fmtNum(sl.upperBound, 4) + "]" + sUnit : "n/a",
+              "#0284c7"
+            );
+            addReadoutChip(readoutEl, "Direction", sl.direction || "n/a", null);
+            var stColor = sl.status === "always-pass" ? "#059669" : sl.status === "always-fail" ? "#dc2626" : sl.converged ? "#0284c7" : "#d97706";
+            addReadoutChip(readoutEl, "Status", String(sl.status || "unknown").toUpperCase() + (sl.converged ? " (converged)" : " (unconverged)"), stColor);
+            addReadoutChip(readoutEl, "Evaluations", String(sl.evaluationsUsed), null);
+          });
+          hit.addEventListener("mouseleave", function () {
+            crossLine.setAttribute("visibility", "hidden");
+            activeRing.setAttribute("visibility", "hidden");
+          });
+          svg.appendChild(hit);
+        })(plotted[hi], hi);
+      }
+
+      clearEl(chartBox);
+      chartBox.appendChild(svg);
+    }
+
+    if (cbSel) cbSel.addEventListener("change", renderBoundary);
+    if (cbBands) cbBands.addEventListener("change", renderBoundary);
+    renderBoundary();
+  }
+
+  function initJointAnalysis() {
+    var joint = data.jointAnalysis;
+    if (!joint || typeof joint !== "object") return;
+    if (Array.isArray(joint.heatmaps) && joint.heatmaps.length > 0) {
+      initJointHeatmaps(joint.heatmaps);
+    }
+    if (Array.isArray(joint.conditionalBoundaries) && joint.conditionalBoundaries.length > 0) {
+      initJointBoundaries(joint.conditionalBoundaries);
+    }
+  }
+
   initWaveforms();
   initHistograms();
   initTornado();
+  initJointAnalysis();
   initDiagnostics();
   initNetlistViewer();
 })();
