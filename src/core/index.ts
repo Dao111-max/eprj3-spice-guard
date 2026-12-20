@@ -180,3 +180,26 @@ export {
   type JointWorstCaseSearchResult,
   type JointWorstCaseSearchSpec,
 } from "./joint-analysis.js";
+
+export {
+  PARETO_CANDIDATE_STATUSES,
+  PARETO_EVALUATION_MODES,
+  PARETO_OBJECTIVES,
+  PARETO_TC1_UPGRADE_SOURCES,
+  isParetoEvaluationMode,
+  isParetoObjective,
+  validateParetoOptimizationSpec,
+  type ParetoBaselineReference,
+  type ParetoCandidatePoint,
+  type ParetoCandidateStatus,
+  type ParetoComponentUpgradeDetail,
+  type ParetoCostBasis,
+  type ParetoEvaluationMode,
+  type ParetoObjective,
+  type ParetoOptimizationResult,
+  type ParetoOptimizationSpec,
+  type ParetoOptimizationSpecValidationResult,
+  type ParetoSolution,
+  type ParetoTc1UpgradeSource,
+  type ParetoValueOnlyDiagnosis,
+} from "./pareto.js";

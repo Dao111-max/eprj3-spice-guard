@@ -33,11 +33,14 @@ export interface BuildChangeSetEntryInput {
   readonly target: FixableComponentTarget;
   readonly candidateValue: number;
   readonly series: StandardSeries;
+  readonly bomRequirementsOverride?: BomRequirements;
 }
 
 export interface BuildChangeSetItemInput {
   readonly target: FixableComponentTarget;
   readonly candidateValue: number;
+  readonly bomRequirementsOverride?: BomRequirements;
+  readonly specSignature?: string;
 }
 
 export interface BuildChangeSetInput {
@@ -204,7 +207,24 @@ export function buildChangeSetEntry(input: BuildChangeSetEntryInput): ChangeSetE
     series,
     relativeChange,
     unit: target.unit,
-    ...bomAction(target.bomRequirements, candidateValue, target.unit),
+    ...bomAction(input.bomRequirementsOverride ?? target.bomRequirements, candidateValue, target.unit),
+  });
+}
+
+function resolveItemSpecSignature(item: BuildChangeSetItemInput): string | undefined {
+  const explicit = item.specSignature?.trim();
+  if (explicit && explicit.length > 0) {
+    return explicit;
+  }
+  const ov = item.bomRequirementsOverride;
+  if (!ov) {
+    return undefined;
+  }
+  return JSON.stringify({
+    recommendedTolerance: ov.recommendedTolerance,
+    tc1Ppm: ov.tc1Ppm,
+    dielectric: ov.dielectric,
+    footprint: ov.footprint,
   });
 }
 
@@ -212,17 +232,18 @@ function computeDeterministicChangeSetId(
   projectPath: string,
   inputDigest: string,
   series: StandardSeries,
-  entries: readonly ChangeSetEntry[]
+  entries: readonly { readonly entry: ChangeSetEntry; readonly specSignature?: string }[]
 ): string {
   const payload = JSON.stringify({
     projectPath,
     inputDigest,
     series,
-    changes: entries.map((entry) => ({
+    changes: entries.map(({ entry, specSignature }) => ({
       ref: entry.ref,
       uniqueId: entry.uniqueId,
       candidateValue: entry.candidateValue,
       unit: entry.unit,
+      ...(specSignature !== undefined ? { specSignature } : {}),
     })),
   });
   const digest = createHash("sha256").update(payload).digest("hex").slice(0, 12);
@@ -244,7 +265,7 @@ export function buildChangeSet(input: BuildChangeSetInput): ChangeSet {
     throw new RangeError("ChangeSet inputDigest must be a non-empty string.");
   }
 
-  const entries: ChangeSetEntry[] = [];
+  const keyedEntries: { readonly entry: ChangeSetEntry; readonly specSignature?: string }[] = [];
   const seenRefs = new Set<string>();
 
   for (const item of input.changes) {
@@ -252,21 +273,29 @@ export function buildChangeSet(input: BuildChangeSetInput): ChangeSet {
       target: item.target,
       candidateValue: item.candidateValue,
       series: input.series,
+      ...(item.bomRequirementsOverride !== undefined
+        ? { bomRequirementsOverride: item.bomRequirementsOverride }
+        : {}),
     });
     const refKey = entry.ref.toLowerCase();
     if (seenRefs.has(refKey)) {
       throw new RangeError(`Duplicate component ref "${entry.ref}" in ChangeSet.`);
     }
     seenRefs.add(refKey);
-    entries.push(entry);
+    const specSignature = resolveItemSpecSignature(item);
+    keyedEntries.push({
+      entry,
+      ...(specSignature !== undefined ? { specSignature } : {}),
+    });
   }
 
-  entries.sort((a, b) => compareCanonicalRef(a.ref, b.ref));
+  keyedEntries.sort((a, b) => compareCanonicalRef(a.entry.ref, b.entry.ref));
+  const entries = keyedEntries.map((item) => item.entry);
 
   const id =
     input.id !== undefined && input.id.trim().length > 0
       ? input.id.trim()
-      : computeDeterministicChangeSetId(projectPath, inputDigest, input.series, entries);
+      : computeDeterministicChangeSetId(projectPath, inputDigest, input.series, keyedEntries);
 
   const generatedAt =
     input.generatedAt !== undefined && input.generatedAt.trim().length > 0

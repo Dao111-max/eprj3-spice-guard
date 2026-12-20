@@ -873,6 +873,67 @@
         }
       }
     },
+    "paretoObjective": {
+      "type": "string",
+      "enum": ["balanced", "min-cost", "max-margin", "min-changes", "max-yield"]
+    },
+    "paretoEvaluationMode": {
+      "type": "string",
+      "enum": ["corners", "joint-worst-case"]
+    },
+    "paretoOptimizationSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "preferredObjective": { "$ref": "#/$defs/paretoObjective" },
+        "evaluationMode": { "$ref": "#/$defs/paretoEvaluationMode" },
+        "allowToleranceUpgrade": { "type": "boolean" },
+        "allowedTolerancesByRef": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/nonEmptySingleLine" },
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 0.5 }
+          }
+        },
+        "allowDielectricUpgrade": { "type": "boolean" },
+        "allowedDielectricsByRef": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/nonEmptySingleLine" },
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/$defs/mlccDielectric" }
+          }
+        },
+        "allowTc1Upgrade": { "type": "boolean" },
+        "allowedTc1ByRef": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/nonEmptySingleLine" },
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "number", "minimum": 0, "maximum": 5000 }
+          }
+        },
+        "lockedRefs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/nonEmptySingleLine" }
+        },
+        "preserveFootprint": { "type": "boolean" },
+        "maxChanges": { "type": "integer", "minimum": 1 },
+        "maxEvaluations": { "type": "integer", "minimum": 1 },
+        "jointMaxEvaluationsPerCandidate": { "type": "integer", "minimum": 1 },
+        "costOverrides": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/nonEmptySingleLine" },
+          "additionalProperties": { "type": "number", "minimum": 0 }
+        }
+      }
+    },
     "fixComponentBoundsSpec": {
       "type": "object",
       "additionalProperties": false,
@@ -901,7 +962,8 @@
           "type": "object",
           "propertyNames": { "$ref": "#/$defs/nonEmptySingleLine" },
           "additionalProperties": { "$ref": "#/$defs/fixComponentBoundsSpec" }
-        }
+        },
+        "pareto": { "$ref": "#/$defs/paretoOptimizationSpec" }
       }
     },
     "limitMetric": {

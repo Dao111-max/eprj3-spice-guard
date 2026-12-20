@@ -14,6 +14,10 @@ import {
   JOINT_SEARCH_STATUSES,
   LIMIT_METRICS,
   MLCC_DIELECTRICS,
+  PARETO_CANDIDATE_STATUSES,
+  PARETO_EVALUATION_MODES,
+  PARETO_OBJECTIVES,
+  PARETO_TC1_UPGRADE_SOURCES,
   SAMPLE_KINDS,
   SENSITIVITY_DIRECTIONS,
   WAVEFORM_ANALYSIS_KINDS,
@@ -23,20 +27,29 @@ import {
   hasErrorDiagnostics,
   isDiagnosticCode,
   isMlccDielectric,
+  isParetoEvaluationMode,
+  isParetoObjective,
   resolveGroundSpec,
+  validateParetoOptimizationSpec,
   validateSimSpec,
   type AnalysisResult,
   type CaseEvaluation,
   type CircuitIR,
+  type ComponentIR,
   type Diagnostic,
   type DiagnosticCode,
   type DiagnosticStage,
+  type FixProposal,
   type JointAnalysisResult,
   type JointWorstCaseSearchResult,
+  type ParetoOptimizationResult,
   type SimSpec,
   type ValidationReport,
 } from "../../src/core/index.js";
 import { decideAnalysis, jointAnalysisDiagnostics } from "../../src/app/analysis-status.js";
+import { bomRequirements, bomRequirementsWithOverrides } from "../../src/fixer/bom.js";
+import { buildChangeSet, extractFixableComponentTarget } from "../../src/fixer/patch.js";
+import { compileToNetlist } from "../../src/spice/compile.js";
 
 test("diagnostic helpers freeze required codes and omit undefined optional fields", () => {
   const expectedCodes: readonly DiagnosticCode[] = [
@@ -1004,6 +1017,10 @@ test("schemas/result.v1.schema.json is valid Draft 2020-12 JSON Schema aligned w
   assert.deepEqual(schema.$defs.jointBackgroundMode?.enum, [...JOINT_BACKGROUND_MODES]);
   assert.deepEqual(schema.$defs.jointSearchStatus?.enum, [...JOINT_SEARCH_STATUSES]);
   assert.deepEqual(schema.$defs.jointSafetyRadiusStatus?.enum, [...JOINT_SAFETY_RADIUS_STATUSES]);
+  assert.deepEqual(schema.$defs.paretoObjective?.enum, [...PARETO_OBJECTIVES]);
+  assert.deepEqual(schema.$defs.paretoEvaluationMode?.enum, [...PARETO_EVALUATION_MODES]);
+  assert.deepEqual(schema.$defs.paretoCandidateStatus?.enum, [...PARETO_CANDIDATE_STATUSES]);
+  assert.deepEqual(schema.$defs.paretoTc1UpgradeSource?.enum, [...PARETO_TC1_UPGRADE_SOURCES]);
 
   // Type-level structural smoke check for full AnalysisResult v1
   const sampleAnalysisResult: AnalysisResult = {
@@ -1890,4 +1907,368 @@ test("decideAnalysis and jointAnalysisDiagnostics enforce Phase 2 completeness a
     assert.equal(emptyCbDec.exitCode, 3);
     assert.deepEqual(emptyCbDiags.map((d) => d.code), ["JOINT_EVALUATION_FAILED"]);
   }
+});
+
+test("validateSimSpec & validateParetoOptimizationSpec accept full Phase 3 fix.pareto contract and align schemas", () => {
+  assert.equal(isParetoObjective("balanced"), true);
+  assert.equal(isParetoObjective("max-yield"), true);
+  assert.equal(isParetoObjective("min-power"), false);
+  assert.equal(isParetoEvaluationMode("joint-worst-case"), true);
+  assert.equal(isParetoEvaluationMode("corners"), true);
+  assert.equal(isParetoEvaluationMode("monte-carlo"), false);
+
+  const validPareto = {
+    enabled: true,
+    preferredObjective: "balanced" as const,
+    evaluationMode: "joint-worst-case" as const,
+    allowToleranceUpgrade: true,
+    allowedTolerancesByRef: { R_TOP: [0.005, 0.001], R_BOT: [0.005] },
+    allowDielectricUpgrade: true,
+    allowedDielectricsByRef: { C1: ["C0G", "X7R"], C2: ["NP0"] },
+    allowTc1Upgrade: true,
+    allowedTc1ByRef: { R_TOP: [25, 50, 100] },
+    lockedRefs: ["R_BIAS", "R_LOAD"],
+    preserveFootprint: true,
+    maxChanges: 2,
+    maxEvaluations: 40,
+    jointMaxEvaluationsPerCandidate: 48,
+    costOverrides: { "resistor:0603:0.5%": 0.012, R_TOP: 0 },
+  };
+
+  const direct = validateParetoOptimizationSpec(validPareto, "fix.pareto");
+  assert.equal(direct.ok, true, `Unexpected diagnostics: ${JSON.stringify(direct.diagnostics)}`);
+  assert.deepEqual(direct.spec, validPareto);
+
+  const specRes = validateSimSpec({
+    schemaVersion: 1,
+    ground: "GND",
+    analysis: { kind: "op" },
+    fix: {
+      allowedRefs: ["R_TOP"],
+      series: "E96",
+      pareto: validPareto,
+    },
+    limits: [{ id: "vout", probe: "v(out)", minV: 4.94, maxV: 5.065 }],
+  });
+  assert.equal(specRes.ok, true, `Unexpected diagnostics: ${JSON.stringify(specRes.diagnostics)}`);
+  assert.deepEqual(specRes.spec?.fix?.pareto, validPareto);
+
+  // Verify JSON Schema definitions for both sim-spec and result
+  const simSchema = JSON.parse(
+    readFileSync(new URL("../../schemas/sim-spec.v1.schema.json", import.meta.url), "utf8")
+  ) as {
+    $defs: Record<string, { enum?: string[]; additionalProperties?: boolean; properties?: Record<string, unknown> }>;
+  };
+  assert.deepEqual(simSchema.$defs.paretoObjective?.enum, [...PARETO_OBJECTIVES]);
+  assert.deepEqual(simSchema.$defs.paretoEvaluationMode?.enum, [...PARETO_EVALUATION_MODES]);
+  assert.equal(simSchema.$defs.paretoOptimizationSpec?.additionalProperties, false);
+  assert.ok(simSchema.$defs.fixSearchSpec?.properties && "pareto" in simSchema.$defs.fixSearchSpec.properties);
+
+  const resSchema = JSON.parse(
+    readFileSync(new URL("../../schemas/result.v1.schema.json", import.meta.url), "utf8")
+  ) as {
+    $defs: Record<string, { additionalProperties?: boolean; properties?: Record<string, unknown> }>;
+  };
+  assert.ok(resSchema.$defs.fixProposal?.properties && "pareto" in resSchema.$defs.fixProposal.properties);
+  for (const defName of [
+    "paretoCostBasis",
+    "paretoComponentUpgradeDetail",
+    "paretoSolution",
+    "paretoCandidatePoint",
+    "paretoBaselineReference",
+    "paretoValueOnlyDiagnosis",
+    "paretoRecommendedByObjective",
+    "paretoOptimizationResult",
+  ]) {
+    assert.equal(resSchema.$defs[defName]?.additionalProperties, false, `${defName} must disallow additionalProperties`);
+  }
+
+  // Structural type smoke check for FixProposal.pareto
+  const paretoResult: ParetoOptimizationResult = {
+    schemaVersion: 1,
+    evaluationMode: "joint-worst-case",
+    preferredObjective: "balanced",
+    costBasis: {
+      model: "offline-reference-estimate-v1",
+      currency: "USD",
+      disclaimer: "Offline reference BOM pricing estimate for relative comparison only.",
+      customOverridesApplied: false,
+    },
+    evaluatedCandidates: 2,
+    feasibleCount: 1,
+    dominatedCount: 0,
+    infeasibleCount: 1,
+    unknownRejectedCount: 0,
+    budgetExhausted: false,
+    frontier: [],
+    allCandidates: [
+      {
+        id: "cand-1",
+        status: "infeasible",
+        summary: "R_TOP=10kΩ ±1%",
+        passesAll: false,
+        passRate: 176 / 192,
+        worstMargin: -0.00305,
+        changeCount: 1,
+        precisionUpgradeCount: 0,
+        dielectricUpgradeCount: 0,
+        tc1UpgradeCount: 0,
+        estimatedBomDeltaUsd: 0,
+        relativeCostIndex: 1,
+        valueOnly: true,
+        rejectionReason: "vref-steady-avg exceeded 5.065 V",
+      },
+    ],
+    recommendedByObjective: { balanced: "sol-1" },
+    selectedSolutionId: "sol-1",
+    baselineReference: {
+      passesAll: false,
+      passRate: 8 / 12,
+      worstMargin: -0.0118,
+      estimatedBomDeltaUsd: 0,
+      relativeCostIndex: 1,
+      baselineComponentGroupUsd: 0.02,
+    },
+    valueOnlyDiagnosis: {
+      evaluatedValueOnlyCount: 1,
+      feasibleValueOnlyCount: 0,
+      bestValueOnlyPassRate: 176 / 192,
+      bestValueOnlyWorstMargin: -0.00305,
+      bestValueOnlySummary: "R_TOP=10kΩ ±1%",
+      requiresSpecUpgradeOrMultiChange: true,
+      summary: "Value-only candidates fail joint corners; tightening R_TOP tolerance to ±0.5% is required.",
+    },
+  };
+  const proposal: FixProposal = {
+    feasible: true,
+    series: "E96",
+    evaluatedCandidates: 2,
+    allowedRefs: ["R_TOP"],
+    candidates: [],
+    pareto: paretoResult,
+    readOnlyGuaranteed: true,
+  };
+  assert.equal(proposal.pareto?.schemaVersion, 1);
+});
+
+test("validateSimSpec rejects invalid Phase 3 fix.pareto schemas and semantics", () => {
+  const base = {
+    schemaVersion: 1,
+    ground: "GND",
+    analysis: { kind: "op" },
+    limits: [{ id: "vout", probe: "v(out)", minV: 1 }],
+  };
+
+  const invalidCases: Array<[string, Record<string, unknown>, DiagnosticCode]> = [
+    ["pareto not an object", { ...base, fix: { pareto: true } }, "INVALID_SPEC_SCHEMA"],
+    ["unknown key in pareto", { ...base, fix: { pareto: { unknownKey: 1 } } }, "INVALID_SPEC_SCHEMA"],
+    ["invalid preferredObjective", { ...base, fix: { pareto: { preferredObjective: "fastest" } } }, "INVALID_SPEC_SCHEMA"],
+    ["invalid evaluationMode", { ...base, fix: { pareto: { evaluationMode: "mc" } } }, "INVALID_SPEC_SCHEMA"],
+    ["non-boolean allowToleranceUpgrade", { ...base, fix: { pareto: { allowToleranceUpgrade: "yes" } } }, "INVALID_SPEC_SCHEMA"],
+    ["tolerance <= 0", { ...base, fix: { pareto: { allowedTolerancesByRef: { R1: [0] } } } }, "INVALID_SPEC_SEMANTICS"],
+    ["tolerance > 0.5", { ...base, fix: { pareto: { allowedTolerancesByRef: { R1: [0.51] } } } }, "INVALID_SPEC_SEMANTICS"],
+    ["empty tolerance list", { ...base, fix: { pareto: { allowedTolerancesByRef: { R1: [] } } } }, "INVALID_SPEC_SCHEMA"],
+    ["duplicate tolerance ref", { ...base, fix: { pareto: { allowedTolerancesByRef: { R1: [0.01], r1: [0.005] } } } }, "INVALID_SPEC_SEMANTICS"],
+    ["invalid dielectric", { ...base, fix: { pareto: { allowedDielectricsByRef: { C1: ["Z5U"] } } } }, "INVALID_SPEC_SCHEMA"],
+    ["empty dielectric list", { ...base, fix: { pareto: { allowedDielectricsByRef: { C1: [] } } } }, "INVALID_SPEC_SCHEMA"],
+    ["tc1 negative", { ...base, fix: { pareto: { allowedTc1ByRef: { R1: [-5] } } } }, "INVALID_SPEC_SEMANTICS"],
+    ["tc1 > 5000", { ...base, fix: { pareto: { allowedTc1ByRef: { R1: [5001] } } } }, "INVALID_SPEC_SEMANTICS"],
+    ["empty lockedRef", { ...base, fix: { pareto: { lockedRefs: ["  "] } } }, "INVALID_SPEC_SCHEMA"],
+    ["duplicate lockedRefs", { ...base, fix: { pareto: { lockedRefs: ["R1", "r1"] } } }, "INVALID_SPEC_SEMANTICS"],
+    ["maxChanges < 1", { ...base, fix: { pareto: { maxChanges: 0 } } }, "INVALID_SPEC_SEMANTICS"],
+    ["maxEvaluations float", { ...base, fix: { pareto: { maxEvaluations: 2.5 } } }, "INVALID_SPEC_SCHEMA"],
+    ["jointMaxEvaluationsPerCandidate < 1", { ...base, fix: { pareto: { jointMaxEvaluationsPerCandidate: 0 } } }, "INVALID_SPEC_SEMANTICS"],
+    ["negative costOverride", { ...base, fix: { pareto: { costOverrides: { R1: -0.01 } } } }, "INVALID_SPEC_SEMANTICS"],
+  ];
+
+  for (const [label, spec, expectedCode] of invalidCases) {
+    const res = validateSimSpec(spec);
+    assert.equal(res.ok, false, `Expected failure for ${label}`);
+    assert.ok(
+      res.diagnostics.some((d) => d.code === expectedCode),
+      `Expected ${expectedCode} for ${label}, got: ${JSON.stringify(res.diagnostics)}`
+    );
+  }
+});
+
+test("Phase 3 infrastructure: compileToNetlist tc1/dielectric overrides, bomRequirementsWithOverrides, and buildChangeSet specSignature", () => {
+  const rTop: ComponentIR = {
+    uniqueId: "uid-rtop",
+    primitiveId: "p-rtop",
+    ref: "R_TOP",
+    sheetId: "s1",
+    sheetName: "Sheet1",
+    kind: "resistor",
+    name: "10k",
+    valueRaw: "10kΩ",
+    parsedValue: { value: 10_000, unit: "ohm", syntax: "eda", raw: "10kΩ" },
+    footprint: "R0603",
+    tolerance: { value: 0.01, source: "schematic" },
+    tempcoPpm: { value: 100, source: "schematic" },
+    attributes: { "Manufacturer Part": "0603WAF1002T5E", "Temperature Coefficient": "±100ppm/℃" },
+    transform: { x: 0, y: 0, rotationDeg: 0, mirrorX: false, mirrorY: false },
+    pins: [
+      { pinNumber: "1", pinName: "1", x: 0, y: 0, netName: "IN", connection: "connected" },
+      { pinNumber: "2", pinName: "2", x: 10, y: 0, netName: "OUT", connection: "connected" },
+    ],
+    source: { file: "sch/P1.esch2", line: 10 },
+  };
+  const cFilt: ComponentIR = {
+    uniqueId: "uid-c1",
+    primitiveId: "p-c1",
+    ref: "C1",
+    sheetId: "s1",
+    sheetName: "Sheet1",
+    kind: "capacitor",
+    name: "10nF",
+    valueRaw: "10nF",
+    parsedValue: { value: 1e-8, unit: "F", syntax: "eda", raw: "10nF" },
+    footprint: "C0603",
+    tolerance: { value: 0.1, source: "schematic" },
+    dielectric: { value: "X7R", source: "schematic" },
+    attributes: { "Temperature Coefficient": "X7R" }, // No LCSC/MPN binding!
+    transform: { x: 0, y: 0, rotationDeg: 0, mirrorX: false, mirrorY: false },
+    pins: [
+      { pinNumber: "1", pinName: "1", x: 0, y: 0, netName: "OUT", connection: "connected" },
+      { pinNumber: "2", pinName: "2", x: 10, y: 0, netName: "GND", connection: "connected" },
+    ],
+    source: { file: "sch/P1.esch2", line: 20 },
+  };
+  const ir: CircuitIR = {
+    schemaVersion: 1,
+    project: {
+      name: "pareto-infra",
+      manifestPath: "pareto-infra.eprj3",
+      rootDir: ".",
+      schematicNames: ["Schematic1"],
+      sheets: [{ id: "s1", name: "Sheet1", schematicName: "Schematic1", file: "sch/P1.esch2" }],
+    },
+    components: [rTop, cFilt],
+    nets: [
+      { name: "IN", normalizedName: "in", isGround: false, isPower: false, pins: [{ ref: "R_TOP", uniqueId: "uid-rtop", pinNumber: "1", pinName: "1" }], labels: ["IN"], wireSegments: 1 },
+      { name: "OUT", normalizedName: "out", isGround: false, isPower: false, pins: [{ ref: "R_TOP", uniqueId: "uid-rtop", pinNumber: "2", pinName: "2" }, { ref: "C1", uniqueId: "uid-c1", pinNumber: "1", pinName: "1" }], labels: ["OUT"], wireSegments: 1 },
+      { name: "GND", normalizedName: "gnd", isGround: true, isPower: false, pins: [{ ref: "C1", uniqueId: "uid-c1", pinNumber: "2", pinName: "2" }], labels: ["GND"], wireSegments: 1 },
+    ],
+    unconnectedPins: [],
+    diagnostics: [],
+  };
+  const spec: SimSpec = {
+    schemaVersion: 1,
+    ground: "GND",
+    analysis: { kind: "op" },
+    sources: [{ name: "V1", kind: "voltage", posNet: "IN", negNet: "GND", waveform: { kind: "dc", value: 5 } }],
+    limits: [{ id: "vout", probe: "v(OUT)", minV: 0, maxV: 6 }],
+  };
+
+  // 1. compileToNetlist overrides schematic tc1Ppm (100 -> 25) and dielectric (X7R -> C0G) without mutating IR
+  const baseCompile = compileToNetlist(ir, spec, { temperatureC: 85 });
+  assert.equal(baseCompile.ok, true);
+  assert.equal(baseCompile.elementMap.R_TOP?.tc1Ppm, 100);
+  assert.equal(baseCompile.elementMap.R_TOP?.tc1Source, "schematic");
+  assert.equal(baseCompile.elementMap.C1?.dielectric, "X7R");
+  assert.equal(baseCompile.elementMap.C1?.mlccTempFactor, 0.92);
+
+  const overrideCompile = compileToNetlist(ir, spec, {
+    temperatureC: 85,
+    componentTc1Overrides: { r_top: 25 },
+    componentDielectricOverrides: { c1: "C0G" },
+  });
+  assert.equal(overrideCompile.ok, true);
+  assert.equal(overrideCompile.elementMap.R_TOP?.tc1Ppm, 25);
+  assert.equal(overrideCompile.elementMap.R_TOP?.tc1Source, "spec");
+  assert.match(overrideCompile.netlist ?? "", /tc1=0\.000025|tc1=2\.5e-5/i);
+  assert.equal(overrideCompile.elementMap.C1?.dielectric, "C0G");
+  assert.equal(overrideCompile.elementMap.C1?.dielectricSource, "spec");
+  assert.equal(overrideCompile.elementMap.C1?.mlccTempFactor, 1.0018);
+  // Original IR remains untouched
+  assert.equal(rTop.tempcoPpm?.value, 100);
+  assert.equal(cFilt.dielectric?.value, "X7R");
+
+  // 2. bomRequirementsWithOverrides preserves legacy behavior and supports forceInclude + explicit spec upgrades
+  assert.equal(bomRequirements(cFilt, spec), undefined);
+  assert.equal(bomRequirementsWithOverrides(cFilt, spec), undefined);
+  const c1Bom = bomRequirementsWithOverrides(cFilt, spec, {
+    recommendedTolerance: 0.05,
+    dielectric: "C0G",
+    forceInclude: true,
+  });
+  assert.deepEqual(c1Bom, {
+    footprint: "C0603",
+    originalTolerance: 0.1,
+    recommendedTolerance: 0.05,
+    dielectric: "C0G",
+  });
+  const rTopBom = bomRequirementsWithOverrides(rTop, spec, {
+    recommendedTolerance: 0.005,
+    tc1Ppm: 25,
+  });
+  assert.deepEqual(rTopBom, {
+    manufacturerPart: "0603WAF1002T5E",
+    footprint: "R0603",
+    originalTolerance: 0.01,
+    recommendedTolerance: 0.005,
+    tc1Ppm: 25,
+  });
+  assert.throws(() => bomRequirementsWithOverrides(rTop, spec, { recommendedTolerance: 1 }), RangeError);
+
+  // 3. buildChangeSet produces distinct deterministic IDs for same nominal value with different specs
+  const targetRTop = extractFixableComponentTarget(rTop, spec)!;
+  const targetC1 = extractFixableComponentTarget(cFilt, spec)!;
+  const csTol1 = buildChangeSet({
+    projectPath: "p.eprj3",
+    inputDigest: "sha256:abc",
+    generatedAt: "2026-12-20T00:00:00.000Z",
+    series: "E96",
+    changes: [{ target: targetRTop, candidateValue: 10_000, specSignature: "tol=0.01;tc1=100" }],
+  });
+  const csTol05 = buildChangeSet({
+    projectPath: "p.eprj3",
+    inputDigest: "sha256:abc",
+    generatedAt: "2026-12-20T00:00:00.000Z",
+    series: "E96",
+    changes: [
+      {
+        target: targetRTop,
+        candidateValue: 10_000,
+        bomRequirementsOverride: rTopBom,
+        specSignature: "tol=0.005;tc1=25",
+      },
+    ],
+  });
+  assert.notEqual(csTol1.id, csTol05.id);
+  assert.equal(csTol05.bomActionRequired, true);
+  assert.deepEqual(csTol05.changes[0]?.bomTarget, {
+    targetValue: 10_000,
+    unit: "ohm",
+    manufacturerPart: "0603WAF1002T5E",
+    footprint: "R0603",
+    originalTolerance: 0.01,
+    recommendedTolerance: 0.005,
+    tc1Ppm: 25,
+  });
+
+  // Order independence with specSignature & bomRequirementsOverride
+  const csMultiA = buildChangeSet({
+    projectPath: "p.eprj3",
+    inputDigest: "sha256:abc",
+    generatedAt: "2026-12-20T00:00:00.000Z",
+    series: "E96",
+    changes: [
+      { target: targetRTop, candidateValue: 10_000, bomRequirementsOverride: rTopBom, specSignature: "r-spec" },
+      { target: targetC1, candidateValue: 1e-8, bomRequirementsOverride: c1Bom, specSignature: "c-spec" },
+    ],
+  });
+  const csMultiB = buildChangeSet({
+    projectPath: "p.eprj3",
+    inputDigest: "sha256:abc",
+    generatedAt: "2026-12-20T00:00:00.000Z",
+    series: "E96",
+    changes: [
+      { target: targetC1, candidateValue: 1e-8, bomRequirementsOverride: c1Bom, specSignature: "c-spec" },
+      { target: targetRTop, candidateValue: 10_000, bomRequirementsOverride: rTopBom, specSignature: "r-spec" },
+    ],
+  });
+  assert.equal(csMultiA.id, csMultiB.id);
+  assert.equal(csMultiA.changes[0]?.ref, "C1");
+  assert.equal(csMultiA.changes[0]?.bomTarget?.dielectric, "C0G");
 });

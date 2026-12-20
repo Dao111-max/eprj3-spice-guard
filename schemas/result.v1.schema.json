@@ -786,6 +786,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/fixCandidateEvaluation" }
         },
+        "pareto": { "$ref": "#/$defs/paretoOptimizationResult" },
         "failureReason": { "type": "string" },
         "failedCornerIds": {
           "type": "array",
@@ -1381,6 +1382,258 @@
           "type": "array",
           "items": { "$ref": "#/$defs/conditionalBoundaryResult" }
         }
+      }
+    },
+    "paretoObjective": {
+      "type": "string",
+      "enum": ["balanced", "min-cost", "max-margin", "min-changes", "max-yield"]
+    },
+    "paretoEvaluationMode": {
+      "type": "string",
+      "enum": ["corners", "joint-worst-case"]
+    },
+    "paretoCandidateStatus": {
+      "type": "string",
+      "enum": ["frontier", "dominated", "infeasible", "unknown"]
+    },
+    "paretoTc1UpgradeSource": {
+      "type": "string",
+      "enum": ["explicit-tc1", "coupled-with-precision", "none"]
+    },
+    "paretoCostBasis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model", "currency", "disclaimer", "customOverridesApplied"],
+      "properties": {
+        "model": { "const": "offline-reference-estimate-v1" },
+        "currency": { "const": "USD" },
+        "disclaimer": { "type": "string" },
+        "customOverridesApplied": { "type": "boolean" }
+      }
+    },
+    "paretoComponentUpgradeDetail": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "valueChanged",
+        "toleranceUpgraded",
+        "dielectricUpgraded",
+        "tc1Upgraded",
+        "tc1UpgradeSource",
+        "originalEstimatedUnitUsd",
+        "candidateEstimatedUnitUsd",
+        "deltaUnitUsd"
+      ],
+      "properties": {
+        "ref": { "type": "string", "minLength": 1 },
+        "valueChanged": { "type": "boolean" },
+        "toleranceUpgraded": { "type": "boolean" },
+        "dielectricUpgraded": { "type": "boolean" },
+        "tc1Upgraded": { "type": "boolean" },
+        "tc1UpgradeSource": { "$ref": "#/$defs/paretoTc1UpgradeSource" },
+        "originalTolerance": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
+        "candidateTolerance": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
+        "originalDielectric": { "$ref": "#/$defs/mlccDielectric" },
+        "candidateDielectric": { "$ref": "#/$defs/mlccDielectric" },
+        "originalTc1Ppm": { "type": "number" },
+        "candidateTc1Ppm": { "type": "number" },
+        "originalEstimatedUnitUsd": { "type": "number", "minimum": 0 },
+        "candidateEstimatedUnitUsd": { "type": "number", "minimum": 0 },
+        "deltaUnitUsd": { "type": "number" }
+      }
+    },
+    "paretoSolution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "objectiveTags",
+        "passesAll",
+        "passRate",
+        "worstMargin",
+        "changeCount",
+        "precisionUpgradeCount",
+        "dielectricUpgradeCount",
+        "tc1UpgradeCount",
+        "totalRelativeChange",
+        "estimatedBomDeltaUsd",
+        "relativeCostIndex",
+        "tradeoffNotes",
+        "upgrades",
+        "changeSet"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1 },
+        "objectiveTags": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/paretoObjective" }
+        },
+        "passesAll": { "type": "boolean" },
+        "passRate": { "type": "number", "minimum": 0, "maximum": 1 },
+        "passedCases": { "type": "integer", "minimum": 0 },
+        "totalCases": { "type": "integer", "minimum": 0 },
+        "worstMargin": { "type": "number" },
+        "normalizedWorstMargin": { "type": "number" },
+        "worstLimitId": { "type": "string" },
+        "safetyRadiusAlpha": { "type": "number", "minimum": 0 },
+        "changeCount": { "type": "integer", "minimum": 0 },
+        "precisionUpgradeCount": { "type": "integer", "minimum": 0 },
+        "dielectricUpgradeCount": { "type": "integer", "minimum": 0 },
+        "tc1UpgradeCount": { "type": "integer", "minimum": 0 },
+        "totalRelativeChange": { "type": "number", "minimum": 0 },
+        "estimatedBomDeltaUsd": { "type": "number" },
+        "relativeCostIndex": { "type": "number", "minimum": 0 },
+        "tradeoffNotes": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "upgrades": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/paretoComponentUpgradeDetail" }
+        },
+        "changeSet": { "$ref": "#/$defs/changeSet" },
+        "evaluationsUsed": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "paretoCandidatePoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "status",
+        "summary",
+        "passesAll",
+        "passRate",
+        "changeCount",
+        "precisionUpgradeCount",
+        "dielectricUpgradeCount",
+        "tc1UpgradeCount",
+        "estimatedBomDeltaUsd",
+        "relativeCostIndex",
+        "valueOnly"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "status": { "$ref": "#/$defs/paretoCandidateStatus" },
+        "dominatedBy": { "type": "string" },
+        "label": { "type": "string" },
+        "summary": { "type": "string" },
+        "objectiveTags": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/paretoObjective" }
+        },
+        "passesAll": { "type": "boolean" },
+        "passRate": { "type": "number", "minimum": 0, "maximum": 1 },
+        "worstMargin": { "type": "number" },
+        "safetyRadiusAlpha": { "type": "number", "minimum": 0 },
+        "changeCount": { "type": "integer", "minimum": 0 },
+        "precisionUpgradeCount": { "type": "integer", "minimum": 0 },
+        "dielectricUpgradeCount": { "type": "integer", "minimum": 0 },
+        "tc1UpgradeCount": { "type": "integer", "minimum": 0 },
+        "estimatedBomDeltaUsd": { "type": "number" },
+        "relativeCostIndex": { "type": "number", "minimum": 0 },
+        "valueOnly": { "type": "boolean" },
+        "rejectionReason": { "type": "string" }
+      }
+    },
+    "paretoBaselineReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "passesAll",
+        "passRate",
+        "worstMargin",
+        "estimatedBomDeltaUsd",
+        "relativeCostIndex",
+        "baselineComponentGroupUsd"
+      ],
+      "properties": {
+        "passesAll": { "type": "boolean" },
+        "passRate": { "type": "number", "minimum": 0, "maximum": 1 },
+        "worstMargin": { "type": "number" },
+        "safetyRadiusAlpha": { "type": "number", "minimum": 0 },
+        "estimatedBomDeltaUsd": { "const": 0 },
+        "relativeCostIndex": { "const": 1 },
+        "baselineComponentGroupUsd": { "type": "number", "minimum": 0 }
+      }
+    },
+    "paretoValueOnlyDiagnosis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evaluatedValueOnlyCount",
+        "feasibleValueOnlyCount",
+        "requiresSpecUpgradeOrMultiChange",
+        "summary"
+      ],
+      "properties": {
+        "evaluatedValueOnlyCount": { "type": "integer", "minimum": 0 },
+        "feasibleValueOnlyCount": { "type": "integer", "minimum": 0 },
+        "bestValueOnlyPassRate": { "type": "number", "minimum": 0, "maximum": 1 },
+        "bestValueOnlyWorstMargin": { "type": "number" },
+        "bestValueOnlySummary": { "type": "string" },
+        "requiresSpecUpgradeOrMultiChange": { "type": "boolean" },
+        "summary": { "type": "string" }
+      }
+    },
+    "paretoRecommendedByObjective": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "balanced": { "type": "string", "minLength": 1 },
+        "min-cost": { "type": "string", "minLength": 1 },
+        "max-margin": { "type": "string", "minLength": 1 },
+        "min-changes": { "type": "string", "minLength": 1 },
+        "max-yield": { "type": "string", "minLength": 1 }
+      }
+    },
+    "paretoOptimizationResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "evaluationMode",
+        "preferredObjective",
+        "costBasis",
+        "evaluatedCandidates",
+        "feasibleCount",
+        "dominatedCount",
+        "infeasibleCount",
+        "unknownRejectedCount",
+        "budgetExhausted",
+        "frontier",
+        "allCandidates",
+        "recommendedByObjective",
+        "baselineReference"
+      ],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "evaluationMode": { "$ref": "#/$defs/paretoEvaluationMode" },
+        "preferredObjective": { "$ref": "#/$defs/paretoObjective" },
+        "costBasis": { "$ref": "#/$defs/paretoCostBasis" },
+        "evaluatedCandidates": { "type": "integer", "minimum": 0 },
+        "feasibleCount": { "type": "integer", "minimum": 0 },
+        "dominatedCount": { "type": "integer", "minimum": 0 },
+        "infeasibleCount": { "type": "integer", "minimum": 0 },
+        "unknownRejectedCount": { "type": "integer", "minimum": 0 },
+        "budgetExhausted": { "type": "boolean" },
+        "frontier": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/paretoSolution" }
+        },
+        "allCandidates": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/paretoCandidatePoint" }
+        },
+        "recommendedByObjective": { "$ref": "#/$defs/paretoRecommendedByObjective" },
+        "selectedSolutionId": { "type": "string", "minLength": 1 },
+        "baselineReference": { "$ref": "#/$defs/paretoBaselineReference" },
+        "valueOnlyDiagnosis": { "$ref": "#/$defs/paretoValueOnlyDiagnosis" },
+        "closestInfeasible": { "$ref": "#/$defs/paretoSolution" },
+        "failureReason": { "type": "string" }
       }
     }
   }

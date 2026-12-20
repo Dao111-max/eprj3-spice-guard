@@ -1,6 +1,7 @@
 import {
   createDiagnostic,
   hasErrorDiagnostics,
+  isMlccDielectric,
   resolveGroundSpec,
   type CircuitIR,
   type ComponentPinIR,
@@ -36,6 +37,8 @@ export interface CompileOptions {
   readonly title?: string;
   readonly preflightResult?: PreflightValidationResult;
   readonly componentValueOverrides?: Readonly<Record<string, number>>;
+  readonly componentTc1Overrides?: Readonly<Record<string, number>>;
+  readonly componentDielectricOverrides?: Readonly<Record<string, MlccDielectric>>;
   readonly supplyScale?: number;
 }
 
@@ -511,6 +514,24 @@ export function compileToNetlist(
     }
   }
 
+  const tc1OverrideByRef = new Map<string, number>();
+  if (options.componentTc1Overrides) {
+    for (const [ref, val] of Object.entries(options.componentTc1Overrides)) {
+      if (Number.isFinite(val)) {
+        tc1OverrideByRef.set(ref.trim().toLowerCase(), val);
+      }
+    }
+  }
+
+  const dielectricOverrideByRef = new Map<string, MlccDielectric>();
+  if (options.componentDielectricOverrides) {
+    for (const [ref, val] of Object.entries(options.componentDielectricOverrides)) {
+      if (isMlccDielectric(val)) {
+        dielectricOverrideByRef.set(ref.trim().toLowerCase(), val);
+      }
+    }
+  }
+
   const rawTitle = (options.title ?? `SpiceGuard Compiled Circuit: ${ir.project.name}`)
     .replace(/[\r\n]+/g, " ")
     .trim();
@@ -554,7 +575,11 @@ export function compileToNetlist(
       const n1 = resolvePinNode(p1, comp.ref, resolveNet);
       const n2 = resolvePinNode(p2, comp.ref, resolveNet);
       const rNominal = overrideValue ?? plan.numericValue ?? 1000;
-      const tc1 = resolveResistorTc1Ppm(comp, spec);
+      const tc1Override = tc1OverrideByRef.get(refLower);
+      const tc1 =
+        tc1Override !== undefined
+          ? ({ value: tc1Override, source: "spec" } as const)
+          : resolveResistorTc1Ppm(comp, spec);
       const tc1PerC = tc1.value * 1e-6;
       const elName = sanitizeSpiceElementName("R", comp.ref, usedElementNames);
       elementLines.push(
@@ -615,7 +640,11 @@ export function compileToNetlist(
       const n2 = resolvePinNode(p2, comp.ref, resolveNet);
       const rawNominal = overrideValue ?? plan.numericValue ?? 1000;
       const rNominal = rawNominal === 0 ? ZERO_OHM_JUMPER_OHM : rawNominal;
-      const tc1 = resolveResistorTc1Ppm(comp, spec);
+      const tc1Override = tc1OverrideByRef.get(refLower);
+      const tc1 =
+        tc1Override !== undefined
+          ? ({ value: tc1Override, source: "spec" } as const)
+          : resolveResistorTc1Ppm(comp, spec);
       const tc1PerC = tc1.value * 1e-6;
       const elName = sanitizeSpiceElementName("R", comp.ref, usedElementNames);
 
@@ -645,7 +674,11 @@ export function compileToNetlist(
       const n1 = resolvePinNode(p1, comp.ref, resolveNet);
       const n2 = resolvePinNode(p2, comp.ref, resolveNet);
       const cNominal = overrideValue ?? plan.numericValue ?? 1e-6;
-      const dielectricProv = resolveCapacitorDielectric(comp, spec);
+      const dielectricOverride = dielectricOverrideByRef.get(refLower);
+      const dielectricProv =
+        dielectricOverride !== undefined
+          ? ({ value: dielectricOverride, source: "spec" } as const)
+          : resolveCapacitorDielectric(comp, spec);
       const tempFactor = dielectricProv
         ? evaluateMlccTempFactor(dielectricProv.value, temperatureC)
         : 1.0;

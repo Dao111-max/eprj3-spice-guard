@@ -6,6 +6,7 @@ import type {
 } from "./circuit-ir.js";
 import type { Diagnostic, SourceLocation } from "./diagnostic.js";
 import type { JointAnalysisResult } from "./joint-analysis.js";
+import type { ParetoOptimizationResult } from "./pareto.js";
 import type { LimitMetric } from "./sim-spec.js";
 
 export {
@@ -35,6 +36,26 @@ export {
   type JointWorstCaseSearchResult,
   type JointWorstCaseSearchSpec,
 } from "./joint-analysis.js";
+
+export {
+  PARETO_CANDIDATE_STATUSES,
+  PARETO_EVALUATION_MODES,
+  PARETO_OBJECTIVES,
+  PARETO_TC1_UPGRADE_SOURCES,
+  type ParetoBaselineReference,
+  type ParetoCandidatePoint,
+  type ParetoCandidateStatus,
+  type ParetoComponentUpgradeDetail,
+  type ParetoCostBasis,
+  type ParetoEvaluationMode,
+  type ParetoObjective,
+  type ParetoOptimizationResult,
+  type ParetoOptimizationSpec,
+  type ParetoOptimizationSpecValidationResult,
+  type ParetoSolution,
+  type ParetoTc1UpgradeSource,
+  type ParetoValueOnlyDiagnosis,
+} from "./pareto.js";
 
 export interface MissingModelPinInfo {
   readonly pinNumber: string;
@@ -354,6 +375,7 @@ export interface FixProposal {
   readonly allowedRefs: readonly string[];
   readonly bestCandidate?: FixCandidateEvaluation;
   readonly candidates: readonly FixCandidateEvaluation[];
+  readonly pareto?: ParetoOptimizationResult;
   readonly failureReason?: string;
   readonly failedCornerIds?: readonly string[];
   readonly readOnlyGuaranteed: true;

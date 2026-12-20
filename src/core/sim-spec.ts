@@ -9,6 +9,10 @@ import {
   validateJointAnalysisSpec,
   type JointAnalysisSpec,
 } from "./joint-analysis.js";
+import {
+  validateParetoOptimizationSpec,
+  type ParetoOptimizationSpec,
+} from "./pareto.js";
 
 export const SPEC_PROVENANCE_SOURCES = ["spec", "schematic", "default-class"] as const;
 export type SpecProvenanceSource = (typeof SPEC_PROVENANCE_SOURCES)[number];
@@ -262,6 +266,7 @@ export interface FixSearchSpec {
   readonly maxNeighbors?: number;
   readonly maxChanges?: number;
   readonly boundsByRef?: Readonly<Record<string, FixComponentBoundsSpec>>;
+  readonly pareto?: ParetoOptimizationSpec;
 }
 
 export interface LimitSpec {
@@ -2048,7 +2053,15 @@ function validateFixSearch(raw: unknown, diagnostics: Diagnostic[]): FixSearchSp
   }
   checkAllowedKeys(
     raw,
-    new Set(["allowedRefs", "series", "maxNeighbors", "maxChanges", "boundsByRef", "recommendedToleranceByRef"]),
+    new Set([
+      "allowedRefs",
+      "series",
+      "maxNeighbors",
+      "maxChanges",
+      "boundsByRef",
+      "recommendedToleranceByRef",
+      "pareto",
+    ]),
     "fix",
     diagnostics
   );
@@ -2060,6 +2073,7 @@ function validateFixSearch(raw: unknown, diagnostics: Diagnostic[]): FixSearchSp
     maxChanges?: number;
     boundsByRef?: Record<string, FixComponentBoundsSpec>;
     recommendedToleranceByRef?: Record<string, number>;
+    pareto?: ParetoOptimizationSpec;
   } = {};
 
   if (allowedRefs !== undefined) {
@@ -2189,6 +2203,14 @@ function validateFixSearch(raw: unknown, diagnostics: Diagnostic[]): FixSearchSp
         parsedBounds[cleanRef] = boundObj;
       }
       result.boundsByRef = parsedBounds;
+    }
+  }
+
+  if (raw.pareto !== undefined) {
+    const paretoRes = validateParetoOptimizationSpec(raw.pareto, "fix.pareto");
+    diagnostics.push(...paretoRes.diagnostics);
+    if (paretoRes.ok && paretoRes.spec !== undefined) {
+      result.pareto = paretoRes.spec;
     }
   }
 
