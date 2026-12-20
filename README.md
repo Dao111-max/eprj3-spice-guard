@@ -4,13 +4,14 @@
 
 > **面向嘉立创 EDA 专业版 `.eprj3` 工程的电路极限边界搜寻、蒙特卡洛良率分析与 CLI 参数修正闭环工具。**  
 > 参赛赛道：**工具生态赛道（插件 / CLI / SDK / 脚本）** ｜ 对标官方选题：**AI 辅助电路仿真** ｜ 报名状态：**已完成官网项目报名（`2026-12-18`）**  
-> `v0.1.0` · 2026-12-20 · Phase 1 可靠性加固，`npm run check` **187/187 通过**，新增 29 项回归。见[八项反例与七阶段路线图](docs/project-plan.md#六七阶段冲奖路线图)及 [Windows 实机对账记录](docs/evidence/e01-eda-local-verification.md)。
+> `v0.1.0` · 2026-12-20 · Phase 2 多维联合极限边界引擎与交互工作台完成，`npm run check` **215/215 通过**（32 个测试文件，新增 28 项 Phase 2 单元/集成/E2E 回归）。见[七阶段冲奖路线图](docs/project-plan.md#六七阶段冲奖路线图)及 [Windows 实机对账记录](docs/evidence/e01-eda-local-verification.md)。
 > - **W1 基线**：独立 `worker_threads` 隔离的 WASM SPICE 求解核（`doctor` / `sim`，支持硬超时强杀与 `AbortSignal` 取消且主线程 `fetch` 零污染）、`netlist.ts` 参考地 `0` 与外部指令注入校验、Node 20/24 兼容构建链（`tsup@8` + `typescript@5.x`）、GitHub Actions 跨平台 CI，以及 RC 低通/分压器/温漂黄金解析解校准基线；
 > - **W2 静态解析与预检**：`.eprj3` 静态解析器（`CircuitIR`）、`SimSpec` v1 Schema、工程级预检与 Case 3 异常安全拦截（`validate` CLI，退出码 `2`、求解器调用 `0` 次）以及电阻 `tc1`/MLCC 温漂编译器；
 > - **W3 离线批量分析引擎**：Corner 笛卡尔扫描与预算保护、固定种子确定性蒙特卡洛（`uniform` / `gaussian`）及 Yield/P95/`Cpk` 统计、粗扫+二分临界边界搜寻（`<= 1%`）、OAT + Spearman 灵敏度归因与 Top-1 回放确认、E24/E96 标准系列只读 `ChangeSet` 修正推荐、`analyzeProject` / `proposeFixes` SDK、`analyze` CLI（`0/1/2/3` 退出码与 `--out` 可复现产物包）及 `schemas/result.v1.schema.json`；
 > - **W4 / PR 4A 宏模型升级与正式案例闭环（`2026-12-19`）**：外置 `assets/models/`（`SG_NE555` 非电容迟滞开关锁存器、`SG_TL431` 单向钳位基准、`SG_OPAMP_5PIN` / `SG_OPAMP_DUAL_8PIN` 1 MHz GBW 轨到轨饱和运放与二极管/BJT 模型）及 `scripts/prepare-assets.mjs` 打包复制；新增 `AnalyzeProjectOptions.componentValueOverrides`（只读参数覆盖复验）；落地 **Case 1（555 呼吸灯）** 与 **Case 2（二阶有源滤波 + TL431 稳压基准）** 自包含 `.eprj3` 工程（`lceda-pro format validate` 均 **0 Error**），修正后默认角与固定种子 200 次蒙特卡洛均通过，扩展角和多种子结果见下表；
 > - **W5 / PR 4B `lceda-pro` 副本安全写回与离线单文件 HTML 报告（`2026-12-19`）**：新增 `src/cli-bridge/`（`LcedaCliBridge`、`probeEdaClient`、Protel2/JLCEDA/Ngspice 双向网表对账、隔离副本路径/符号链接/Junction/原件 SHA-256 护栏、安全 `properties` 更新与固定料号 `FIXED_PART_VALUE_CONFLICT` 告警、`waitForPersistReady` + `waitForAllDocsConsistent` + `format validate` 0 Error + 独立磁盘重解析）、`src/app/fix.ts`（`reconcileProjectNetlists` / `applyToCopy` / `fixProject` 与无客户端只读预览降级）以及 `src/render/` + `assets/report/`（零外网单文件 HTML 交互波形包络/蒙特卡洛直方图/灵敏度龙卷风图/ChangeSet/`.cir` 工作台与严格 XSS 转义）；新增 `spice-guard fix` CLI、`analyze --html`、`doctor --json` 可选 `eda` 探测，并通过 `U07`/`E02` 及实机 `E01` 留证（见 [docs/evidence/e01-eda-local-verification.md](docs/evidence/e01-eda-local-verification.md)）。
 > - **W6 / PR 5** 已接入 `spec`、`explain` 和 `analyze --explain`。默认全程离线。八家厂商的真实调用均待补测，进度见 [L01 矩阵](docs/evidence/t6-llm-matrix.md)。
+> - **Phase 2 多维联合极限边界引擎（`2026-12-20`）**：新增 `SimSpec.jointAnalysis` / `AnalysisResult.jointAnalysis` 契约与 `src/analysis/joint-*.ts`、`src/app/joint-runner.ts`、`src/render/joint-charts.ts`；支持自适应灵敏度引导多维最坏工况搜索、标称-最坏射线二分安全半径 `α*`、2D 裕量/失效热力图（支持 `nominal` / `worst-tolerance` 背景）与多条件临界边界曲线，以及 `analyze --joint` / `--no-joint` / `--joint-budget <n>` CLI 选项与零外网离线 HTML 第 5 节“多维极限边界与安全工作区”交互图表。
 
 ---
 
@@ -46,8 +47,8 @@ npm run check
 #    spice-guard sim <netlist.cir> [--json] [--timeout <ms>]
 # 3. 静态解析 .eprj3 工程、预检参考地/缺模型/规格与 Case 3 异常拦截（W2 已可用）
 #    spice-guard validate <eprj3> [--spec <json>] [--json]
-# 4. 离线批量分析（Corner、蒙特卡洛、二分边界、灵敏度、只读 E24/E96 修正推荐、--out 复现包及离线单文件 HTML 报告，W3+W5 已可用）
-#    spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>] [--explain] [--provider <id|auto|offline>]
+# 4. 离线批量分析（Corner、蒙特卡洛、二分边界、多维联合搜索/热力图/条件边界曲线、灵敏度、只读 E24/E96 修正推荐、--out 复现包及离线单文件 HTML 报告，W3+W5+Phase 2 已可用）
+#    spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--joint] [--no-joint] [--joint-budget <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>] [--explain] [--provider <id|auto|offline>]
 # 5. 安全写回隔离副本并复验对比（默认只读预览输出 ChangeSet；需同时指定 --out-project 与 --confirm/--yes 才经 lceda-pro 写回并强校验复验；无客户端自动降级只读预览，W5 已可用）
 #    spice-guard fix <eprj3> --spec <json> [--out-project <copy>] [--confirm|--yes] [--verify] [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--concurrency <n>] [--strict-part-match] [--skip-reconcile] [--headless] [--timeout <ms>]
 #    退出码：0 预览成功或复验通过 | 1 无可行解或复验未达标 | 2 输入/路径/漂移/对账护栏拦截 | 3 EDA 桥接/超时/未完成
@@ -145,6 +146,17 @@ node scripts/verify-llm-matrix.mjs --online --write-evidence
 - [TL431](examples/02-active-filter-ref/README.md) 的 12 个默认角没有叠加四器件容差。R_TOP = 10 kΩ、±1% 仅通过 **176/192**，改用 ±0.5% 后通过 **192/192**。推荐精度需要在 BOM 中落实。
 - `specStatus` 表示规格结论，`completeness` 与 `incompleteReasons` 表示分析是否完成及原因。预算耗尽、区间未收敛、求解失败、取消或未知样本都会令分析返回 `incomplete` 和退出码 3。
 
+### Phase 2 多维联合极限边界与加速实测（2026-12-20，真实 WASM `eecircuit-engine@1.9.0`）
+
+| 实测场景 | 组合空间 / 配置 | 实际求解次数与加速比 | 关键实测结论 |
+|---|---|---|---|
+| **TL431 隐蔽联合失效发现**（`R_TOP=10 kΩ ±1%`） | `3T × 2V × 2L × 2^4` = **192 角**（默认 12 环境角全通过） | **47 / 192 次**（**`4.09×`**） | 自动定位 `-20 °C, 9.72 V (1.08×), R_LOAD=2 kΩ, R_TOP=+1%, R_BOT=-0.5%`，`vref-steady-avg = 5.06805 V > 5.065 V`（裕量 `-3.05 mV`），安全半径 **`α* = 0.9492`**（宽 `0.0078 ≤ 1%`）；收紧 `R_TOP` 至 `±0.5%` 后 **40 次** 复验全箱 `PASS`（`α* = 1`） |
+| **TL431 多供电临界负载曲线**（`25 °C`，全部 3 项限值） | `supplyScale = [0.92, 1.00, 1.08]` × `R_LOAD ∈ [200, 1000] Ω`（`rtol=0.002`） | 3 切片全部收敛（`~1.0 s`） | `8.28 V → [448.44, 450.00] Ω`、`9.00 V → [345.31, 346.88] Ω`、`9.72 V → [281.25, 282.81] Ω`（严格落入物理临界区间，最严约束为 `8.28 V`） |
+| **TL431 二维裕量/状态热力图** | `supplyScale × R_LOAD`（`5×5` 标称背景）+ `T × supplyScale`（`3×3` 最坏容差背景，`R_LOAD=2 kΩ`） | `25 + 9` 格点（`0 unknown`） | 标称 `5×5` 通过 `19/25`、越限 `6/25`（最差裕量 `-1.0170 V`）；最坏容差 `3×3` 通过 `6/9`、越限 `3/9`（最差格点 `-20 °C, 1.08×`） |
+| **555 呼吸灯组合爆炸突破**（全部 5 项限值） | `3T × 3V × 2^15`（全板 15 无源器件）= **`294,912` 角** | **67 / 80 次**（**`4,401.67×`**） | 精准锁定主导定时支路 Top-2 器件 **`C5` 与 `R6`**（`topK=[supplyScale, C5, temperatureC, R6]`），定位最差周期 `2.070 s`（裕量 `-0.630 s`）及安全半径 **`α* = 0.4336`** |
+
+- CLI 使用：`spice-guard analyze <eprj3> --spec <json> --joint [--joint-budget <n>] [--html report.html]` 可自动推导联合搜索/热力图/条件边界并输出离线单文件 HTML 第 5 节“**多维极限边界与安全工作区**”（零外网 URL、严格 XSS 转义、支持热力图裕量/状态视图切换与悬停读数）；使用 `--no-joint` 可跳过规格中的 `jointAnalysis`。
+
 ---
 
 ## 四、仓库目录结构
@@ -171,24 +183,24 @@ eprj3-spice-guard/
 │   ├── cli.ts                           # doctor / sim / validate / analyze / fix / spec / explain
 │   ├── llm/                             # 厂商协议、离线规则、转译校验与结果解读
 │   ├── index.ts                         # SDK 公开入口（validate/analyze/proposeFixes/fix/reconcile/render 等）
-│   ├── core/                            # CircuitIR、SimSpec、AnalysisResult/FixProjectResult 与诊断码契约
+│   ├── core/                            # CircuitIR、SimSpec（含 joint-analysis.ts）、AnalysisResult/FixProjectResult 与诊断码契约
 │   ├── parser/                          # .eprj3 清单、DOCHEAD 记录流、拓扑重建与 EDA/SPICE 单位解析
 │   ├── spice/                           # 网表安全校验、外置宏模型加载、温漂编译器、预检、WASM Worker 求解核
-│   ├── analysis/                        # Corner/MC 抽样、Yield/P95/Cpk、二分边界搜索、OAT/Spearman 归因
+│   ├── analysis/                        # Corner/MC 抽样、Yield/P95/Cpk、二分边界、OAT/Spearman 归因、多维联合搜索（joint-*.ts）
 │   ├── fixer/                           # E24/E96 标准系列表、候选排序与只读 ChangeSet 构建
 │   ├── cli-bridge/                      # lceda-pro CLI 适配器、双向网表对账与隔离副本安全写回
-│   ├── render/                          # 单文件离线 HTML 交互波形/直方图/龙卷风图渲染与严格 XSS 转义
-│   └── app/                             # validate.ts、analyze.ts 与 fix.ts 用例编排
+│   ├── render/                          # 单文件离线 HTML 交互波形/直方图/龙卷风图与多维联合图表（joint-charts.ts）渲染
+│   └── app/                             # validate.ts、analyze.ts、joint-runner.ts、analysis-status.ts、fix-evaluator.ts 与 fix.ts
 ├── examples/
 │   ├── 01-555-breathing/                # Case 1：555 呼吸灯自包含 .eprj3 工程、SimSpec 与参考指标
 │   ├── 02-active-filter-ref/            # Case 2：二阶有源滤波 + TL431 稳压基准自包含 .eprj3 工程与双 SimSpec
 │   └── 03-invalid-guards/               # Case 3：缺模型 IC / 缺参考地 / 损坏 DOCHEAD 异常样本
-├── tests/
+├── tests/                               # 共 32 个测试文件 / 215 项自动化测试
 │   ├── fixtures/                        # rc-lowpass / divider-load 黄金解析解校准网表
 │   ├── helpers/                         # golden-projects.ts（内存中黄金工程构造辅助）
-│   ├── unit/                            # 单元测试 102 项（含 L01 离线协议、转译、解读及 E01 排版回归）
-│   ├── integration/                     # 集成测试 11 项（analyze-golden 5 + models-macro 6）
-│   ├── e2e/                             # 端到端测试 23 项（含 llm-cli 7 项）
+│   ├── unit/                            # 单元测试 14 个文件 / 132 项（含 analysis-joint 14、core-contracts 15、render 13、L01 离线回归等）
+│   ├── integration/                     # 集成测试 10 个文件 / 37 项（含 joint-multidim 5、analyze-golden 5、models-macro 6 等）
+│   ├── e2e/                             # 端到端测试 5 个文件 / 24 项（含 report-html 4、llm-cli 7 等）
 │   ├── golden-calibration.test.ts       # RC/分压器黄金校准与电阻/二极管温漂测试（5/5）
 │   ├── netlist.test.ts                  # 网表结构、参考地 0 与指令注入拦截测试（10/10）
 │   └── wasm-spice.test.ts               # WASM Worker 求解、并发隔离与超时/取消恢复测试（7/7）

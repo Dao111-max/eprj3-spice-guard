@@ -15,7 +15,7 @@
 
 **开发边界**　只从本仓库的 [包清单](../package.json)、[类型检查配置](../tsconfig.json)、[构建配置](../tsup.config.ts) 与 [求解器接口](../src/spice/types.ts) 起步。`tests/fixtures/` 存放 RC 低通与分压器黄金校准基准，`examples/` 存放正式对外三大自包含案例（Case 1 `01-555-breathing/`、Case 2 `02-active-filter-ref/`、Case 3 `03-invalid-guards/` 均已自包含入库），克隆本仓库无需额外外部目录。第一版只读原理图，写回操作仅在用户确认后作用于隔离副本。
 
-截至 `2026-12-20`，Phase 1 已完成。`npm run check` 通过 **187/187**，新增 29 项，失败和跳过均为 0。[E01 实机记录](evidence/e01-eda-local-verification.md) 与 [L01 离线基线](evidence/t6-llm-matrix.md) 分开留证。真实厂商实测、社区反馈与封版待后续阶段完成。
+截至 `2026-12-20`，Phase 1 与 Phase 2（多维联合极限边界引擎与交互工作台）均已完成。`npm run check` 通过 **215/215**（32 个测试文件，Phase 2 新增 28 项），失败和跳过均为 0。[E01 实机记录](evidence/e01-eda-local-verification.md) 与 [L01 离线基线](evidence/t6-llm-matrix.md) 分开留证。真实厂商实测、社区反馈与封版待后续阶段完成。
 
 ## 一、目标目录结构
 
@@ -30,8 +30,8 @@ eprj3-spice-guard/
 ├── src/
 │   ├── index.ts                    # SDK 的公开函数与类型
 │   ├── cli.ts                      # bin 入口、参数与退出码
-│   ├── app/                        # validate.ts、analyze.ts、fix.ts 用例编排
-│   ├── core/                       # circuit-ir.ts、sim-spec.ts、result.ts、diagnostic.ts
+│   ├── app/                        # validate.ts、analyze.ts、joint-runner.ts、analysis-status.ts、fix-evaluator.ts、fix.ts
+│   ├── core/                       # circuit-ir.ts、sim-spec.ts、joint-analysis.ts、result.ts、diagnostic.ts
 │   ├── parser/                     # manifest.ts、records.ts、topology.ts、units.ts
 │   ├── spice/
 │   │   ├── types.ts                # SpiceSolver、实数与复数结果、错误码
@@ -42,10 +42,10 @@ eprj3-spice-guard/
 │   │   ├── models.ts               # 型号、引脚顺序、温漂参数（tc1/MLCC 曲线）与宏模型清单
 │   │   ├── validate.ts             # 可仿真性与参考地/安全检查
 │   │   └── compile.ts              # 网表生成、温漂展开与回溯索引
-│   ├── analysis/                   # sampling.ts、metrics.ts、boundary.ts、sensitivity.ts
+│   ├── analysis/                   # sampling.ts、metrics.ts、boundary.ts、sensitivity.ts、joint-*.ts
 │   ├── fixer/                      # series.ts、rank.ts、patch.ts
 │   ├── cli-bridge/                 # lceda.ts、compare.ts、writeback.ts
-│   ├── render/                     # report.ts、charts.ts、bundle.ts
+│   ├── render/                     # report.ts、charts.ts、joint-charts.ts、bundle.ts
 │   └── llm/                        # providers/、intent.ts、translate.ts、fallback.ts、explain.ts（T6）
 ├── assets/
 │   ├── models/                     # NE555/通用运放/稳压基准宏模型、引脚表与 .subckt 资源
@@ -219,7 +219,7 @@ W6 SDK 另导出 `listLlmProviders`、`createLlmProvider`、`translateIntentToSi
 
 ### 4.1 自动化测试矩阵
 
-沿用 `node:test`、`node:assert/strict` 和 `tsx`。本机 30 个测试文件共 **187/187 项通过**，其中原基线 158 项，新增回归 29 项见第六节，自动化与单独留证共同覆盖 **U01–U07**、**I01–I04**、**E01（本地受控实机留证）**、**E02（离线单文件 HTML 与 XSS/复算）**、**宏模型物理校验**、**Case 1 / Case 2 实机写回+200 MC 闭环** 与 **Case 3 异常安全拦截**：
+沿用 `node:test`、`node:assert/strict` 和 `tsx`。本机 32 个测试文件共 **215/215 项通过**（`tests/` 根目录 3 文件 22 项、`tests/unit/` 14 文件 132 项、`tests/integration/` 10 文件 37 项、`tests/e2e/` 5 文件 24 项），其中原基线 158 项、Phase 1 新增 29 项、Phase 2 新增 28 项见第六节，自动化与单独留证共同覆盖 **U01–U07**、**I01–I04**、**E01（本地受控实机留证）**、**E02（离线单文件 HTML 与 XSS/复算）**、**宏模型物理校验**、**Case 1 / Case 2 实机写回+200 MC 闭环**、**Phase 2 多维联合边界/热力图/条件曲线** 与 **Case 3 异常安全拦截**：
 - **W1 基线（22 项）**：[golden-calibration.test.ts](../tests/golden-calibration.test.ts)（5）、[netlist.test.ts](../tests/netlist.test.ts)（10）、[wasm-spice.test.ts](../tests/wasm-spice.test.ts)（7）；
 - **W2/W3/W5 单元测试（79 项）**：[units.test.ts](../tests/unit/units.test.ts)（4）、[parser.test.ts](../tests/unit/parser.test.ts)（8）、[spice-validate-compile.test.ts](../tests/unit/spice-validate-compile.test.ts)（9）、[core-contracts.test.ts](../tests/unit/core-contracts.test.ts)（12）、[analysis-sampling-metrics.test.ts](../tests/unit/analysis-sampling-metrics.test.ts)（7）、[analysis-boundary-sensitivity.test.ts](../tests/unit/analysis-boundary-sensitivity.test.ts)（15）、[fixer.test.ts](../tests/unit/fixer.test.ts)（10）、[cli-bridge.test.ts](../tests/unit/cli-bridge.test.ts)（6，U07 路径/符号链接/Junction/网表对账/属性保留/等待屏障/降级）、[render.test.ts](../tests/unit/render.test.ts)（8，XSS/降采样/并发不变包络/直方图/龙卷风图/DOM 水合）；
 - **集成与 E2E 测试（27 项）**：[analyze-golden.test.ts](../tests/integration/analyze-golden.test.ts)（5，含 I04 并发确定性与 `componentValueOverrides`）、[models-macro.test.ts](../tests/integration/models-macro.test.ts)（6，含 `SG_NE555`/`SG_TL431`/`SG_OPAMP_*`、预热冷启动防抖与隔离 `dist/` 资产加载）、[validate-case3.test.ts](../tests/e2e/validate-case3.test.ts)（5）、[analyze-cli.test.ts](../tests/e2e/analyze-cli.test.ts)（4）、[examples-case1-case2.test.ts](../tests/e2e/examples-case1-case2.test.ts)（4，含 Case 1/2 CLI `validate` 与 200 MC 修正前后闭环）、[report-html.test.ts](../tests/e2e/report-html.test.ts)（3，E02 离线 HTML 零外网、XSS 注入防御、`result.json` 对账与 `.cir` 独立 WASM 复算）；
@@ -290,7 +290,7 @@ L01 的真实厂商调用与 E03 干净安装冒烟仍待执行。测试文件�
 
 | 流程文件 / 脚本 | 触发与运行环境 | 按顺序执行的任务 | 阻断条件与留证产物 |
 |---|---|---|---|
-| `.github/workflows/ci.yml`（W1 已落盘，`2026-12-18`） | `pull_request` 与推送 `main`；Ubuntu & Windows × Node 20 / 24 | 干净检出 → `npm ci` → `npm run typecheck` + `npm run build` + `npm test`（本地基线 187/187）→ `node dist/cli.js doctor --json` → `npm pack --dry-run` 检包 | 任一必测平台失败、跳过 WASM 测试或构建产物缺文件则阻断合并 |
+| `.github/workflows/ci.yml`（W1 已落盘，`2026-12-18`） | `pull_request` 与推送 `main`；Ubuntu & Windows × Node 20 / 24 | 干净检出 → `npm ci` → `npm run typecheck` + `npm run build` + `npm test`（本地基线 215/215）→ `node dist/cli.js doctor --json` → `npm pack --dry-run` 检包 | 任一必测平台失败、跳过 WASM 测试或构建产物缺文件则阻断合并 |
 | `.github/workflows/regression.yml`（可选） | 手动触发或每周定时；Ubuntu | 运行 ≥200 次蒙特卡洛回归、离线单文件 HTML 外网零请求检查（E02）及包安装冒烟（E03） | 数值超出容差或报告存在外部依赖请求则标红并保留失败 `.cir` |
 | `scripts/verify-eda-local.mjs`（本地受控实机） | 人工在本机 Windows 运行（需已启动 `lceda-pro 4.1.128+`） | `doctor` + `mode query` → 导出网表对账 → 仅对隔离副本写回修正属性 → `waitForPersistReady` + `format validate` 0 Error → 复跑仿真并脱敏归档 | 检验结果、摘要对比与截图固定提交至 `docs/evidence/` 供评审复核 |
 
@@ -300,8 +300,8 @@ L01 的真实厂商调用与 E03 干净安装冒烟仍待执行。测试文件�
 
 | 阶段 | 范围 | 验收目标 |
 |---|---|---|
-| 1 · 可靠性与正确性，2026-12-20 至 12-24 | 八项缺陷与反例，拆分候选评估和分析状态判定 | 187 项自动化测试及 E01 必测项通过 |
-| 2 · 多维联合边界 | 温度、供电和负载联合搜索与热力图 | 能定位 TL431 在低温、高压、轻载的失效组合 |
+| 1 · 可靠性与正确性（✅ 已完成 `2026-12-20`） | 八项缺陷与反例，拆分候选评估和分析状态判定 | 187 项自动化测试及 E01 必测项通过 |
+| 2 · 多维联合边界（✅ 已完成 `2026-12-20`） | 自适应多维最坏工况搜索、安全半径 `α*`、2D 裕量热力图、多条件临界边界曲线与离线 HTML 交互工作台 | 自动定位 TL431 低温/高压/轻载联合失效（47/192）并突破 555 294,912 组合空间（67/80，4,401.67×），215/215 自动化测试通过 |
 | 3 · Pareto 优化 | 比较标称值、采购精度、成本与裕量 | 能解释 10 kΩ ±0.5% 与 ±1% 的取舍 |
 | 4 · 陌生工程 | 用新工程检验解析、对账与模型覆盖 | 记录成功率及拒绝原因 |
 | 5 · 使用体验与性能（建议） | 简化报告复核，记录大批量求解耗时 | 同一输入可复跑并定位差异 |
@@ -332,6 +332,17 @@ L01 的真实厂商调用与 E03 干净安装冒烟仍待执行。测试文件�
 | TL431 稳态均值 | 1.0594 | 1.0131–1.1837 | 1.0764 |
 
 每项固定种子均为 200/200，三个独立批次合计均为 600/600。合并 Cpk 用原始样本重算。另以种子 20261220 对 555 一次抽取 600 个样本，600/600 通过，周期 Cpk 为 0.9700。原审查约 0.99 未注明种子，无法精确复现。抽样结果不能替代最差角验证。
+
+### Phase 2 交付与实测基准（2026-12-20）
+
+Phase 2 在保持原有 `SimSpec`/`AnalysisResult` 100% 向后兼容的基础上新增 `jointAnalysis` 引擎（`src/core/joint-analysis.ts`、`src/analysis/joint-*.ts`、`src/app/joint-runner.ts`、`src/render/joint-charts.ts`、`assets/report/workbench.js`），新增 **28 项自动化测试**（[analysis-joint.test.ts](../tests/unit/analysis-joint.test.ts) 14 项、[joint-multidim.test.ts](../tests/integration/joint-multidim.test.ts) 5 项、[render.test.ts](../tests/unit/render.test.ts) +5 项、[core-contracts.test.ts](../tests/unit/core-contracts.test.ts) +3 项、[report-html.test.ts](../tests/e2e/report-html.test.ts) +1 项），总基线提升至 **32 文件 / 215 项全部通过**。
+
+| 实测案例 | 空间规模 / 扫描配置 | 实测求解次数与加速比 | 验证结果（真实 WASM） |
+|---|---|---|---|
+| **TL431 联合失效自动发现**（`R_TOP=10 kΩ ±1%`） | `3T × 2V × 2L × 2^4 = 192`（12 默认环境角全通过） | **47 / 192**（**`4.09×`**） | 定位 `-20 °C, 9.72 V, R_LOAD=2 kΩ, R_TOP=10.1 kΩ, R_BOT=9.95 kΩ`，`vref-steady-avg = 5.06805 V`（`-3.05 mV`），安全半径 **`α* = 0.9492`**（宽 `0.0078`）；收紧至 `±0.5%` 后 **40 次** 复验 `PASS`（`α* = 1`） |
+| **TL431 多供电临界负载曲线**（全部 3 项限值，`25 °C`） | `supplyScale ∈ {0.92, 1.00, 1.08}` × `R_LOAD ∈ [200, 1000] Ω`（`rtol = 0.002`） | 3 切片全部收敛 | `8.28 V → [448.44, 450.00] Ω`、`9.00 V → [345.31, 346.88] Ω`、`9.72 V → [281.25, 282.81] Ω`（严格落入物理窗口） |
+| **TL431 2D 裕量热力图** | `supplyScale × R_LOAD`（`5×5` 标称背景）+ `T × supplyScale`（`3×3` 最坏容差背景，`R_LOAD=2 kΩ`） | `25 + 9` 格点（`0 unknown`） | 标称 `19/25` 通过、`6/25` 越限（`-1.0170 V`）；最坏容差 `6/9` 通过、`3/9` 越限（最差 `-20 °C, 1.08×`） |
+| **555 呼吸灯全板容差搜索**（全部 5 项限值） | `3T × 3V × 2^15 = 294,912` 组合空间 | **67 / 80**（**`4,401.67×`**） | 锁定 Top-2 器件 **`C5` & `R6`**（`topK=[supplyScale, C5, temperatureC, R6]`），定位 `breathing-period = 2.070 s`（`-0.630 s`），安全半径 **`α* = 0.4336`** |
 
 ### 原七周排期（留档）
 
