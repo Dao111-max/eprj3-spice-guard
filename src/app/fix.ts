@@ -23,6 +23,8 @@ import {
   type FixVerificationMetricDelta,
   type MetricDistributionStats,
   type NetlistReconciliationResult,
+  type ParetoObjective,
+  type ParetoOptimizationSpec,
   type ReportFixComparison,
   type SimSpec,
   type ValidationSummary,
@@ -92,6 +94,9 @@ export interface FixProjectOptions {
   readonly fixMaxNeighbors?: number;
   readonly fixMaxChanges?: number;
   readonly fixMaxEvaluations?: number;
+  readonly pareto?: boolean | ParetoOptimizationSpec;
+  readonly paretoObjective?: ParetoObjective;
+  readonly paretoBudget?: number;
   readonly blockOnFixedPartConflict?: boolean;
   readonly skipReconcile?: boolean;
   readonly requireNgspice?: boolean;
@@ -796,6 +801,9 @@ export async function fixProject(
     ...(options.fixMaxEvaluations !== undefined
       ? { fixMaxEvaluations: options.fixMaxEvaluations }
       : {}),
+    ...(options.pareto !== undefined ? { pareto: options.pareto } : {}),
+    ...(options.paretoObjective !== undefined ? { paretoObjective: options.paretoObjective } : {}),
+    ...(options.paretoBudget !== undefined ? { paretoBudget: options.paretoBudget } : {}),
     ...(options.signal !== undefined ? { signal: options.signal } : {}),
     ...(options.solverFactory !== undefined ? { solverFactory: options.solverFactory } : {}),
   });
@@ -951,6 +959,7 @@ export async function fixProject(
     ...(options.concurrency !== undefined ? { concurrency: options.concurrency } : {}),
     ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
     proposeFixes: false,
+    pareto: false,
     ...(options.signal !== undefined ? { signal: options.signal } : {}),
     ...(options.solverFactory !== undefined ? { solverFactory: options.solverFactory } : {}),
   });

@@ -66,6 +66,15 @@ export {
   type JointRunnerParams,
   type ResolveWorstCaseAxesParams,
 } from "./app/joint-runner.js";
+export {
+  resolveEffectiveParetoSpec,
+  runParetoOptimization,
+  validateParetoCrossReferences,
+  validateParetoOptions,
+  type ParetoOptionValidationInput,
+  type ParetoRunnerParams,
+  type PlanCompileOverrides,
+} from "./app/pareto-runner.js";
 
 // Stage 5 offline single-file HTML report workbench & waveform utilities
 export * from "./render/index.js";

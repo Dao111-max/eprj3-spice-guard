@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { explanationMarkdown, runLlmCommand } from "./llm/cli.js";
 import {
+  PARETO_OBJECTIVES,
   SpiceSimulationError,
   WasmSpiceSolver,
   analyzeProject,
@@ -12,12 +13,15 @@ import {
   findVariable,
   fixProject,
   isLlmProviderName,
+  isParetoObjective,
   probeEdaClient,
   validateProject,
   type AnalysisResult,
   type Diagnostic,
   type EdaDoctorStatus,
   type FixProjectResult,
+  type ParetoObjective,
+  type ParetoOptimizationResult,
   type SpiceSimulationResult,
   type ValidationReport,
 } from "./index.js";
@@ -51,8 +55,8 @@ Usage:
   spice-guard validate <eprj3> [--spec <json>] [--json]
   spice-guard spec <eprj3> --prompt <text> [--provider <id|auto|offline>] [--model <name>] [--base-url <url>] [--strict-online] [--out <sim-spec.json>] [--json]
   spice-guard explain <result.json> [--provider <id|auto|offline>] [--model <name>] [--base-url <url>] [--strict-online] [--out <file.md>] [--json]
-  spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--joint] [--no-joint] [--joint-budget <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>] [--explain] [--provider <id|auto|offline>]
-  spice-guard fix <eprj3> --spec <json> [--out-project <copy>] [--confirm|--yes] [--verify] [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--concurrency <n>] [--strict-part-match] [--skip-reconcile] [--headless] [--timeout <ms>]
+  spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--joint] [--no-joint] [--joint-budget <n>] [--propose-fixes] [--pareto] [--objective <balanced|min-cost|max-margin|min-changes>] [--pareto-budget <n>] [--concurrency <n>] [--timeout <ms>] [--explain] [--provider <id|auto|offline>]
+  spice-guard fix <eprj3> --spec <json> [--out-project <copy>] [--confirm|--yes] [--verify] [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--pareto] [--objective <balanced|min-cost|max-margin|min-changes>] [--pareto-budget <n>] [--concurrency <n>] [--strict-part-match] [--skip-reconcile] [--headless] [--timeout <ms>]
   spice-guard --help | -h
   spice-guard --version | -v`);
 }
@@ -254,6 +258,44 @@ function formatNum(value: number | undefined, digits = 6): string {
   return Number(value.toFixed(digits)).toString();
 }
 
+function printParetoSummaryHuman(pareto: ParetoOptimizationResult): void {
+  console.log(
+    `  Pareto Optimization (${pareto.evaluationMode}, objective=${pareto.preferredObjective}): frontier=${pareto.frontier.length}, feasible=${pareto.feasibleCount}, evaluated=${pareto.evaluatedCandidates}, dominated=${pareto.dominatedCount}, infeasible=${pareto.infeasibleCount}, unknownRejected=${pareto.unknownRejectedCount}${
+      pareto.budgetExhausted ? " [budget-exhausted]" : ""
+    }`
+  );
+  console.log(`    Cost Basis (${pareto.costBasis.model}): ${pareto.costBasis.disclaimer}`);
+  if (pareto.valueOnlyDiagnosis !== undefined) {
+    console.log(`    Value-Only Diagnosis: ${pareto.valueOnlyDiagnosis.summary}`);
+  }
+  for (const sol of pareto.frontier) {
+    const tags = sol.objectiveTags.length > 0 ? sol.objectiveTags.join(",") : "frontier";
+    const changes = sol.changeSet.changes
+      .map((ch) => `${ch.ref}:${ch.originalRaw}->${ch.candidateFormatted}`)
+      .join(", ");
+    const alphaStr =
+      sol.safetyRadiusAlpha !== undefined
+        ? `, alpha=${(sol.safetyRadiusAlpha * 100).toFixed(1)}%`
+        : "";
+    const selMark = pareto.selectedSolutionId === sol.id ? " *SELECTED*" : "";
+    console.log(
+      `    ${sol.label} [${tags}]${selMark}: changes=${sol.changeCount} (${changes}) | upgrades=(tol:${sol.precisionUpgradeCount}, diel:${sol.dielectricUpgradeCount}, tc1:${sol.tc1UpgradeCount}) | bomDelta=+$${sol.estimatedBomDeltaUsd.toFixed(
+        3
+      )} (${sol.relativeCostIndex.toFixed(2)}x) | passRate=${(sol.passRate * 100).toFixed(
+        1
+      )}% | worstMargin=${formatNum(sol.worstMargin)}${alphaStr}`
+    );
+  }
+  if (pareto.frontier.length === 0 && pareto.closestInfeasible !== undefined) {
+    const ci = pareto.closestInfeasible;
+    console.log(
+      `    Closest Infeasible (${ci.label}): passRate=${(ci.passRate * 100).toFixed(
+        1
+      )}%, worstMargin=${formatNum(ci.worstMargin)}, bomDelta=+$${ci.estimatedBomDeltaUsd.toFixed(3)}`
+    );
+  }
+}
+
 function printAnalysisResultHuman(result: AnalysisResult): void {
   const badge =
     result.status === "pass"
@@ -443,6 +485,9 @@ function printAnalysisResultHuman(result: AnalysisResult): void {
         }`
       );
     }
+    if (fp.pareto !== undefined) {
+      printParetoSummaryHuman(fp.pareto);
+    }
   }
 
   if (result.outDir !== undefined) {
@@ -475,7 +520,7 @@ function printAnalysisResultHuman(result: AnalysisResult): void {
 
 async function runAnalyzeCommand(args: string[]): Promise<number> {
   const usageHint =
-    "Usage: spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--joint] [--no-joint] [--joint-budget <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>] [--explain] [--provider <id|auto|offline>]";
+    "Usage: spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--joint] [--no-joint] [--joint-budget <n>] [--propose-fixes] [--pareto] [--objective <balanced|min-cost|max-margin|min-changes>] [--pareto-budget <n>] [--concurrency <n>] [--timeout <ms>] [--explain] [--provider <id|auto|offline>]";
 
   let asJson = false;
   let specPath: string | undefined;
@@ -486,6 +531,9 @@ async function runAnalyzeCommand(args: string[]): Promise<number> {
   let noJointFlag = false;
   let jointBudget: number | undefined;
   let proposeFixesFlag = false;
+  let paretoFlag = false;
+  let paretoObjective: ParetoObjective | undefined;
+  let paretoBudget: number | undefined;
   let explain = false;
   let provider = "offline";
   let concurrency: number | undefined;
@@ -514,6 +562,27 @@ async function runAnalyzeCommand(args: string[]): Promise<number> {
       }
     } else if (token === "--propose-fixes") {
       proposeFixesFlag = true;
+    } else if (token === "--pareto") {
+      paretoFlag = true;
+    } else if (token === "--objective") {
+      const next = args[++i];
+      if (!next || !isParetoObjective(next)) {
+        usageError = `Invalid --objective value (expected one of ${PARETO_OBJECTIVES.join("|")}): ${
+          next ?? "(missing)"
+        }`;
+      } else {
+        paretoObjective = next;
+      }
+    } else if (token === "--pareto-budget") {
+      const next = args[++i];
+      const parsed = next !== undefined ? Number(next) : Number.NaN;
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        usageError = `Invalid --pareto-budget value (expected positive integer >= 1): ${
+          next ?? "(missing)"
+        }`;
+      } else {
+        paretoBudget = parsed;
+      }
     } else if (token === "--explain") {
       explain = true;
     } else if (token === "--provider") {
@@ -665,6 +734,9 @@ async function runAnalyzeCommand(args: string[]): Promise<number> {
     ...(jointFlag ? { jointAnalysis: true } : noJointFlag ? { jointAnalysis: false } : {}),
     ...(jointBudget !== undefined ? { jointBudget } : {}),
     ...(proposeFixesFlag ? { proposeFixes: true } : {}),
+    ...(paretoFlag ? { pareto: true } : {}),
+    ...(paretoObjective !== undefined ? { paretoObjective } : {}),
+    ...(paretoBudget !== undefined ? { paretoBudget } : {}),
     ...(concurrency !== undefined ? { concurrency } : {}),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
   });
@@ -711,6 +783,9 @@ function printFixResultHuman(result: FixProjectResult): void {
         result.fixProposal.failureReason ?? "No feasible candidate found."
       }`
     );
+  }
+  if (result.fixProposal?.pareto !== undefined) {
+    printParetoSummaryHuman(result.fixProposal.pareto);
   }
 
   if (result.writeback !== undefined) {
@@ -777,7 +852,7 @@ function printFixResultHuman(result: FixProjectResult): void {
 
 async function runFixCommand(args: string[]): Promise<number> {
   const usageHint =
-    "Usage: spice-guard fix <eprj3> --spec <json> [--out-project <copy>] [--confirm|--yes] [--verify] [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--concurrency <n>] [--strict-part-match] [--skip-reconcile] [--headless] [--timeout <ms>]";
+    "Usage: spice-guard fix <eprj3> --spec <json> [--out-project <copy>] [--confirm|--yes] [--verify] [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--pareto] [--objective <balanced|min-cost|max-margin|min-changes>] [--pareto-budget <n>] [--concurrency <n>] [--strict-part-match] [--skip-reconcile] [--headless] [--timeout <ms>]";
 
   let asJson = false;
   let specPath: string | undefined;
@@ -787,6 +862,9 @@ async function runFixCommand(args: string[]): Promise<number> {
   let outDir: string | undefined;
   let htmlPath: string | undefined;
   let mcSamples: number | undefined;
+  let paretoFlag = false;
+  let paretoObjective: ParetoObjective | undefined;
+  let paretoBudget: number | undefined;
   let concurrency: number | undefined;
   let timeoutMs: number | undefined;
   let strictPartMatch = false;
@@ -804,6 +882,27 @@ async function runFixCommand(args: string[]): Promise<number> {
       confirm = true;
     } else if (token === "--verify") {
       verify = true;
+    } else if (token === "--pareto") {
+      paretoFlag = true;
+    } else if (token === "--objective") {
+      const next = args[++i];
+      if (!next || !isParetoObjective(next)) {
+        usageError = `Invalid --objective value (expected one of ${PARETO_OBJECTIVES.join("|")}): ${
+          next ?? "(missing)"
+        }`;
+      } else {
+        paretoObjective = next;
+      }
+    } else if (token === "--pareto-budget") {
+      const next = args[++i];
+      const parsed = next !== undefined ? Number(next) : Number.NaN;
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        usageError = `Invalid --pareto-budget value (expected positive integer >= 1): ${
+          next ?? "(missing)"
+        }`;
+      } else {
+        paretoBudget = parsed;
+      }
     } else if (token === "--strict-part-match") {
       strictPartMatch = true;
     } else if (token === "--skip-reconcile") {
@@ -930,6 +1029,9 @@ async function runFixCommand(args: string[]): Promise<number> {
     ...(outDir !== undefined ? { outDir } : {}),
     ...(htmlPath !== undefined ? { htmlPath } : {}),
     ...(mcSamples !== undefined ? { mcSamples } : {}),
+    ...(paretoFlag ? { pareto: true } : {}),
+    ...(paretoObjective !== undefined ? { paretoObjective } : {}),
+    ...(paretoBudget !== undefined ? { paretoBudget } : {}),
     ...(concurrency !== undefined ? { concurrency } : {}),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     ...(strictPartMatch ? { blockOnFixedPartConflict: true } : {}),

@@ -44,6 +44,8 @@ import {
   type LimitMetric,
   type MissingModelTemplate,
   type MonteCarloSummary,
+  type ParetoObjective,
+  type ParetoOptimizationSpec,
   type ParsedQuantity,
   type ProbeWaveformBundle,
   type QuantityUnit,
@@ -66,6 +68,13 @@ import {
   validateJointAnalysisCrossReferences,
   validateJointAnalysisOptions,
 } from "./joint-runner.js";
+import {
+  resolveEffectiveParetoSpec,
+  runParetoOptimization,
+  validateParetoCrossReferences,
+  validateParetoOptions,
+  type PlanCompileOverrides,
+} from "./pareto-runner.js";
 import {
   loadEprj3Manifest,
   parseEprj3Project,
@@ -115,6 +124,9 @@ export interface AnalyzeProjectOptions {
   readonly fixMaxNeighbors?: number;
   readonly fixMaxChanges?: number;
   readonly fixMaxEvaluations?: number;
+  readonly pareto?: boolean | ParetoOptimizationSpec;
+  readonly paretoObjective?: ParetoObjective;
+  readonly paretoBudget?: number;
   readonly signal?: AbortSignal;
   readonly solverFactory?: () => SpiceSolver;
 }
@@ -306,6 +318,9 @@ interface PreflightGateInput {
   readonly fixMaxNeighbors?: number;
   readonly fixMaxChanges?: number;
   readonly fixMaxEvaluations?: number;
+  readonly pareto?: boolean | ParetoOptimizationSpec;
+  readonly paretoObjective?: ParetoObjective;
+  readonly paretoBudget?: number;
   readonly oatPerturbationRatio?: number;
   readonly expandMonteCarlo: boolean;
 }
@@ -333,6 +348,7 @@ type PreflightGateResult =
       readonly cornerExpansion?: Extract<CornerPlanExpansionResult, { ok: true }>;
       readonly mcPlanResult?: Extract<MonteCarloPlanResult, { ok: true }>;
       readonly effectiveJointSpec?: JointAnalysisSpec;
+      readonly effectiveParetoSpec?: ParetoOptimizationSpec;
       readonly concurrency: number;
     };
 
@@ -708,6 +724,14 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
   validatePositiveIntegerOption(input.fixMaxEvaluations, "fixMaxEvaluations", diagnostics);
   validatePositiveIntegerOption(input.jointBudget, "jointBudget", diagnostics);
   const validatedJointOption = validateJointAnalysisOptions(input.jointAnalysis, diagnostics);
+  const validatedParetoOption = validateParetoOptions(
+    {
+      ...(input.pareto !== undefined ? { pareto: input.pareto } : {}),
+      ...(input.paretoObjective !== undefined ? { paretoObjective: input.paretoObjective } : {}),
+      ...(input.paretoBudget !== undefined ? { paretoBudget: input.paretoBudget } : {}),
+    },
+    diagnostics
+  );
 
   if (
     input.timeoutMs !== undefined &&
@@ -907,6 +931,7 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
   let cornerExpansion: Extract<CornerPlanExpansionResult, { ok: true }> | undefined;
   let mcPlanResult: Extract<MonteCarloPlanResult, { ok: true }> | undefined;
   let effectiveJointSpec: JointAnalysisSpec | undefined;
+  let effectiveParetoSpec: ParetoOptimizationSpec | undefined;
 
   if (circuitIr !== undefined) {
     normalizedOverrides = normalizeComponentValueOverrides(
@@ -923,10 +948,32 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
     missingModelTemplates = preflight.missingModelTemplates;
 
     validateW3CrossReferences(effectiveCircuitIr, effectiveSpec, input, diagnostics);
+    const preLoadRef =
+      effectiveSpec !== undefined
+        ? resolveLoadResistorRef(effectiveCircuitIr, effectiveSpec, input.loadRef)
+        : undefined;
     if (effectiveSpec !== undefined && (typeof input.jointAnalysis !== "object" || validatedJointOption !== undefined)) {
-      const preLoadRef = resolveLoadResistorRef(effectiveCircuitIr, effectiveSpec, input.loadRef);
       effectiveJointSpec = resolveEffectiveJointSpec(effectiveSpec, validatedJointOption, effectiveCircuitIr, preLoadRef, input.jointBudget);
       validateJointAnalysisCrossReferences(effectiveCircuitIr, effectiveSpec, effectiveJointSpec, diagnostics, normalizedOverrides);
+    }
+    if (effectiveSpec !== undefined && (typeof input.pareto !== "object" || validatedParetoOption !== undefined)) {
+      effectiveParetoSpec = resolveEffectiveParetoSpec(
+        effectiveSpec,
+        validatedParetoOption,
+        input.paretoObjective,
+        input.paretoBudget,
+        diagnostics
+      );
+      validateParetoCrossReferences(
+        effectiveCircuitIr,
+        effectiveSpec,
+        effectiveParetoSpec,
+        {
+          ...(input.allowedRefs !== undefined ? { allowedRefs: input.allowedRefs } : {}),
+          ...(preLoadRef !== undefined ? { resolvedLoadRef: preLoadRef } : {}),
+        },
+        diagnostics
+      );
     }
 
     if (effectiveSpec !== undefined && !hasErrorDiagnostics(diagnostics)) {
@@ -1016,6 +1063,7 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
     ...(cornerExpansion !== undefined ? { cornerExpansion } : {}),
     ...(mcPlanResult !== undefined ? { mcPlanResult } : {}),
     ...(effectiveJointSpec !== undefined ? { effectiveJointSpec } : {}),
+    ...(effectiveParetoSpec !== undefined ? { effectiveParetoSpec } : {}),
     concurrency: input.concurrency ?? 1,
   };
 }
@@ -1128,8 +1176,12 @@ function isAbortLikeError(error: unknown): boolean {
 
 async function executeSinglePlan(
   ctx: ExecutionContext,
-  plan: SamplePlan
+  plan: SamplePlan,
+  compileOverrides?: PlanCompileOverrides
 ): Promise<CaseEvaluation> {
+  const isolateDiags = compileOverrides?.isolateDiagnostics === true;
+  const diagSink = isolateDiags ? [] : ctx.diagnostics;
+
   if (isRunCancelled(ctx)) {
     recordCancellation(ctx, plan.id);
     return createFailedCaseEvaluation(plan, ctx.effectiveSpec.limits, {
@@ -1146,13 +1198,19 @@ async function executeSinglePlan(
       ctx.baseComponentValueOverrides,
       plan.componentValues
     ),
+    ...(compileOverrides?.componentTc1Overrides !== undefined
+      ? { componentTc1Overrides: compileOverrides.componentTc1Overrides }
+      : {}),
+    ...(compileOverrides?.componentDielectricOverrides !== undefined
+      ? { componentDielectricOverrides: compileOverrides.componentDielectricOverrides }
+      : {}),
     title: `${ctx.circuitIr.project.name} [${plan.id}]`,
   });
 
   if (!compiled.ok || compiled.netlist === undefined) {
     const newDiags = compiled.diagnostics.slice(ctx.preflight.diagnostics.length);
     for (const diag of newDiags) {
-      ctx.diagnostics.push(
+      diagSink.push(
         createDiagnostic({
           code: diag.code,
           severity: diag.severity,
@@ -1202,7 +1260,7 @@ async function executeSinglePlan(
 
     for (const lim of evaluated.limits) {
       if (lim.status === "unknown") {
-        ctx.diagnostics.push(
+        diagSink.push(
           createDiagnostic({
             code: "METRIC_EXTRACTION_FAILED",
             severity: "error",
@@ -1217,7 +1275,9 @@ async function executeSinglePlan(
       }
     }
 
-    ctx.onCaseSolved?.(evaluated, simResult, compiled);
+    if (!isolateDiags) {
+      ctx.onCaseSolved?.(evaluated, simResult, compiled);
+    }
     return evaluated;
   } catch (error: unknown) {
     trackMemory(ctx);
@@ -1227,8 +1287,8 @@ async function executeSinglePlan(
       if (error.code === "CANCELLED" || ctx.signal?.aborted) {
         recordCancellation(ctx, plan.id, message);
       } else if (error.code === "INIT_TIMEOUT" || error.code === "RUN_TIMEOUT") {
-        ctx.hadTimeout = true;
-        ctx.diagnostics.push(
+        if (!isolateDiags) ctx.hadTimeout = true;
+        diagSink.push(
           createDiagnostic({
             code: "SOLVER_TIMEOUT",
             severity: "error",
@@ -1239,7 +1299,7 @@ async function executeSinglePlan(
           })
         );
       } else {
-        ctx.diagnostics.push(
+        diagSink.push(
           createDiagnostic({
             code: "SOLVER_ERROR",
             severity: "error",
@@ -1268,7 +1328,7 @@ async function executeSinglePlan(
       });
     }
 
-    ctx.diagnostics.push(
+    diagSink.push(
       createDiagnostic({
         code: "SOLVER_ERROR",
         severity: "error",
@@ -1288,7 +1348,8 @@ async function executeSinglePlan(
 
 async function runPlansBatch(
   ctx: ExecutionContext,
-  plans: readonly SamplePlan[]
+  plans: readonly SamplePlan[],
+  compileOverrides?: PlanCompileOverrides
 ): Promise<CaseEvaluation[]> {
   const results = new Array<CaseEvaluation | undefined>(plans.length);
   if (plans.length === 0) {
@@ -1308,7 +1369,7 @@ async function runPlansBatch(
         break;
       }
       const plan = plans[index]!;
-      results[index] = await executeSinglePlan(ctx, plan);
+      results[index] = await executeSinglePlan(ctx, plan, compileOverrides);
     }
   };
 
@@ -1710,6 +1771,9 @@ export async function analyzeProject(
     ...(options.fixMaxEvaluations !== undefined
       ? { fixMaxEvaluations: options.fixMaxEvaluations }
       : {}),
+    ...(options.pareto !== undefined ? { pareto: options.pareto } : {}),
+    ...(options.paretoObjective !== undefined ? { paretoObjective: options.paretoObjective } : {}),
+    ...(options.paretoBudget !== undefined ? { paretoBudget: options.paretoBudget } : {}),
     ...(options.oatPerturbationRatio !== undefined
       ? { oatPerturbationRatio: options.oatPerturbationRatio }
       : {}),
@@ -1759,6 +1823,7 @@ export async function analyzeProject(
     cornerExpansion,
     mcPlanResult,
     effectiveJointSpec,
+    effectiveParetoSpec,
     concurrency,
   } = gate;
 
@@ -2156,8 +2221,43 @@ export async function analyzeProject(
       });
     }
 
-    // 6. Optional read-only E24/E96 fix proposals
-    if (options.proposeFixes === true && !isRunCancelled(ctx)) {
+    // 6. Optional read-only Pareto multi-objective optimization or E24/E96 fix proposals
+    if (effectiveParetoSpec !== undefined && !isRunCancelled(ctx)) {
+      fixProposal = await runParetoOptimization({
+        sourceIr: gate.sourceIr,
+        circuitIr,
+        effectiveSpec,
+        paretoSpec: effectiveParetoSpec,
+        nominalPlan,
+        nominal,
+        ...(corners !== undefined ? { corners } : {}),
+        ...(sensitivity.length > 0 ? { sensitivity } : {}),
+        ...(jointAnalysis !== undefined ? { jointAnalysis } : {}),
+        ...(effectiveJointSpec !== undefined ? { effectiveJointSpec } : {}),
+        projectPath,
+        inputDigest: digests.inputDigest,
+        ...(resolvedLoadRef !== undefined ? { resolvedLoadRef } : {}),
+        ...(normalizedOverrides !== undefined
+          ? { baseComponentValueOverrides: normalizedOverrides }
+          : {}),
+        ...(options.allowedRefs !== undefined ? { allowedRefs: options.allowedRefs } : {}),
+        ...(options.fixSeries !== undefined ? { series: options.fixSeries } : {}),
+        ...(options.fixMaxNeighbors !== undefined
+          ? { maxNeighbors: options.fixMaxNeighbors }
+          : {}),
+        ...(options.fixMaxChanges !== undefined ? { maxChanges: options.fixMaxChanges } : {}),
+        ...(options.fixMaxEvaluations !== undefined
+          ? { maxEvaluations: options.fixMaxEvaluations }
+          : {}),
+        ...(options.maxCornerCases !== undefined
+          ? { maxCornerCases: options.maxCornerCases }
+          : {}),
+        runSingle: (plan, overrides) => executeSinglePlan(ctx, plan, overrides),
+        runBatch: (plans, overrides) => runPlansBatch(ctx, plans, overrides),
+        diagnostics,
+        ...(options.signal !== undefined ? { signal: options.signal } : {}),
+      });
+    } else if (options.proposeFixes === true && !isRunCancelled(ctx)) {
       const baselineFailedCornerIds =
         corners !== undefined
           ? corners.cases.filter((c) => c.status !== "pass").map((c) => c.id)
