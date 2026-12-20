@@ -1,4 +1,10 @@
-import { ANALYSIS_STATUSES, type AnalysisResult, type FixProjectResult } from "../core/index.js";
+import {
+  ANALYSIS_STATUSES,
+  isParetoEvaluationMode,
+  isParetoObjective,
+  type AnalysisResult,
+  type FixProjectResult,
+} from "../core/index.js";
 import { deterministicExplainResult, type ExplanationResult } from "./fallback.js";
 import { decodeJson, failureCode, isPrivate, runInfo, selectProvider } from "./online.js";
 import type { LlmProviderConfig } from "./providers/index.js";
@@ -20,6 +26,9 @@ function choices(r: AnalysisResult) {
     boundaryFindings.push("可在临界区间两侧分别复跑，检查失效是否可重复。");
   }
   const fixAdvice = ["建议保留原工程，按同一规格复验候选方案。", "建议复核器件额定值、温度系数与实际可采购精度。"];
+  if (r.fixProposal?.pareto) {
+    fixAdvice.push("建议结合 Pareto 方案的成本增量、精度或介质升级与最差裕量，复核 BOM 料号替换及封装一致性。");
+  }
   return { summary, rootCause, boundaryFindings, fixAdvice };
 }
 
@@ -60,6 +69,8 @@ const system = [
 
 function safeMetric(key: string, value: unknown): boolean {
   if (key === "status" || key === "afterStatus") return ANALYSIS_STATUSES.some(s => s === value);
+  if (key === "pareto.preferredObjective") return isParetoObjective(value);
+  if (key === "pareto.evaluationMode") return isParetoEvaluationMode(value);
   if (key.endsWith(".series")) return value === "E24" || value === "E96";
   if (key.endsWith(".ref")) return typeof value === "string" && /^[\w.+-]{1,64}$/.test(value) && !isPrivate(value);
   return Number.isFinite(value);

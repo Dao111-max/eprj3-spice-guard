@@ -12,10 +12,11 @@ import {
   extractLimitMetric,
   renderHtmlReport,
   type AnalysisResult,
+  type FixProjectResult,
   type ReportPayload,
   type SimSpec,
 } from "../../src/index.js";
-import { createRcLowpassProject } from "../helpers/golden-projects.js";
+import { createDividerLoadProject, createRcLowpassProject } from "../helpers/golden-projects.js";
 
 const THIS_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(THIS_DIR, "..", "..");
@@ -63,6 +64,22 @@ function runCli(args: readonly string[]): {
     ? [DIST_CLI_ENTRY, ...args]
     : ["--import", "tsx", SRC_CLI_ENTRY, ...args];
   const res = spawnSync(process.execPath, cliArgs, {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+  });
+  return {
+    status: res.status,
+    stdout: res.stdout ?? "",
+    stderr: res.stderr ?? "",
+  };
+}
+
+function runSourceCli(args: readonly string[]): {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+} {
+  const res = spawnSync(process.execPath, ["--import", "tsx", SRC_CLI_ENTRY, ...args], {
     cwd: REPO_ROOT,
     encoding: "utf8",
   });
@@ -730,6 +747,355 @@ test("E02 Phase 2 TL431 Joint Analysis: real-WASM offline HTML includes #joint (
         .map((s) => `${s.conditionLabel}:[${s.lowerBound?.toFixed(1)},${s.upperBound?.toFixed(1)}]Ω`)
         .join(" | ")} (${Math.round(performance.now() - t0)} ms)`
     );
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("E02 Phase 3 Sallen-Key Pareto CLI + offline HTML: zero URLs/xmlns, result.json parity, XSS defense, and real embedded workbench.js FakeDOM switching", async () => {
+  const t0 = performance.now();
+  const tempDir = await mkdtemp(join(tmpdir(), "spice-guard-e02-pareto-ac-"));
+  try {
+    const baseAcSpec = JSON.parse(await readFile(CASE2_AC_SPEC, "utf8")) as SimSpec;
+    const { monteCarlo: _mc, boundarySearch: _bs, ...restSpec } = baseAcSpec;
+    const paretoSpec: SimSpec = {
+      ...restSpec,
+      fix: {
+        ...restSpec.fix,
+        pareto: {
+          enabled: true,
+          preferredObjective: "balanced",
+          evaluationMode: "joint-worst-case",
+          allowToleranceUpgrade: true,
+          allowDielectricUpgrade: true,
+          maxChanges: 2,
+          maxEvaluations: 20,
+        },
+      },
+    };
+    const specPath = join(tempDir, "pareto-ac.sim-spec.json");
+    await writeFile(specPath, JSON.stringify(paretoSpec, null, 2), "utf8");
+
+    const outDir = join(tempDir, "out");
+    const standaloneHtmlPath = join(tempDir, "pareto-ac.html");
+
+    const cliRun = runSourceCli([
+      "analyze",
+      CASE2_PROJECT,
+      "--spec",
+      specPath,
+      "--pareto",
+      "--objective",
+      "balanced",
+      "--pareto-budget",
+      "20",
+      "--concurrency",
+      String(CONCURRENCY),
+      "--out",
+      outDir,
+      "--html",
+      standaloneHtmlPath,
+      "--json",
+    ]);
+
+    assert.equal(cliRun.status, 1, `Expected baseline FAIL exit 1, stderr: ${cliRun.stderr}\nstdout: ${cliRun.stdout}`);
+    const cliResult = JSON.parse(cliRun.stdout) as AnalysisResult;
+    const diskResult = JSON.parse(
+      await readFile(join(outDir, "result.json"), "utf8")
+    ) as AnalysisResult;
+
+    const pareto = cliResult.fixProposal?.pareto;
+    assert.ok(pareto, "Expected fixProposal.pareto in CLI JSON output");
+    assert.equal(pareto.preferredObjective, "balanced");
+    assert.ok(pareto.frontier.length >= 2, `Expected >= 2 Pareto frontier solutions, got ${pareto.frontier.length}`);
+    assert.equal(pareto.costBasis.model, "offline-reference-estimate-v1");
+
+    const outHtmlPath = join(outDir, "report.html");
+    assert.equal(existsSync(outHtmlPath), true);
+    assert.equal(existsSync(standaloneHtmlPath), true);
+    const html = await readFile(outHtmlPath, "utf8");
+    const standaloneHtml = await readFile(standaloneHtmlPath, "utf8");
+
+    // 1. Offline / zero-URL / strictly 2-script / no-xmlns assertions
+    assertZeroExternalResources(html, "Phase 3 Pareto out/report.html");
+    assertZeroExternalResources(standaloneHtml, "Phase 3 Pareto standalone HTML");
+    assert.equal(/xmlns\s*=/i.test(html), false, "Inline SVGs must omit xmlns attribute");
+
+    // 2. Dynamic section layout (#pareto = 5, #artifacts = 6)
+    const sectionIds = [...html.matchAll(/<section id="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(sectionIds, ["overview", "waveforms", "montecarlo", "sensitivity", "pareto", "artifacts"]);
+    assert.ok(html.includes('<a href="#pareto">5. 多目标 Pareto 权衡</a>'));
+    assert.ok(html.includes('<a href="#artifacts">6. ChangeSet & .cir</a>'));
+    assert.ok(html.includes("离线参考成本基准声明"));
+    assert.ok(html.includes("y = 0 越限红线"));
+
+    // 3. Exact deep equality between HTML embedded payload and result.json
+    const embeddedPayload = extractEmbeddedPayload(html);
+    assert.deepEqual(embeddedPayload.fixProposal?.pareto, cliResult.fixProposal?.pareto);
+    assert.deepEqual(embeddedPayload.fixProposal?.pareto, diskResult.fixProposal?.pareto);
+
+    // 4. XSS defense on real Pareto result
+    const xssScript = "<script>alert(1)</script>";
+    const xssImg = '<img src=x onerror="alert(2)">';
+    const xssBreakout = '</script><script>alert("pareto-e2e-xss")</script>';
+    const xssResult: AnalysisResult = {
+      ...cliResult,
+      fixProposal: {
+        ...cliResult.fixProposal!,
+        pareto: {
+          ...pareto,
+          costBasis: { ...pareto.costBasis, disclaimer: `${pareto.costBasis.disclaimer} ${xssScript} ${xssBreakout}` },
+          frontier: pareto.frontier.map((sol) => ({
+            ...sol,
+            label: `${sol.label}_${xssImg}`,
+            tradeoffNotes: [...sol.tradeoffNotes, `Note ${xssScript}`],
+          })),
+        },
+      },
+    };
+    const xssHtml = renderHtmlReport(xssResult);
+    assertZeroExternalResources(xssHtml, "Phase 3 Pareto XSS HTML");
+    assert.equal(xssHtml.includes(xssScript), false);
+    assert.equal(xssHtml.includes("<img"), false);
+    assert.equal(xssHtml.includes(xssBreakout), false);
+    assert.ok(xssHtml.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+    assert.deepEqual(extractEmbeddedPayload(xssHtml).fixProposal?.pareto, xssResult.fixProposal?.pareto);
+
+    // 5. Hydrate the REAL embedded workbench.js in node:vm FakeDOM and switch frontier solutions
+    const { runInNewContext } = await import("node:vm");
+    const jsonMatch =
+      /<script id="spice-guard-report-data" type="application\/json">([\s\S]*?)<\/script>/.exec(html);
+    assert.ok(jsonMatch && jsonMatch[1]);
+    const scriptMatches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    assert.equal(scriptMatches.length, 1);
+    const embeddedWorkbenchJs = scriptMatches[0]![1]!;
+
+    class FakeEl {
+      public tag: string;
+      public namespaceURI: string | null = null;
+      public attrs = new Map<string, string>();
+      public style: Record<string, string> = {};
+      public className = "";
+      public textContent = "";
+      public value = "0";
+      public checked = true;
+      public children: FakeEl[] = [];
+      public listeners = new Map<string, Array<(ev: unknown) => void>>();
+      public activeClasses = new Set<string>();
+      public classList = {
+        toggle: (cls: string, on?: boolean) => {
+          const onFlag = on === undefined ? !this.activeClasses.has(cls) : !!on;
+          if (onFlag) this.activeClasses.add(cls);
+          else this.activeClasses.delete(cls);
+        },
+      };
+      public constructor(tag: string, ns: string | null = null) {
+        this.tag = tag;
+        this.namespaceURI = ns;
+      }
+      public get firstChild(): FakeEl | null {
+        return this.children[0] ?? null;
+      }
+      public appendChild(child: FakeEl): FakeEl {
+        this.children.push(child);
+        return child;
+      }
+      public removeChild(child: FakeEl): FakeEl {
+        const idx = this.children.indexOf(child);
+        if (idx >= 0) this.children.splice(idx, 1);
+        return child;
+      }
+      public setAttribute(k: string, v: string): void {
+        this.attrs.set(k, v);
+      }
+      public getAttribute(k: string): string | null {
+        return this.attrs.get(k) ?? null;
+      }
+      public addEventListener(evt: string, fn: (ev: unknown) => void): void {
+        const arr = this.listeners.get(evt) ?? [];
+        arr.push(fn);
+        this.listeners.set(evt, arr);
+      }
+      public dispatch(evt: string, payload: unknown = {}): void {
+        for (const fn of this.listeners.get(evt) ?? []) fn(payload);
+      }
+    }
+
+    const collectText = (el: FakeEl): string =>
+      el.textContent + el.children.map(collectText).join(" ");
+
+    const byId = new Map<string, FakeEl>();
+    const reg = (id: string, tag: string): FakeEl => {
+      const el = new FakeEl(tag);
+      byId.set(id, el);
+      return el;
+    };
+    reg("spice-guard-report-data", "script").textContent = jsonMatch[1];
+    const paretoChart = reg("sg-pareto-chart", "div");
+    const paretoReadout = reg("sg-pareto-readout", "div");
+    const paretoDetailMeta = reg("sg-pareto-detail-meta", "div");
+    const paretoTbody = reg("sg-pareto-changeset-body", "tbody");
+
+    const selectEls: FakeEl[] = [];
+    for (const sol of pareto.frontier) {
+      const btn = new FakeEl("button");
+      btn.setAttribute("data-pareto-select", sol.id);
+      btn.setAttribute("data-pareto-role", "btn");
+      const row = new FakeEl("tr");
+      row.setAttribute("data-pareto-select", sol.id);
+      row.setAttribute("data-pareto-role", "row");
+      selectEls.push(btn, row);
+    }
+    const axCost = new FakeEl("button");
+    axCost.setAttribute("data-pareto-axes", "cost-margin");
+    const axChanges = new FakeEl("button");
+    axChanges.setAttribute("data-pareto-axes", "changes-margin");
+    const initialSvg = new FakeEl("svg", "svg-ns-token");
+
+    runInNewContext(embeddedWorkbenchJs, {
+      document: {
+        body: new FakeEl("body"),
+        getElementById: (id: string) => byId.get(id) ?? null,
+        querySelector: (sel: string) => (sel === "svg" ? initialSvg : null),
+        querySelectorAll: (sel: string) =>
+          sel === "[data-pareto-select]"
+            ? selectEls
+            : sel === "[data-pareto-axes]"
+              ? [axCost, axChanges]
+              : [],
+        createElement: (tag: string) => new FakeEl(tag),
+        createElementNS: (ns: string, tag: string) => new FakeEl(tag, ns),
+      },
+    });
+
+    const pSvg = paretoChart.children[0]!;
+    assert.equal(pSvg.tag, "svg");
+    assert.equal(pSvg.namespaceURI, "svg-ns-token");
+
+    // Click scatter point for first frontier solution and verify ChangeSet & BOM preview update
+    const sol0 = pareto.frontier[0]!;
+    const solLast = pareto.frontier[pareto.frontier.length - 1]!;
+    const hit0 = pSvg.children.find(
+      (c) => c.getAttribute("class") === "sg-pareto-point-hit" && c.getAttribute("data-pareto-id") === sol0.id
+    );
+    assert.ok(hit0, "Expected scatter hit circle for frontier[0]");
+    hit0.dispatch("mouseenter");
+    assert.ok(collectText(paretoReadout).includes(sol0.label));
+    hit0.dispatch("click");
+    assert.ok(collectText(paretoDetailMeta).includes(sol0.label));
+    assert.ok(collectText(paretoTbody).includes(sol0.changeSet.changes[0]!.ref));
+
+    // Click table row for last frontier solution and verify sync
+    const rowLast = selectEls.find(
+      (el) => el.getAttribute("data-pareto-select") === solLast.id && el.getAttribute("data-pareto-role") === "row"
+    );
+    assert.ok(rowLast);
+    rowLast.dispatch("click");
+    assert.equal(rowLast.activeClasses.has("sg-pareto-row-active"), true);
+    assert.ok(collectText(paretoDetailMeta).includes(solLast.label));
+    assert.ok(collectText(paretoTbody).includes(solLast.changeSet.changes[0]!.candidateFormatted));
+
+    // Switch axis projection to changes-margin
+    axChanges.dispatch("click");
+    assert.ok(collectText(paretoChart.children[0]!).includes("改动器件件数"));
+
+    console.log(
+      `[E02 Phase 3 Pareto HTML] frontier=${pareto.frontier.length}, evaluated=${pareto.evaluatedCandidates}, selected=${pareto.selectedSolutionId} (${Math.round(
+        performance.now() - t0
+      )} ms)`
+    );
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("E02 Phase 3 CLI Pareto flags: invalid/orphan options fail closed (exit 2, solverCalls=0), default mode keeps 5-section compatibility, and fix --pareto --objective works", async () => {
+  const tempDir = await mkdtemp(join(tmpdir(), "spice-guard-e02-pareto-cli-"));
+  try {
+    const projectDir = join(tempDir, "divider-project");
+    const fixture = await createDividerLoadProject(projectDir);
+
+    // 1. Invalid --objective / --pareto-budget and orphan options -> exit 2, solverCalls === 0
+    for (const badArgs of [
+      ["analyze", fixture.manifestPath, "--spec", fixture.specPath, "--pareto", "--objective", "bogus", "--json"],
+      ["analyze", fixture.manifestPath, "--spec", fixture.specPath, "--pareto", "--pareto-budget", "0", "--json"],
+      ["analyze", fixture.manifestPath, "--spec", fixture.specPath, "--objective", "min-cost", "--json"],
+      ["analyze", fixture.manifestPath, "--spec", fixture.specPath, "--pareto-budget", "5", "--json"],
+      ["fix", fixture.manifestPath, "--spec", fixture.specPath, "--pareto", "--objective", "bogus", "--json"],
+      ["fix", fixture.manifestPath, "--spec", fixture.specPath, "--pareto", "--pareto-budget", "-2", "--json"],
+      ["fix", fixture.manifestPath, "--spec", fixture.specPath, "--objective", "min-cost", "--json"],
+    ]) {
+      const res = runSourceCli(badArgs);
+      assert.equal(res.status, 2, `Expected exit 2 for [${badArgs.join(" ")}], got ${res.status}: ${res.stdout}\n${res.stderr}`);
+      const parsed = JSON.parse(res.stdout) as { status: string; exitCode: number; solverCalls: number };
+      assert.equal(parsed.status, "invalid");
+      assert.equal(parsed.exitCode, 2);
+      assert.equal(parsed.solverCalls, 0);
+    }
+
+    // 2. Default analyze WITHOUT --pareto keeps exact 5-section layout and omits fixProposal.pareto
+    const defaultHtmlPath = join(tempDir, "default-no-pareto.html");
+    const defaultRun = runSourceCli([
+      "analyze",
+      fixture.manifestPath,
+      "--spec",
+      fixture.specPath,
+      "--propose-fixes",
+      "--html",
+      defaultHtmlPath,
+      "--json",
+    ]);
+    assert.equal(defaultRun.status, 1);
+    const defaultRes = JSON.parse(defaultRun.stdout) as AnalysisResult;
+    assert.equal(defaultRes.fixProposal?.pareto, undefined);
+    const defaultHtml = await readFile(defaultHtmlPath, "utf8");
+    assertZeroExternalResources(defaultHtml, "Default no-pareto HTML");
+    assert.deepEqual(
+      [...defaultHtml.matchAll(/<section id="([^"]+)"/g)].map((m) => m[1]),
+      ["overview", "waveforms", "montecarlo", "sensitivity", "artifacts"]
+    );
+    assert.equal(defaultHtml.includes('id="pareto"'), false);
+
+    // 3. `spice-guard fix --pareto --objective min-cost --pareto-budget 8 --html` preview + human mode
+    const fixHtmlPath = join(tempDir, "fix-pareto.html");
+    const fixRun = runSourceCli([
+      "fix",
+      fixture.manifestPath,
+      "--spec",
+      fixture.specPath,
+      "--pareto",
+      "--objective",
+      "min-cost",
+      "--pareto-budget",
+      "8",
+      "--html",
+      fixHtmlPath,
+      "--json",
+    ]);
+    assert.equal(fixRun.status, 0, `fix --pareto failed: ${fixRun.stderr}\n${fixRun.stdout}`);
+    const fixRes = JSON.parse(fixRun.stdout) as FixProjectResult;
+    assert.ok(fixRes.fixProposal?.pareto, "Expected fixProposal.pareto on fix --pareto");
+    assert.equal(fixRes.fixProposal.pareto.preferredObjective, "min-cost");
+    assert.ok(fixRes.fixProposal.pareto.frontier.length >= 1);
+    const fixHtml = await readFile(fixHtmlPath, "utf8");
+    assertZeroExternalResources(fixHtml, "CLI fix --pareto HTML");
+    assert.equal(/xmlns\s*=/i.test(fixHtml), false);
+    assert.ok(fixHtml.includes('id="pareto"'));
+
+    const humanFix = runSourceCli([
+      "fix",
+      fixture.manifestPath,
+      "--spec",
+      fixture.specPath,
+      "--pareto",
+      "--objective",
+      "min-cost",
+      "--pareto-budget",
+      "6",
+    ]);
+    assert.equal(humanFix.status, 0);
+    assert.match(humanFix.stdout, /Pareto Optimization/);
+    assert.match(humanFix.stdout, /offline-reference-estimate-v1/);
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }

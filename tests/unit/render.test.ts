@@ -10,6 +10,7 @@ import type {
   JointAnalysisResult,
   JointHeatmapResult,
   JointWorstCaseSearchResult,
+  ParetoOptimizationResult,
   SamplePlan,
 } from "../../src/core/index.js";
 import {
@@ -20,12 +21,15 @@ import {
   escapeHtml,
   extractProbeTrace,
   hasJointAnalysisContent,
+  hasParetoContent,
   loadReportAsset,
   renderConditionalBoundarySvg,
   renderHtmlReport,
   renderJointAnalysisSection,
   renderJointHeatmapSvg,
   renderJointWorstCaseBlock,
+  renderParetoScatterSvg,
+  renderParetoSection,
   resolveReportAssetsDir,
   serializeJsonForScript,
   writeHtmlReport,
@@ -1809,4 +1813,656 @@ test("joint analysis fixes: worstCell unit fallback, single mostRestrictiveSlice
   const hydCbSvg = cbChart.children[0]!;
   const mrLabels = hydCbSvg.children.filter((c) => c.tag === "text" && c.textContent === "最严苛");
   assert.equal(mrLabels.length, 1, "Hydrated boundary chart must highlight strictly 1 most-restrictive slice");
+});
+
+function makeSampleParetoResult(): ParetoOptimizationResult {
+  const solA = {
+    id: "pareto-sol-a",
+    label: "方案 A",
+    objectiveTags: ["min-cost", "min-changes"] as const,
+    passesAll: true,
+    passRate: 1,
+    passedCases: 192,
+    totalCases: 192,
+    worstMargin: 0.018,
+    worstLimitId: "vref-steady-avg",
+    safetyRadiusAlpha: 1,
+    changeCount: 1,
+    precisionUpgradeCount: 1,
+    dielectricUpgradeCount: 0,
+    tc1UpgradeCount: 1,
+    totalRelativeChange: 0.0196,
+    estimatedBomDeltaUsd: 0.012,
+    relativeCostIndex: 1.24,
+    tradeoffNotes: ["仅升级 R_TOP 阻值与 ±0.5% 精度，成本最低"],
+    upgrades: [
+      {
+        ref: "R_TOP",
+        valueChanged: true,
+        toleranceUpgraded: true,
+        dielectricUpgraded: false,
+        tc1Upgraded: true,
+        tc1UpgradeSource: "coupled-with-precision" as const,
+        originalTolerance: 0.01,
+        candidateTolerance: 0.005,
+        originalTc1Ppm: 100,
+        candidateTc1Ppm: 50,
+        originalEstimatedUnitUsd: 0.005,
+        candidateEstimatedUnitUsd: 0.017,
+        deltaUnitUsd: 0.012,
+      },
+    ],
+    changeSet: {
+      schemaVersion: 1 as const,
+      id: "chg-pareto-a",
+      projectPath: "demo/tl431.eprj3",
+      inputDigest: "dig-a",
+      generatedAt: "2026-12-20T00:00:00Z",
+      bomActionRequired: true,
+      readOnlyPreview: true as const,
+      changes: [
+        {
+          ref: "R_TOP",
+          uniqueId: "gge10",
+          property: "Value" as const,
+          originalValue: 10200,
+          originalRaw: "10.2kΩ",
+          candidateValue: 10000,
+          candidateFormatted: "10 kΩ",
+          series: "E96" as const,
+          relativeChange: -0.0196,
+          unit: "ohm" as const,
+          bomActionRequired: true,
+          bomTarget: {
+            targetValue: 10000,
+            unit: "ohm" as const,
+            originalTolerance: 0.01,
+            recommendedTolerance: 0.005,
+            footprint: "R0603",
+            tc1Ppm: 50,
+            lcscPart: "C25804",
+            manufacturerPart: "0603WAF1022T5E",
+          },
+        },
+      ],
+    },
+  };
+
+  const solB = {
+    id: "pareto-sol-b",
+    label: "方案 B",
+    objectiveTags: ["balanced"] as const,
+    passesAll: true,
+    passRate: 1,
+    passedCases: 192,
+    totalCases: 192,
+    worstMargin: 0.036,
+    worstLimitId: "vref-steady-avg",
+    safetyRadiusAlpha: 1,
+    changeCount: 1,
+    precisionUpgradeCount: 1,
+    dielectricUpgradeCount: 0,
+    tc1UpgradeCount: 1,
+    totalRelativeChange: 0.0196,
+    estimatedBomDeltaUsd: 0.028,
+    relativeCostIndex: 1.56,
+    tradeoffNotes: ["膝点均衡方案：R_TOP 升级 ±0.1% 25ppm，裕量翻倍"],
+    upgrades: [
+      {
+        ref: "R_TOP",
+        valueChanged: true,
+        toleranceUpgraded: true,
+        dielectricUpgraded: false,
+        tc1Upgraded: true,
+        tc1UpgradeSource: "coupled-with-precision" as const,
+        originalTolerance: 0.01,
+        candidateTolerance: 0.001,
+        originalTc1Ppm: 100,
+        candidateTc1Ppm: 25,
+        originalEstimatedUnitUsd: 0.005,
+        candidateEstimatedUnitUsd: 0.033,
+        deltaUnitUsd: 0.028,
+      },
+    ],
+    changeSet: {
+      schemaVersion: 1 as const,
+      id: "chg-pareto-b",
+      projectPath: "demo/tl431.eprj3",
+      inputDigest: "dig-b",
+      generatedAt: "2026-12-20T00:00:00Z",
+      bomActionRequired: true,
+      readOnlyPreview: true as const,
+      changes: [
+        {
+          ref: "R_TOP",
+          uniqueId: "gge10",
+          property: "Value" as const,
+          originalValue: 10200,
+          originalRaw: "10.2kΩ",
+          candidateValue: 10000,
+          candidateFormatted: "10 kΩ",
+          series: "E96" as const,
+          relativeChange: -0.0196,
+          unit: "ohm" as const,
+          bomActionRequired: true,
+          bomTarget: {
+            targetValue: 10000,
+            unit: "ohm" as const,
+            originalTolerance: 0.01,
+            recommendedTolerance: 0.001,
+            footprint: "R0603",
+            tc1Ppm: 25,
+            lcscPart: "C25804",
+            manufacturerPart: "0603WAF1022T5E",
+          },
+        },
+      ],
+    },
+  };
+
+  const solC = {
+    id: "pareto-sol-c",
+    label: "方案 C",
+    objectiveTags: ["max-margin", "max-yield"] as const,
+    passesAll: true,
+    passRate: 1,
+    passedCases: 192,
+    totalCases: 192,
+    worstMargin: 0.052,
+    worstLimitId: "vref-steady-avg",
+    safetyRadiusAlpha: 1,
+    changeCount: 2,
+    precisionUpgradeCount: 1,
+    dielectricUpgradeCount: 1,
+    tc1UpgradeCount: 1,
+    totalRelativeChange: 0.025,
+    estimatedBomDeltaUsd: 0.055,
+    relativeCostIndex: 2.1,
+    tradeoffNotes: ["R_TOP ±0.1% 25ppm + C_REF 升级 C0G ±5%，最差裕量最大"],
+    upgrades: [
+      ...solB.upgrades,
+      {
+        ref: "C_REF",
+        valueChanged: false,
+        toleranceUpgraded: true,
+        dielectricUpgraded: true,
+        tc1Upgraded: false,
+        tc1UpgradeSource: "none" as const,
+        originalTolerance: 0.1,
+        candidateTolerance: 0.05,
+        originalDielectric: "X7R" as const,
+        candidateDielectric: "C0G" as const,
+        originalEstimatedUnitUsd: 0.008,
+        candidateEstimatedUnitUsd: 0.035,
+        deltaUnitUsd: 0.027,
+      },
+    ],
+    changeSet: {
+      schemaVersion: 1 as const,
+      id: "chg-pareto-c",
+      projectPath: "demo/tl431.eprj3",
+      inputDigest: "dig-c",
+      generatedAt: "2026-12-20T00:00:00Z",
+      bomActionRequired: true,
+      readOnlyPreview: true as const,
+      changes: [
+        ...solB.changeSet.changes,
+        {
+          ref: "C_REF",
+          uniqueId: "gge14",
+          property: "Value" as const,
+          originalValue: 1e-8,
+          originalRaw: "10nF",
+          candidateValue: 1e-8,
+          candidateFormatted: "10 nF",
+          series: "E24" as const,
+          relativeChange: 0,
+          unit: "F" as const,
+          bomActionRequired: true,
+          bomTarget: {
+            targetValue: 1e-8,
+            unit: "F" as const,
+            originalTolerance: 0.1,
+            recommendedTolerance: 0.05,
+            footprint: "C0603",
+            dielectric: "C0G",
+          },
+        },
+      ],
+    },
+  };
+
+  return {
+    schemaVersion: 1,
+    evaluationMode: "joint-worst-case",
+    preferredObjective: "balanced",
+    costBasis: {
+      model: "offline-reference-estimate-v1",
+      currency: "USD",
+      disclaimer: "离线参考估算单价模型，仅供方案相对权衡，非实时电商报价。",
+      customOverridesApplied: false,
+    },
+    evaluatedCandidates: 8,
+    feasibleCount: 4,
+    dominatedCount: 1,
+    infeasibleCount: 3,
+    unknownRejectedCount: 0,
+    budgetExhausted: false,
+    frontier: [solA, solB, solC],
+    allCandidates: [
+      {
+        id: "cand-val-only",
+        status: "infeasible",
+        summary: "仅改 R_TOP=10kΩ 维持 ±1%",
+        passesAll: false,
+        passRate: 0.875,
+        worstMargin: -0.015,
+        safetyRadiusAlpha: 0.72,
+        changeCount: 1,
+        precisionUpgradeCount: 0,
+        dielectricUpgradeCount: 0,
+        tc1UpgradeCount: 0,
+        estimatedBomDeltaUsd: 0,
+        relativeCostIndex: 1,
+        valueOnly: true,
+        rejectionReason: "联合最坏角越限 -15 mV",
+      },
+      {
+        id: "cand-dom",
+        status: "dominated",
+        dominatedBy: "pareto-sol-b",
+        summary: "R_TOP=10kΩ ±0.1% + R_BOT ±1%",
+        passesAll: true,
+        passRate: 1,
+        worstMargin: 0.032,
+        safetyRadiusAlpha: 1,
+        changeCount: 2,
+        precisionUpgradeCount: 1,
+        dielectricUpgradeCount: 0,
+        tc1UpgradeCount: 1,
+        estimatedBomDeltaUsd: 0.04,
+        relativeCostIndex: 1.8,
+        valueOnly: false,
+      },
+      {
+        id: solA.id,
+        status: "frontier",
+        label: solA.label,
+        summary: "R_TOP 10kΩ ±0.5% 50ppm",
+        objectiveTags: solA.objectiveTags,
+        passesAll: true,
+        passRate: 1,
+        worstMargin: solA.worstMargin,
+        safetyRadiusAlpha: 1,
+        changeCount: 1,
+        precisionUpgradeCount: 1,
+        dielectricUpgradeCount: 0,
+        tc1UpgradeCount: 1,
+        estimatedBomDeltaUsd: solA.estimatedBomDeltaUsd,
+        relativeCostIndex: solA.relativeCostIndex,
+        valueOnly: false,
+      },
+      {
+        id: solB.id,
+        status: "frontier",
+        label: solB.label,
+        summary: "R_TOP 10kΩ ±0.1% 25ppm",
+        objectiveTags: solB.objectiveTags,
+        passesAll: true,
+        passRate: 1,
+        worstMargin: solB.worstMargin,
+        safetyRadiusAlpha: 1,
+        changeCount: 1,
+        precisionUpgradeCount: 1,
+        dielectricUpgradeCount: 0,
+        tc1UpgradeCount: 1,
+        estimatedBomDeltaUsd: solB.estimatedBomDeltaUsd,
+        relativeCostIndex: solB.relativeCostIndex,
+        valueOnly: false,
+      },
+      {
+        id: solC.id,
+        status: "frontier",
+        label: solC.label,
+        summary: "R_TOP ±0.1% + C_REF C0G ±5%",
+        objectiveTags: solC.objectiveTags,
+        passesAll: true,
+        passRate: 1,
+        worstMargin: solC.worstMargin,
+        safetyRadiusAlpha: 1,
+        changeCount: 2,
+        precisionUpgradeCount: 1,
+        dielectricUpgradeCount: 1,
+        tc1UpgradeCount: 1,
+        estimatedBomDeltaUsd: solC.estimatedBomDeltaUsd,
+        relativeCostIndex: solC.relativeCostIndex,
+        valueOnly: false,
+      },
+    ],
+    recommendedByObjective: {
+      "min-cost": solA.id,
+      "min-changes": solA.id,
+      balanced: solB.id,
+      "max-margin": solC.id,
+      "max-yield": solC.id,
+    },
+    selectedSolutionId: solB.id,
+    baselineReference: {
+      passesAll: false,
+      passRate: 0.75,
+      worstMargin: -0.028,
+      safetyRadiusAlpha: 0.55,
+      estimatedBomDeltaUsd: 0,
+      relativeCostIndex: 1,
+      baselineComponentGroupUsd: 0.05,
+    },
+    valueOnlyDiagnosis: {
+      evaluatedValueOnlyCount: 3,
+      feasibleValueOnlyCount: 0,
+      bestValueOnlyPassRate: 0.875,
+      bestValueOnlyWorstMargin: -0.015,
+      bestValueOnlySummary: "R_TOP=10kΩ ±1% 仍越限 -15 mV",
+      requiresSpecUpgradeOrMultiChange: true,
+      summary: "维持原 ±1% 精度仅调整阻值无法在全部联合角达标，需升级精度或协同改动。",
+    },
+  };
+}
+
+test("Pareto SSR renders scatter SVG, A/B/C tradeoff table, BOM preview, dynamic 6/7 section numbering, zero URLs/xmlns, and XSS defense", async () => {
+  const pareto = makeSampleParetoResult();
+  assert.equal(hasParetoContent(undefined), false);
+  assert.equal(hasParetoContent(pareto), true);
+
+  // Source file pareto-charts.ts itself contains ZERO http(s):// URLs
+  const paretoChartsSrc = await readFile(
+    join(resolveReportAssetsDir(), "..", "..", "src", "render", "pareto-charts.ts"),
+    "utf8"
+  );
+  assert.equal(/https?:\/\//i.test(paretoChartsSrc), false, "pareto-charts.ts must contain ZERO http(s):// URLs");
+
+  const withParetoOnly: AnalysisResult = {
+    ...makeBaseResult(undefined),
+    fixProposal: {
+      feasible: true,
+      series: "E96",
+      evaluatedCandidates: 8,
+      allowedRefs: ["R_TOP", "C_REF"],
+      candidates: [],
+      pareto,
+      readOnlyGuaranteed: true,
+    },
+  };
+  const htmlPareto = renderHtmlReport(withParetoOnly);
+  assert.equal(/https?:\/\//i.test(htmlPareto), false);
+  assert.equal(/xmlns\s*=/i.test(htmlPareto), false);
+  assert.equal((htmlPareto.match(/<script\b/gi) ?? []).length, 2);
+  assert.equal((htmlPareto.match(/<\/script>/gi) ?? []).length, 2);
+  assert.deepEqual(
+    [...htmlPareto.matchAll(/<section id="([^"]+)"/g)].map((m) => m[1]),
+    ["overview", "waveforms", "montecarlo", "sensitivity", "pareto", "artifacts"]
+  );
+  assert.ok(htmlPareto.includes('<a href="#pareto">5. 多目标 Pareto 权衡</a>'));
+  assert.ok(htmlPareto.includes('<a href="#artifacts">6. ChangeSet & .cir</a>'));
+  assert.ok(htmlPareto.includes("offline-reference-estimate-v1"));
+  assert.ok(htmlPareto.includes("维持原 ±1% 精度仅调整阻值无法在全部联合角达标"));
+  assert.ok(htmlPareto.includes('text-anchor="start" font-size="9.5" font-weight="bold" fill="#dc2626">y = 0 越限红线</text>'));
+  assert.ok(htmlPareto.includes("方案 A") && htmlPareto.includes("方案 B") && htmlPareto.includes("方案 C"));
+  assert.ok(htmlPareto.includes("+$0.0280"));
+  assert.ok(htmlPareto.includes("+$0.0120"));
+  assert.ok(htmlPareto.includes("$0.0500"));
+  assert.ok(htmlPareto.includes("同步替换 BOM 料号"));
+
+  // Joint + Pareto -> 7 sections (#joint=5, #pareto=6, #artifacts=7)
+  const withJointAndPareto: AnalysisResult = {
+    ...withParetoOnly,
+    jointAnalysis: makeSampleJointAnalysis(),
+  };
+  const htmlBoth = renderHtmlReport(withJointAndPareto);
+  assert.deepEqual(
+    [...htmlBoth.matchAll(/<section id="([^"]+)"/g)].map((m) => m[1]),
+    ["overview", "waveforms", "montecarlo", "sensitivity", "joint", "pareto", "artifacts"]
+  );
+  assert.ok(htmlBoth.includes('<a href="#joint">5. 多维极限边界</a>'));
+  assert.ok(htmlBoth.includes('<a href="#pareto">6. 多目标 Pareto 权衡</a>'));
+  assert.ok(htmlBoth.includes('<a href="#artifacts">7. ChangeSet & .cir</a>'));
+
+  // Alternate projection mode (changes-margin)
+  const changesSvg = renderParetoScatterSvg(pareto, { axisMode: "changes-margin", selectedId: "pareto-sol-c" });
+  assert.equal(/xmlns\s*=/i.test(changesSvg), false);
+  assert.ok(changesSvg.includes("改动器件件数"));
+
+  // XSS injection defense across Pareto strings
+  const xssScript = "<script>alert(1)</script>";
+  const xssImg = '<img src=x onerror="alert(2)">';
+  const xssBreakout = '</script><script>alert("pareto-xss")</script>';
+  const poisonedPareto: ParetoOptimizationResult = {
+    ...pareto,
+    costBasis: { ...pareto.costBasis, disclaimer: `Ref ${xssScript} ${xssBreakout}` },
+    valueOnlyDiagnosis: { ...pareto.valueOnlyDiagnosis!, summary: `Diag ${xssImg}` },
+    frontier: pareto.frontier.map((s) => ({
+      ...s,
+      label: `${s.label}_${xssImg}`,
+      tradeoffNotes: [`Note ${xssScript} ${xssBreakout}`],
+      changeSet: {
+        ...s.changeSet,
+        changes: s.changeSet.changes.map((c) => ({
+          ...c,
+          ref: `${c.ref}_${xssImg}`,
+          originalRaw: `${c.originalRaw}_${xssBreakout}`,
+          candidateFormatted: `${c.candidateFormatted}_${xssScript}`,
+          ...(c.bomTarget
+            ? {
+                bomTarget: {
+                  ...c.bomTarget,
+                  lcscPart: `C999_${xssScript}`,
+                  manufacturerPart: `MPN_${xssImg}`,
+                  footprint: `FP_${xssBreakout}`,
+                },
+              }
+            : {}),
+        })),
+      },
+    })),
+  };
+  const sectionHtml = renderParetoSection(poisonedPareto, 5);
+  assert.equal(sectionHtml.includes("<script"), false);
+  assert.equal(sectionHtml.includes("<img"), false);
+  assert.ok(sectionHtml.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+  assert.ok(sectionHtml.includes("&lt;img src=x onerror="));
+
+  const fullPoisonHtml = renderHtmlReport({
+    ...withParetoOnly,
+    fixProposal: { ...withParetoOnly.fixProposal!, pareto: poisonedPareto },
+  });
+  assert.equal(/https?:\/\//i.test(fullPoisonHtml), false);
+  assert.equal((fullPoisonHtml.match(/<script\b/gi) ?? []).length, 2);
+  assert.equal((fullPoisonHtml.match(/<\/script>/gi) ?? []).length, 2);
+  assert.equal(fullPoisonHtml.includes(xssScript), false);
+  assert.equal(fullPoisonHtml.includes("<img"), false);
+});
+
+test("workbench.js initParetoWorkbench hydrates scatter hover/click, A/B/C selection sync, BOM preview update, and axis switch in FakeDOM", async () => {
+  const { runInNewContext } = await import("node:vm");
+  const pareto = makeSampleParetoResult();
+
+  class FakeEl {
+    public tag: string;
+    public namespaceURI: string | null = null;
+    public attrs = new Map<string, string>();
+    public style: Record<string, string> = {};
+    public className = "";
+    public textContent = "";
+    public children: FakeEl[] = [];
+    public listeners = new Map<string, Array<(ev: unknown) => void>>();
+    public activeClasses = new Set<string>();
+    public classList = {
+      toggle: (cls: string, on?: boolean) => {
+        const enable = on === undefined ? !this.activeClasses.has(cls) : !!on;
+        if (enable) this.activeClasses.add(cls);
+        else this.activeClasses.delete(cls);
+      },
+    };
+    public constructor(tag: string, ns: string | null = null) {
+      this.tag = tag;
+      this.namespaceURI = ns;
+    }
+    public get firstChild(): FakeEl | null {
+      return this.children[0] ?? null;
+    }
+    public appendChild(child: FakeEl): FakeEl {
+      this.children.push(child);
+      return child;
+    }
+    public removeChild(child: FakeEl): FakeEl {
+      const idx = this.children.indexOf(child);
+      if (idx >= 0) this.children.splice(idx, 1);
+      return child;
+    }
+    public setAttribute(k: string, v: string): void {
+      this.attrs.set(k, v);
+    }
+    public getAttribute(k: string): string | null {
+      return this.attrs.get(k) ?? null;
+    }
+    public addEventListener(evt: string, fn: (ev: unknown) => void): void {
+      const arr = this.listeners.get(evt) ?? [];
+      arr.push(fn);
+      this.listeners.set(evt, arr);
+    }
+    public dispatch(evt: string, payload: unknown = {}): void {
+      for (const fn of this.listeners.get(evt) ?? []) fn(payload);
+    }
+  }
+
+  const collectText = (el: FakeEl): string =>
+    el.textContent + el.children.map(collectText).join(" ");
+
+  const byId = new Map<string, FakeEl>();
+  const reg = (id: string, tag: string): FakeEl => {
+    const el = new FakeEl(tag);
+    byId.set(id, el);
+    return el;
+  };
+
+  reg("spice-guard-report-data", "script").textContent = JSON.stringify({
+    waveforms: [],
+    histograms: [],
+    tornados: [],
+    netlists: [],
+    fixProposal: { feasible: true, series: "E96", evaluatedCandidates: 8, allowedRefs: ["R_TOP", "C_REF"], candidates: [], pareto, readOnlyGuaranteed: true },
+    componentMetaByRef: { R_TOP: { lcscPart: "C25804", deviceName: "RES_10.2K", footprint: "R0603" } },
+  });
+
+  const chartEl = reg("sg-pareto-chart", "div");
+  const readoutEl = reg("sg-pareto-readout", "div");
+  const detailMetaEl = reg("sg-pareto-detail-meta", "div");
+  const tbodyEl = reg("sg-pareto-changeset-body", "tbody");
+
+  const mkSelectEl = (id: string, role: "btn" | "row"): FakeEl => {
+    const el = new FakeEl(role === "row" ? "tr" : "button");
+    el.setAttribute("data-pareto-select", id);
+    el.setAttribute("data-pareto-role", role);
+    return el;
+  };
+  const btnA = mkSelectEl("pareto-sol-a", "btn");
+  const btnB = mkSelectEl("pareto-sol-b", "btn");
+  const btnC = mkSelectEl("pareto-sol-c", "btn");
+  const rowA = mkSelectEl("pareto-sol-a", "row");
+  const rowB = mkSelectEl("pareto-sol-b", "row");
+  const rowC = mkSelectEl("pareto-sol-c", "row");
+
+  const axCost = new FakeEl("button");
+  axCost.setAttribute("data-pareto-axes", "cost-margin");
+  const axChanges = new FakeEl("button");
+  axChanges.setAttribute("data-pareto-axes", "changes-margin");
+  const initialSvg = new FakeEl("svg", "svg-ns-token");
+
+  runInNewContext(loadReportAsset("workbench.js"), {
+    document: {
+      body: new FakeEl("body"),
+      getElementById: (id: string) => byId.get(id) ?? null,
+      querySelector: (sel: string) => (sel === "svg" ? initialSvg : null),
+      querySelectorAll: (sel: string) =>
+        sel === "[data-pareto-select]"
+          ? [btnA, btnB, btnC, rowA, rowB, rowC]
+          : sel === "[data-pareto-axes]"
+            ? [axCost, axChanges]
+            : [],
+      createElement: (tag: string) => new FakeEl(tag),
+      createElementNS: (ns: string, tag: string) => new FakeEl(tag, ns),
+    },
+  });
+
+  // Initial selection should be 方案 B (selectedSolutionId = pareto-sol-b)
+  const svg0 = chartEl.children[0]!;
+  assert.equal(svg0.tag, "svg");
+  assert.equal(svg0.namespaceURI, "svg-ns-token");
+  assert.equal(btnB.activeClasses.has("sg-btn-active"), true);
+  assert.equal(rowB.activeClasses.has("sg-pareto-row-active"), true);
+  assert.ok(collectText(detailMetaEl).includes("方案 B"));
+  assert.ok(collectText(tbodyEl).includes("±0.1%"));
+  assert.ok(collectText(tbodyEl).includes("25 ppm/°C"));
+
+  // Hover dominated candidate shows DOMINATED + dominatedBy
+  const domHit = svg0.children.find(
+    (c) => c.getAttribute("class") === "sg-pareto-point-hit" && c.getAttribute("data-pareto-id") === "cand-dom"
+  );
+  assert.ok(domHit);
+  domHit.dispatch("mouseenter");
+  const domTxt = collectText(readoutEl);
+  assert.ok(domTxt.includes("DOMINATED") && domTxt.includes("pareto-sol-b"));
+
+  // Click scatter point for 方案 A updates buttons, rows, and BOM preview to ±0.5% 50ppm
+  const hitA = svg0.children.find(
+    (c) => c.getAttribute("class") === "sg-pareto-point-hit" && c.getAttribute("data-pareto-id") === "pareto-sol-a"
+  );
+  assert.ok(hitA);
+  hitA.dispatch("click");
+  assert.equal(btnA.activeClasses.has("sg-btn-active"), true);
+  assert.equal(btnB.activeClasses.has("sg-btn-active"), false);
+  assert.equal(rowA.activeClasses.has("sg-pareto-row-active"), true);
+  assert.ok(collectText(detailMetaEl).includes("方案 A"));
+  assert.ok(collectText(tbodyEl).includes("±0.5%") && collectText(tbodyEl).includes("50 ppm/°C"));
+  assert.ok(collectText(tbodyEl).includes("C25804"));
+
+  // Click tradeoff row for 方案 C switches detail to 2-component ChangeSet including C_REF C0G
+  rowC.dispatch("click");
+  assert.equal(rowC.activeClasses.has("sg-pareto-row-active"), true);
+  assert.equal(btnC.activeClasses.has("sg-btn-active"), true);
+  assert.ok(collectText(detailMetaEl).includes("方案 C"));
+  assert.equal(tbodyEl.children.length, 2);
+  const bodyCTxt = collectText(tbodyEl);
+  assert.ok(bodyCTxt.includes("C_REF") && bodyCTxt.includes("C0G") && bodyCTxt.includes("±5%"));
+
+  // Switch axis projection to changes-margin preserves selected ring visibility
+  axChanges.dispatch("click");
+  assert.equal(axChanges.activeClasses.has("sg-btn-active"), true);
+  const svgChanges = chartEl.children[0]!;
+  assert.ok(collectText(svgChanges).includes("改动器件件数"));
+  const selRing = svgChanges.children.find((c) => c.getAttribute("class") === "sg-pareto-selected-ring");
+  assert.equal(selRing?.getAttribute("visibility"), "visible");
+});
+
+test("Pareto SSR handles infeasible fallback (frontier=[]) cleanly with closestInfeasible and zero URLs", () => {
+  const sample = makeSampleParetoResult();
+  const infeasiblePareto: ParetoOptimizationResult = {
+    ...sample,
+    feasibleCount: 0,
+    dominatedCount: 0,
+    infeasibleCount: 4,
+    unknownRejectedCount: 1,
+    budgetExhausted: true,
+    frontier: [],
+    recommendedByObjective: {},
+    selectedSolutionId: undefined,
+    closestInfeasible: { ...sample.frontier[0]!, passesAll: false, passRate: 0.85, worstMargin: -0.012 },
+    failureReason: "预算内未找到全部工况通过的方案",
+  };
+  const html = renderParetoSection(infeasiblePareto, 5);
+  assert.equal(/https?:\/\//i.test(html), false);
+  assert.equal(/xmlns\s*=/i.test(html), false);
+  assert.ok(html.includes("预算内未找到全部工况通过的方案"));
+  assert.ok(html.includes("未知拒收 1"));
+  assert.ok(html.includes("预算已满"));
+  assert.ok(html.includes("-0.012"));
 });

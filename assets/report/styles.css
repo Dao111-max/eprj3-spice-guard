@@ -726,6 +726,79 @@ html, body {
   fill: rgba(15, 23, 42, 0.06);
 }
 
+/* Multi-Objective Pareto Trade-off Workbench */
+.sg-pareto-banner {
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border-soft);
+  background: var(--surface-alt);
+}
+
+.sg-pareto-cost-banner {
+  border-left: 4px solid var(--info);
+  background: var(--info-bg);
+  border-color: var(--info-border);
+}
+
+.sg-pareto-diag-warn {
+  border-left: 4px solid var(--warn);
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+}
+
+.sg-pareto-diag-pass {
+  border-left: 4px solid var(--pass);
+  background: var(--pass-bg);
+  border-color: var(--pass-border);
+}
+
+.sg-pareto-banner-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 12.5px;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+
+.sg-pareto-banner-body {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.sg-pareto-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.sg-pareto-row {
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.sg-pareto-row:hover {
+  background: var(--accent-soft);
+}
+
+.sg-pareto-row-active {
+  background: #e0f2fe;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.sg-pareto-detail {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.sg-pareto-point-hit {
+  cursor: pointer;
+}
+
 .sg-footer {
   text-align: center;
   font-size: 12px;

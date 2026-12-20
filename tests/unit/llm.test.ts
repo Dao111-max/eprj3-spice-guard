@@ -258,3 +258,161 @@ test("L01 matrix excludes successful local recovery from vendor pass rates", asy
   assert.equal(row.semanticPasses, 0);
   assert.equal(row.verified, 0);
 });
+
+test("L01 Pareto explanation grounds multi-objective metrics, passes safeMetric, and rejects tampered pareto.* metrics", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "spice-llm-pareto-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const base = await analyzeDivider(dir);
+  const cs = base.fixProposal!.bestCandidate!.changeSet;
+  const paretoResult: AnalysisResult = {
+    ...base,
+    projectPath: privateText,
+    fixProposal: {
+      ...base.fixProposal!,
+      pareto: {
+        schemaVersion: 1,
+        evaluationMode: "joint-worst-case",
+        preferredObjective: "balanced",
+        costBasis: {
+          model: "offline-reference-estimate-v1",
+          currency: "USD",
+          disclaimer: "离线参考估算模型，非实时报价。",
+          customOverridesApplied: false,
+        },
+        evaluatedCandidates: 6,
+        feasibleCount: 2,
+        dominatedCount: 0,
+        infeasibleCount: 4,
+        unknownRejectedCount: 0,
+        budgetExhausted: false,
+        frontier: [
+          {
+            id: "sol-a",
+            label: "方案 A",
+            objectiveTags: ["min-cost", "min-changes"],
+            passesAll: true,
+            passRate: 1,
+            worstMargin: 0.08,
+            safetyRadiusAlpha: 1,
+            changeCount: 1,
+            precisionUpgradeCount: 0,
+            dielectricUpgradeCount: 0,
+            tc1UpgradeCount: 0,
+            totalRelativeChange: 0.09,
+            estimatedBomDeltaUsd: 0.002,
+            relativeCostIndex: 1.05,
+            tradeoffNotes: ["仅改 R1 阻值，成本最低"],
+            upgrades: [],
+            changeSet: cs,
+          },
+          {
+            id: "sol-b",
+            label: "方案 B",
+            objectiveTags: ["balanced", "max-margin"],
+            passesAll: true,
+            passRate: 1,
+            worstMargin: 0.21,
+            safetyRadiusAlpha: 1,
+            changeCount: 1,
+            precisionUpgradeCount: 1,
+            dielectricUpgradeCount: 0,
+            tc1UpgradeCount: 1,
+            totalRelativeChange: 0.09,
+            estimatedBomDeltaUsd: 0.015,
+            relativeCostIndex: 1.38,
+            tradeoffNotes: ["R1 升级 ±0.5% 50ppm，均衡成本与裕量"],
+            upgrades: [],
+            changeSet: cs,
+          },
+        ],
+        allCandidates: [],
+        recommendedByObjective: { "min-cost": "sol-a", balanced: "sol-b", "max-margin": "sol-b" },
+        selectedSolutionId: "sol-b",
+        baselineReference: {
+          passesAll: false,
+          passRate: 0.5,
+          worstMargin: -0.15,
+          estimatedBomDeltaUsd: 0,
+          relativeCostIndex: 1,
+          baselineComponentGroupUsd: 0.04,
+        },
+        valueOnlyDiagnosis: {
+          evaluatedValueOnlyCount: 3,
+          feasibleValueOnlyCount: 1,
+          bestValueOnlyPassRate: 1,
+          bestValueOnlyWorstMargin: 0.08,
+          requiresSpecUpgradeOrMultiChange: false,
+          summary: "仅调阻值存在可行方案，升级精度可进一步扩大裕量。",
+        },
+      },
+    },
+  };
+
+  const local = deterministicExplainResult(paretoResult);
+  const advice = local.fixAdvice.join("\n");
+  assert.match(advice, /仅改标称值诊断/);
+  assert.match(advice, /多目标 Pareto 优化/);
+  assert.match(advice, /方案 A.*0\.002.*0\.08/);
+  assert.match(advice, /方案 B.*0\.015.*0\.21/);
+  assert.match(advice, /推荐结论.*方案 B/);
+  assert.equal(local.citedMetrics["pareto.frontierCount"], 2);
+  assert.equal(local.citedMetrics["pareto.preferredObjective"], "balanced");
+  assert.equal(local.citedMetrics["pareto.selectedWorstMargin"], 0.21);
+  assert.equal(local.citedMetrics["pareto.selectedBomDeltaUsd"], 0.015);
+
+  const sent: string[] = [];
+  const run = (edit: Parameters<typeof completion>[0]) =>
+    explainAnalysisResult(paretoResult, { ...online, fetchImpl: completion(edit, sent) });
+  const ok = await run(() => {});
+  assert.equal(ok.mode, "llm");
+  assert.equal(ok.fallbackReason, undefined);
+  assert.deepEqual(ok.citedMetrics, local.citedMetrics);
+  assert.doesNotMatch(sent.join(""), /PrivateNotebook|manifest|netlist|componentMeta|waveforms|projectPath|\.esch2/i);
+
+  for (const [field, badVal] of Object.entries({
+    "pareto.frontierCount": 99,
+    "pareto.selectedWorstMargin": 9.99,
+    "pareto.selectedBomDeltaUsd": 0,
+    "pareto.preferredObjective": "min-cost",
+  })) {
+    const rejected = await run((raw) => {
+      raw.citedMetrics[field] = badVal;
+    });
+    assert.equal(rejected.fallbackReason, "UNVERIFIED_METRICS");
+    assert.equal(rejected.mode, "offline-fallback");
+    assert.deepEqual(rejected.citedMetrics, local.citedMetrics);
+    assert.ok(rejected.warnings.length > 0);
+  }
+
+  // Infeasible Pareto fallback with closestInfeasible also passes safeMetric
+  const infeasibleParetoRes: AnalysisResult = {
+    ...paretoResult,
+    fixProposal: {
+      ...paretoResult.fixProposal!,
+      feasible: false,
+      pareto: {
+        ...paretoResult.fixProposal!.pareto!,
+        feasibleCount: 0,
+        frontier: [],
+        recommendedByObjective: {},
+        selectedSolutionId: undefined,
+        closestInfeasible: {
+          ...paretoResult.fixProposal!.pareto!.frontier[0]!,
+          passesAll: false,
+          passRate: 0.75,
+          worstMargin: -0.04,
+        },
+        failureReason: "搜索预算内无全通过解",
+      },
+    },
+  };
+  const infLocal = deterministicExplainResult(infeasibleParetoRes);
+  assert.match(infLocal.fixAdvice.join("\n"), /最接近不可行方案.*-0\.04/);
+  assert.equal(infLocal.citedMetrics["pareto.closestInfeasibleWorstMargin"], -0.04);
+  const infOnline = await explainAnalysisResult(infeasibleParetoRes, {
+    ...online,
+    fetchImpl: completion(() => {}, sent),
+  });
+  assert.equal(infOnline.mode, "llm");
+  assert.equal(infOnline.fallbackReason, undefined);
+});

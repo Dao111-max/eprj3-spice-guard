@@ -33,6 +33,7 @@ import {
   type TornadoChartData,
 } from "./charts.js";
 import { hasJointAnalysisContent, renderJointAnalysisSection } from "./joint-charts.js";
+import { hasParetoContent, renderParetoSection } from "./pareto-charts.js";
 
 export interface RenderHtmlReportOptions {
   readonly title?: string;
@@ -988,8 +989,19 @@ export function renderHtmlReport(
     reasons.map(reason => `<p class="sg-subtitle">${escapeHtml(reason)}</p>`).join("");
   const cmp = payload.comparison;
   const hasJoint = hasJointAnalysisContent(payload.jointAnalysis);
-  const artifactsSectionNumber = hasJoint ? 6 : 5;
-  const jointNavLink = hasJoint ? '\n      <a href="#joint">5. 多维极限边界</a>' : "";
+  const hasPareto = hasParetoContent(payload.fixProposal?.pareto);
+  let nextSectionNumber = 5;
+  const jointSectionNumber = hasJoint ? nextSectionNumber++ : undefined;
+  const paretoSectionNumber = hasPareto ? nextSectionNumber++ : undefined;
+  const artifactsSectionNumber = nextSectionNumber;
+  const jointNavLink =
+    jointSectionNumber !== undefined
+      ? `\n      <a href="#joint">${jointSectionNumber}. 多维极限边界</a>`
+      : "";
+  const paretoNavLink =
+    paretoSectionNumber !== undefined
+      ? `\n      <a href="#pareto">${paretoSectionNumber}. 多目标 Pareto 权衡</a>`
+      : "";
   const headerHtml = `<header class="sg-header">
     <div class="sg-header-top">
       <div>
@@ -1012,18 +1024,22 @@ export function renderHtmlReport(
       <a href="#overview">1. Overview</a>
       <a href="#waveforms">2. Waveforms</a>
       <a href="#montecarlo">3. Monte Carlo</a>
-      <a href="#sensitivity">4. Sensitivity</a>${jointNavLink}
+      <a href="#sensitivity">4. Sensitivity</a>${jointNavLink}${paretoNavLink}
       <a href="#artifacts">${artifactsSectionNumber}. ChangeSet & .cir</a>
     </nav>
   </header>`;
 
   const jointSectionHtml = hasJoint ? `\n    ${renderJointAnalysisSection(payload.jointAnalysis)}` : "";
+  const paretoSectionHtml =
+    hasPareto && paretoSectionNumber !== undefined
+      ? `\n    ${renderParetoSection(payload.fixProposal!.pareto!, paretoSectionNumber, payload.componentMetaByRef)}`
+      : "";
   const bodyHtml = `<main class="sg-page">
     ${headerHtml}
     ${renderOverviewSection(payload)}
     ${renderWaveformSection(payload)}
     ${renderMonteCarloSection(payload)}
-    ${renderSensitivitySection(payload)}${jointSectionHtml}
+    ${renderSensitivitySection(payload)}${jointSectionHtml}${paretoSectionHtml}
     ${renderArtifactsSection(payload, artifactsSectionNumber)}
     <footer class="sg-footer">Generated offline by SpiceGuard (${escapeHtml(payload.generatedAt)}) · Zero external network dependencies</footer>
   </main>`;

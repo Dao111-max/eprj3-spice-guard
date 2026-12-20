@@ -45,6 +45,18 @@ export {
 } from "./joint-charts.js";
 
 export {
+  hasParetoContent,
+  paretoObjectiveLabel,
+  renderParetoScatterSvg,
+  renderParetoSection,
+  renderParetoSolutionDetail,
+  renderParetoTradeoffTable,
+  resolveSelectedParetoSolution,
+  type ParetoAxisMode,
+  type RenderParetoScatterOptions,
+} from "./pareto-charts.js";
+
+export {
   buildReportPayload,
   renderHtmlReport,
   type CompactSweepStats,

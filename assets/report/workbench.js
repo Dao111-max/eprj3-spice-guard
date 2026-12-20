@@ -1872,10 +1872,711 @@
     }
   }
 
+  /* ========================== 6. PARETO OPTIMIZATION WORKBENCH ========================== */
+  function paretoObjLabel(obj) {
+    if (obj === "min-cost") return "最低成本";
+    if (obj === "max-margin") return "最大裕量";
+    if (obj === "min-changes") return "最少改动";
+    if (obj === "max-yield") return "最高良率";
+    return "均衡推荐";
+  }
+
+  function paretoObjBadgeCls(obj) {
+    if (obj === "balanced") return "sg-badge-info";
+    if (obj === "min-cost") return "sg-badge-pass";
+    if (obj === "max-margin") return "sg-badge-speedup";
+    if (obj === "min-changes") return "sg-badge-warn";
+    return "sg-badge-neutral";
+  }
+
+  function fmtUsdDelta(v) {
+    if (typeof v !== "number" || !isFinite(v)) return "n/a";
+    var sign = v < 0 ? "-" : "+";
+    var abs = Math.abs(v);
+    var digits = abs > 0 && abs < 0.1 ? 4 : 3;
+    return sign + "$" + abs.toFixed(digits);
+  }
+
+  function fmtTolPct(fraction) {
+    if (typeof fraction !== "number" || !isFinite(fraction)) return "未指定";
+    return "±" + fmtNum(fraction * 100, 3) + "%";
+  }
+
+  function textSpan(text) {
+    var span = document.createElement("span");
+    span.textContent = String(text);
+    return span;
+  }
+
+  function resolveParetoSolution(pareto, id) {
+    var frontier = Array.isArray(pareto.frontier) ? pareto.frontier : [];
+    function findById(targetId) {
+      if (!targetId) return null;
+      for (var i = 0; i < frontier.length; i++) {
+        if (frontier[i] && frontier[i].id === targetId) return frontier[i];
+      }
+      if (pareto.closestInfeasible && pareto.closestInfeasible.id === targetId) {
+        return pareto.closestInfeasible;
+      }
+      return null;
+    }
+    var recMap = pareto.recommendedByObjective || {};
+    return (
+      findById(id) ||
+      findById(pareto.selectedSolutionId) ||
+      findById(recMap[pareto.preferredObjective]) ||
+      (frontier.length > 0 ? frontier[0] : null) ||
+      pareto.closestInfeasible ||
+      null
+    );
+  }
+
+  function initParetoWorkbench() {
+    var pareto = data.fixProposal && data.fixProposal.pareto;
+    if (!pareto || typeof pareto !== "object") return;
+    var chartBox = document.getElementById("sg-pareto-chart");
+    var readoutEl = document.getElementById("sg-pareto-readout");
+    var detailMetaEl = document.getElementById("sg-pareto-detail-meta");
+    var changesetBodyEl = document.getElementById("sg-pareto-changeset-body");
+    var selectEls = document.querySelectorAll("[data-pareto-select]");
+    var axisBtns = document.querySelectorAll("[data-pareto-axes]");
+    if (!chartBox && !changesetBodyEl) return;
+
+    var frontier = Array.isArray(pareto.frontier) ? pareto.frontier : [];
+    var allCandidates = Array.isArray(pareto.allCandidates) ? pareto.allCandidates : [];
+    var axisMode = "cost-margin";
+    var initialSol = resolveParetoSolution(pareto, null);
+    var selectedId = initialSol ? initialSol.id : null;
+    var metaMap = data.componentMetaByRef || {};
+
+    function findFrontierById(id) {
+      for (var i = 0; i < frontier.length; i++) {
+        if (frontier[i] && frontier[i].id === id) return frontier[i];
+      }
+      if (pareto.closestInfeasible && pareto.closestInfeasible.id === id) {
+        return pareto.closestInfeasible;
+      }
+      return null;
+    }
+
+    function showPointReadout(pt, isSelected) {
+      if (!readoutEl) return;
+      clearEl(readoutEl);
+      if (pt.isBaseline) {
+        addReadoutChip(readoutEl, "参考点", "原电路基线 (Baseline)", "#d97706");
+        addReadoutChip(readoutEl, "BOM 增量", "+$0.000 (1.00×)", null);
+        addReadoutChip(readoutEl, "通过率", (pt.passRate * 100).toFixed(1) + "%", pt.passesAll ? "#059669" : "#dc2626");
+        addReadoutChip(readoutEl, "最差裕量", fmtSigned(pt.worstMargin, 4), pt.passesAll ? "#059669" : "#dc2626");
+        if (typeof pt.safetyRadiusAlpha === "number" && isFinite(pt.safetyRadiusAlpha)) {
+          addReadoutChip(readoutEl, "安全半径 α*", (pt.safetyRadiusAlpha * 100).toFixed(1) + "%", null);
+        }
+        return;
+      }
+      var title = pt.label ? pt.label + " (" + pt.id + ")" : pt.id;
+      var col = pt.status === "frontier" ? "#059669" : pt.status === "dominated" ? "#94a3b8" : "#dc2626";
+      addReadoutChip(readoutEl, isSelected ? "已选方案" : "候选", title, col);
+      addReadoutChip(readoutEl, "状态", String(pt.status || "unknown").toUpperCase(), col);
+      addReadoutChip(readoutEl, "BOM 增量", fmtUsdDelta(pt.estimatedBomDeltaUsd) + " (" + Number(pt.relativeCostIndex || 1).toFixed(2) + "×)", null);
+      addReadoutChip(readoutEl, "改动件数", String(pt.changeCount), null);
+      addReadoutChip(readoutEl, "通过率", (pt.passRate * 100).toFixed(1) + "%", pt.passesAll ? "#059669" : "#dc2626");
+      addReadoutChip(readoutEl, "最差裕量", fmtSigned(pt.worstMargin, 4), pt.passesAll ? "#059669" : "#dc2626");
+      if (typeof pt.safetyRadiusAlpha === "number" && isFinite(pt.safetyRadiusAlpha)) {
+        addReadoutChip(readoutEl, "安全半径 α*", (pt.safetyRadiusAlpha * 100).toFixed(1) + "%", null);
+      }
+      if (pt.dominatedBy) {
+        addReadoutChip(readoutEl, "被支配于", pt.dominatedBy, "#64748b");
+      } else if (pt.rejectionReason) {
+        addReadoutChip(readoutEl, "原因", pt.rejectionReason, "#dc2626");
+      } else if (pt.summary) {
+        addReadoutChip(readoutEl, "摘要", pt.summary, null);
+      }
+    }
+
+    function renderSelectedDetail(sol) {
+      if (detailMetaEl) {
+        clearEl(detailMetaEl);
+        if (sol) {
+          appendBadge(detailMetaEl, "sg-badge-info", "当前方案: " + sol.label);
+          var tags = Array.isArray(sol.objectiveTags) ? sol.objectiveTags : [];
+          for (var ti = 0; ti < tags.length; ti++) {
+            appendBadge(detailMetaEl, paretoObjBadgeCls(tags[ti]), paretoObjLabel(tags[ti]));
+          }
+          appendBadge(detailMetaEl, sol.passesAll ? "sg-badge-pass" : "sg-badge-fail", "最差裕量 " + fmtSigned(sol.worstMargin, 4));
+          appendBadge(detailMetaEl, "sg-badge-neutral", "BOM 增量 " + fmtUsdDelta(sol.estimatedBomDeltaUsd) + " (" + Number(sol.relativeCostIndex || 1).toFixed(2) + "×)");
+          if (sol.changeSet && sol.changeSet.id) {
+            appendBadge(detailMetaEl, "sg-badge-neutral", "ChangeSet: " + sol.changeSet.id);
+          }
+          if (Array.isArray(sol.tradeoffNotes) && sol.tradeoffNotes.length > 0) {
+            appendBadge(detailMetaEl, "sg-badge-neutral", sol.tradeoffNotes.join(" · "));
+          }
+        }
+      }
+      if (!changesetBodyEl) return;
+      clearEl(changesetBodyEl);
+      var changes = sol && sol.changeSet && Array.isArray(sol.changeSet.changes) ? sol.changeSet.changes : [];
+      if (changes.length === 0) {
+        var emptyTr = document.createElement("tr");
+        var emptyTd = document.createElement("td");
+        emptyTd.setAttribute("colspan", "6");
+        emptyTd.className = "sg-empty";
+        emptyTd.textContent = "该方案无器件参数变更。";
+        emptyTr.appendChild(emptyTd);
+        changesetBodyEl.appendChild(emptyTr);
+        return;
+      }
+      var upgByRef = {};
+      var upgrades = sol && Array.isArray(sol.upgrades) ? sol.upgrades : [];
+      for (var ui = 0; ui < upgrades.length; ui++) {
+        if (upgrades[ui] && upgrades[ui].ref) {
+          upgByRef[String(upgrades[ui].ref).trim().toLowerCase()] = upgrades[ui];
+        }
+      }
+      for (var ci = 0; ci < changes.length; ci++) {
+        var ch = changes[ci];
+        var upg = upgByRef[String(ch.ref || "").trim().toLowerCase()] || null;
+        var meta = metaMap[ch.ref] || null;
+        var tr = document.createElement("tr");
+
+        var tdRef = document.createElement("td");
+        tdRef.className = "sg-mono";
+        var refStrong = document.createElement("strong");
+        refStrong.textContent = String(ch.ref || "");
+        tdRef.appendChild(refStrong);
+        tr.appendChild(tdRef);
+
+        var tdUid = document.createElement("td");
+        tdUid.className = "sg-mono";
+        tdUid.textContent = String(ch.uniqueId || "");
+        tr.appendChild(tdUid);
+
+        var tdVal = document.createElement("td");
+        tdVal.className = "sg-mono";
+        var relPct = (ch.relativeChange >= 0 ? "+" : "") + (ch.relativeChange * 100).toFixed(2) + "%";
+        tdVal.appendChild(textSpan(String(ch.originalRaw || "") + " → "));
+        var valStrong = document.createElement("strong");
+        valStrong.textContent = String(ch.candidateFormatted || "");
+        tdVal.appendChild(valStrong);
+        tdVal.appendChild(textSpan(" "));
+        appendBadge(tdVal, "sg-badge-info", String(ch.series || ""));
+        var relSpan = document.createElement("span");
+        relSpan.className = "sg-note";
+        relSpan.textContent = " (" + relPct + ")";
+        tdVal.appendChild(relSpan);
+        tr.appendChild(tdVal);
+
+        var tdSpec = document.createElement("td");
+        tdSpec.className = "sg-mono";
+        var specLines = [];
+        if (upg && upg.toleranceUpgraded) {
+          specLines.push("容差 " + fmtTolPct(upg.originalTolerance) + " → " + fmtTolPct(upg.candidateTolerance));
+        }
+        if (upg && upg.dielectricUpgraded) {
+          specLines.push("介质 " + (upg.originalDielectric || "未指定") + " → " + (upg.candidateDielectric || "未指定"));
+        }
+        if (upg && upg.tc1Upgraded) {
+          var srcTxt = upg.tc1UpgradeSource === "coupled-with-precision" ? " (随精度联动)" : upg.tc1UpgradeSource === "explicit-tc1" ? " (显式温漂)" : "";
+          specLines.push(
+            "温漂 " +
+              (upg.originalTc1Ppm !== undefined ? String(upg.originalTc1Ppm) : "未指定") +
+              " → " +
+              (upg.candidateTc1Ppm !== undefined ? String(upg.candidateTc1Ppm) + " ppm/°C" : "未指定") +
+              srcTxt
+          );
+        }
+        if (specLines.length === 0) {
+          var keepSpan = document.createElement("span");
+          keepSpan.className = "sg-note";
+          keepSpan.textContent = "维持原规格";
+          tdSpec.appendChild(keepSpan);
+        } else {
+          for (var sli = 0; sli < specLines.length; sli++) {
+            var lineDiv = document.createElement("div");
+            lineDiv.textContent = specLines[sli];
+            tdSpec.appendChild(lineDiv);
+          }
+        }
+        tr.appendChild(tdSpec);
+
+        var tdCost = document.createElement("td");
+        tdCost.className = "sg-num";
+        tdCost.textContent = upg ? fmtUsdDelta(upg.deltaUnitUsd) : "—";
+        tr.appendChild(tdCost);
+
+        var tdBom = document.createElement("td");
+        tdBom.className = "sg-mono";
+        var partParts = [];
+        if (meta && meta.lcscPart) partParts.push(meta.lcscPart);
+        if (meta && meta.deviceName) partParts.push(meta.deviceName);
+        if (meta && meta.footprint) partParts.push(meta.footprint);
+        var target = ch.bomTarget || null;
+        var needsBom = !!(ch.bomActionRequired || target || (upg && (upg.toleranceUpgraded || upg.dielectricUpgraded || upg.tc1Upgraded)));
+        if (!needsBom) {
+          tdBom.textContent = partParts.length > 0 ? partParts.join(" / ") : "—";
+        } else {
+          if (partParts.length > 0) {
+            tdBom.appendChild(textSpan(partParts.join(" / ")));
+            tdBom.appendChild(document.createElement("br"));
+          }
+          var bomTitle = document.createElement("strong");
+          bomTitle.textContent = "同步替换 BOM 料号";
+          tdBom.appendChild(bomTitle);
+          tdBom.appendChild(document.createElement("br"));
+          var origTol = target && target.originalTolerance !== undefined ? target.originalTolerance : upg ? upg.originalTolerance : undefined;
+          var recTol = target && target.recommendedTolerance !== undefined ? target.recommendedTolerance : upg ? upg.candidateTolerance : undefined;
+          var fp = (target && target.footprint) || (meta && meta.footprint) || "未指定";
+          var drift =
+            target && target.tc1Ppm !== undefined
+              ? target.tc1Ppm + " ppm/°C"
+              : upg && upg.candidateTc1Ppm !== undefined
+                ? upg.candidateTc1Ppm + " ppm/°C"
+                : (target && target.dielectric) || (upg && upg.candidateDielectric) || "未指定";
+          var lcsc = (target && target.lcscPart) || (meta && meta.lcscPart) || "未绑定";
+          var mpn = (target && target.manufacturerPart) || "未绑定";
+          var bomText = [
+            "目标 " + String(ch.candidateFormatted || ""),
+            "原容差 " + fmtTolPct(origTol),
+            "推荐精度 " + fmtTolPct(recTol),
+            "原封装 " + fp,
+            "温漂/介质 " + drift,
+            "原 LCSC " + lcsc,
+            "原厂型号 " + mpn,
+          ].join(" · ");
+          tdBom.appendChild(textSpan(bomText));
+        }
+        tr.appendChild(tdBom);
+        changesetBodyEl.appendChild(tr);
+      }
+    }
+
+    function updateSelectControls() {
+      for (var i = 0; i < selectEls.length; i++) {
+        var el = selectEls[i];
+        var sid = el.getAttribute("data-pareto-select");
+        var isRow = el.getAttribute("data-pareto-role") === "row";
+        el.classList.toggle(isRow ? "sg-pareto-row-active" : "sg-btn-active", sid === selectedId);
+      }
+    }
+
+    function renderParetoChart() {
+      if (!chartBox) return;
+      var pts = [];
+      var seen = {};
+      var frontierById = {};
+      for (var fi = 0; fi < frontier.length; fi++) {
+        if (frontier[fi]) frontierById[frontier[fi].id] = frontier[fi];
+      }
+      function pickX(costDelta, chgCount) {
+        return axisMode === "changes-margin" ? chgCount : costDelta;
+      }
+      for (var i = 0; i < allCandidates.length; i++) {
+        var c = allCandidates[i];
+        if (!c || typeof c.worstMargin !== "number" || !isFinite(c.worstMargin)) continue;
+        var xv = pickX(c.estimatedBomDeltaUsd, c.changeCount);
+        if (!isFinite(xv)) continue;
+        seen[c.id] = true;
+        var fs = frontierById[c.id] || null;
+        pts.push({
+          id: c.id,
+          status: c.status,
+          label: (fs && fs.label) || c.label || "",
+          summary: c.summary || "",
+          dominatedBy: c.dominatedBy || "",
+          rejectionReason: c.rejectionReason || "",
+          passesAll: !!c.passesAll,
+          passRate: c.passRate,
+          worstMargin: c.worstMargin,
+          safetyRadiusAlpha: c.safetyRadiusAlpha,
+          changeCount: c.changeCount,
+          estimatedBomDeltaUsd: c.estimatedBomDeltaUsd,
+          relativeCostIndex: c.relativeCostIndex,
+          x: xv,
+          y: c.worstMargin,
+        });
+      }
+      for (var fj = 0; fj < frontier.length; fj++) {
+        var s = frontier[fj];
+        if (!s || seen[s.id] || typeof s.worstMargin !== "number" || !isFinite(s.worstMargin)) continue;
+        seen[s.id] = true;
+        pts.push({
+          id: s.id,
+          status: "frontier",
+          label: s.label || "",
+          summary: (s.tradeoffNotes || []).join(" · "),
+          dominatedBy: "",
+          rejectionReason: "",
+          passesAll: !!s.passesAll,
+          passRate: s.passRate,
+          worstMargin: s.worstMargin,
+          safetyRadiusAlpha: s.safetyRadiusAlpha,
+          changeCount: s.changeCount,
+          estimatedBomDeltaUsd: s.estimatedBomDeltaUsd,
+          relativeCostIndex: s.relativeCostIndex,
+          x: pickX(s.estimatedBomDeltaUsd, s.changeCount),
+          y: s.worstMargin,
+        });
+      }
+      if (pareto.closestInfeasible && !seen[pareto.closestInfeasible.id] && typeof pareto.closestInfeasible.worstMargin === "number" && isFinite(pareto.closestInfeasible.worstMargin)) {
+        var ciSol = pareto.closestInfeasible;
+        pts.push({
+          id: ciSol.id,
+          status: "infeasible",
+          label: ciSol.label || "",
+          summary: (ciSol.tradeoffNotes || []).join(" · "),
+          dominatedBy: "",
+          rejectionReason: pareto.failureReason || "",
+          passesAll: false,
+          passRate: ciSol.passRate,
+          worstMargin: ciSol.worstMargin,
+          safetyRadiusAlpha: ciSol.safetyRadiusAlpha,
+          changeCount: ciSol.changeCount,
+          estimatedBomDeltaUsd: ciSol.estimatedBomDeltaUsd,
+          relativeCostIndex: ciSol.relativeCostIndex,
+          x: pickX(ciSol.estimatedBomDeltaUsd, ciSol.changeCount),
+          y: ciSol.worstMargin,
+        });
+      }
+
+      var base = pareto.baselineReference || null;
+      var hasBase = !!(base && typeof base.worstMargin === "number" && isFinite(base.worstMargin));
+      var baseX = hasBase ? (axisMode === "changes-margin" ? 0 : base.estimatedBomDeltaUsd || 0) : 0;
+      if (pts.length === 0 && !hasBase) {
+        clearEl(chartBox);
+        var em = document.createElement("div");
+        em.className = "sg-empty";
+        em.textContent = "暂无可绘制的 Pareto 候选散点。";
+        chartBox.appendChild(em);
+        return;
+      }
+
+      var xMin = hasBase ? baseX : Infinity;
+      var xMax = hasBase ? baseX : -Infinity;
+      var yMin = hasBase ? Math.min(0, base.worstMargin) : 0;
+      var yMax = hasBase ? Math.max(0, base.worstMargin) : 0;
+      for (var pi = 0; pi < pts.length; pi++) {
+        if (pts[pi].x < xMin) xMin = pts[pi].x;
+        if (pts[pi].x > xMax) xMax = pts[pi].x;
+        if (pts[pi].y < yMin) yMin = pts[pi].y;
+        if (pts[pi].y > yMax) yMax = pts[pi].y;
+      }
+      if (axisMode === "changes-margin") {
+        xMin = Math.min(0, xMin);
+        xMax = Math.max(xMin + 1, xMax);
+      }
+      var xSpan = xMax - xMin;
+      var xPad = xSpan > 0 ? xSpan * 0.1 : axisMode === "changes-margin" ? 0.5 : 0.01;
+      xMin = axisMode === "changes-margin" ? Math.max(-0.3, xMin - 0.35) : xMin - xPad;
+      xMax = axisMode === "changes-margin" ? xMax + 0.5 : xMax + xPad;
+      var ySpan = yMax - yMin;
+      var yPad = ySpan > 0 ? ySpan * 0.14 : 0.1;
+      yMin -= yPad;
+      yMax += Math.max(yPad, ySpan * 0.18);
+
+      var W = 880;
+      var H = 340;
+      var padL = 78;
+      var padR = 148;
+      var padT = 38;
+      var padB = 54;
+      var plotW = W - padL - padR;
+      var plotH = H - padT - padB;
+      function mapX(x) { return padL + ((x - xMin) / (xMax - xMin)) * plotW; }
+      function mapY(y) { return padT + plotH - ((y - yMin) / (yMax - yMin)) * plotH; }
+
+      var titleText =
+        axisMode === "changes-margin"
+          ? "Pareto 前沿权衡散点图 · 改动件数 vs 最差裕量"
+          : "Pareto 前沿权衡散点图 · 估算 BOM 增量成本 (USD) vs 最差裕量";
+      var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": titleText });
+      svg.appendChild(svgEl("text", { x: padL, y: 22, "font-size": 12, "font-weight": "bold", fill: "#0f172a" }, titleText));
+      svg.appendChild(svgEl("rect", { x: padL, y: padT, width: plotW, height: plotH, fill: "#ffffff", stroke: "#cbd5e1", "stroke-width": 1 }));
+
+      var zeroY = mapY(0);
+      var clampedZeroY = Math.max(padT, Math.min(padT + plotH, zeroY));
+      if (clampedZeroY > padT) {
+        svg.appendChild(svgEl("rect", { x: padL, y: padT, width: plotW, height: (clampedZeroY - padT).toFixed(1), fill: "#ecfdf5", opacity: "0.55" }));
+      }
+      if (clampedZeroY < padT + plotH) {
+        svg.appendChild(svgEl("rect", { x: padL, y: clampedZeroY.toFixed(1), width: plotW, height: (padT + plotH - clampedZeroY).toFixed(1), fill: "#fef2f2", opacity: "0.55" }));
+      }
+
+      var xTicks = [];
+      if (axisMode === "changes-margin") {
+        var maxInt = Math.min(12, Math.max(2, Math.ceil(xMax) + 1));
+        for (var xi0 = 0; xi0 < maxInt; xi0++) {
+          if (xi0 >= xMin && xi0 <= xMax) xTicks.push(xi0);
+        }
+      } else {
+        xTicks = niceTicks(xMin, xMax, 5);
+      }
+      for (var xi = 0; xi < xTicks.length; xi++) {
+        var gx = mapX(xTicks[xi]);
+        if (gx < padL - 1 || gx > padL + plotW + 1) continue;
+        svg.appendChild(svgEl("line", { x1: gx.toFixed(1), y1: padT, x2: gx.toFixed(1), y2: padT + plotH, stroke: "#e2e8f0", "stroke-width": 1 }));
+        svg.appendChild(svgEl("text", { x: gx.toFixed(1), y: padT + plotH + 18, "text-anchor": "middle", "font-size": 10, fill: "#475569" }, axisMode === "changes-margin" ? String(Math.round(xTicks[xi])) : fmtUsdDelta(xTicks[xi])));
+      }
+      var yTicks = niceTicks(yMin, yMax, 5);
+      for (var yi = 0; yi < yTicks.length; yi++) {
+        var gy = mapY(yTicks[yi]);
+        if (gy < padT - 1 || gy > padT + plotH + 1) continue;
+        svg.appendChild(svgEl("line", { x1: padL, y1: gy.toFixed(1), x2: padL + plotW, y2: gy.toFixed(1), stroke: "#e2e8f0", "stroke-width": 1 }));
+        svg.appendChild(svgEl("text", { x: padL - 8, y: (gy + 3.5).toFixed(1), "text-anchor": "end", "font-size": 10, fill: "#475569" }, fmtSigned(yTicks[yi], 4)));
+      }
+      var placedBoxes = [];
+      if (zeroY >= padT && zeroY <= padT + plotH) {
+        var redLabelY = zeroY - 6 < padT + 11 ? zeroY + 12 : zeroY - 6;
+        svg.appendChild(svgEl("line", { x1: padL, y1: zeroY.toFixed(1), x2: padL + plotW, y2: zeroY.toFixed(1), stroke: "#dc2626", "stroke-width": 1.6, "stroke-dasharray": "6,4" }));
+        svg.appendChild(svgEl("text", { x: padL + 8, y: redLabelY.toFixed(1), "text-anchor": "start", "font-size": 9.5, "font-weight": "bold", fill: "#dc2626" }, "y = 0 越限红线"));
+        placedBoxes.push({ x0: padL + 6, y0: redLabelY - 11, x1: padL + 92, y1: redLabelY + 2 });
+      }
+
+      var fPts = [];
+      for (var k = 0; k < pts.length; k++) {
+        if (pts[k].status === "frontier") fPts.push(pts[k]);
+      }
+      fPts.sort(function (a, b) { return a.x !== b.x ? a.x - b.x : a.y - b.y; });
+      if (fPts.length >= 2) {
+        var poly = [];
+        for (var fp = 0; fp < fPts.length; fp++) {
+          poly.push(mapX(fPts[fp].x).toFixed(1) + "," + mapY(fPts[fp].y).toFixed(1));
+        }
+        svg.appendChild(svgEl("polyline", { fill: "none", stroke: "#0284c7", "stroke-width": 2, "stroke-dasharray": "5,3", points: poly.join(" ") }));
+      }
+
+      for (var ni = 0; ni < pts.length; ni++) {
+        var np = pts[ni];
+        if (np.status === "frontier") continue;
+        var ncx = mapX(np.x);
+        var ncy = mapY(np.y);
+        if (np.status === "dominated") {
+          svg.appendChild(svgEl("circle", { cx: ncx.toFixed(1), cy: ncy.toFixed(1), r: 4.5, fill: "#94a3b8", stroke: "#475569", "stroke-width": 1.2, opacity: "0.88" }));
+        } else {
+          svg.appendChild(svgEl("circle", { cx: ncx.toFixed(1), cy: ncy.toFixed(1), r: 4.5, fill: "#fee2e2", stroke: "#dc2626", "stroke-width": 1.5 }));
+        }
+      }
+
+      if (hasBase) {
+        var bx = mapX(baseX);
+        var by = mapY(base.worstMargin);
+        var br = 6.5;
+        var bPts = bx.toFixed(1) + "," + (by - br).toFixed(1) + " " + (bx + br).toFixed(1) + "," + by.toFixed(1) + " " + bx.toFixed(1) + "," + (by + br).toFixed(1) + " " + (bx - br).toFixed(1) + "," + by.toFixed(1);
+        var bLblY = by + 18 > padT + plotH - 4 ? by - 10 : by + 18;
+        svg.appendChild(svgEl("polygon", { points: bPts, fill: "#d97706", stroke: "#ffffff", "stroke-width": 1.6 }));
+        svg.appendChild(svgEl("text", { x: (bx + 8).toFixed(1), y: bLblY.toFixed(1), "font-size": 9.5, "font-weight": "bold", fill: "#b45309" }, "基线 Baseline"));
+        placedBoxes.push({ x0: bx + 6, y0: bLblY - 11, x1: bx + 84, y1: bLblY + 2 });
+      }
+
+      var fCoords = [];
+      for (var fi2 = 0; fi2 < fPts.length; fi2++) {
+        var fpItem = fPts[fi2];
+        var fcx = mapX(fpItem.x);
+        var fcy = mapY(fpItem.y);
+        fCoords.push({ item: fpItem, cx: fcx, cy: fcy });
+        svg.appendChild(svgEl("circle", { cx: fcx.toFixed(1), cy: fcy.toFixed(1), r: 6.5, fill: "#059669", stroke: "#ffffff", "stroke-width": 1.8 }));
+      }
+
+      var lblOrder = fCoords.slice().sort(function (a, b) { return a.cy !== b.cy ? a.cy - b.cy : b.cx - a.cx; });
+      function boxesOverlap(a, b) {
+        var pad = 2.5;
+        return !(a.x1 + pad < b.x0 || a.x0 - pad > b.x1 || a.y1 + pad < b.y0 || a.y0 - pad > b.y1);
+      }
+      function hitsDot(box) {
+        for (var di = 0; di < fCoords.length; di++) {
+          var d = fCoords[di];
+          if (d.cx >= box.x0 - 7 && d.cx <= box.x1 + 7 && d.cy >= box.y0 - 7 && d.cy <= box.y1 + 7) return true;
+        }
+        return false;
+      }
+      for (var lo = 0; lo < lblOrder.length; lo++) {
+        var cur = lblOrder[lo];
+        var lblTxt = cur.item.label;
+        if (!lblTxt) continue;
+        var estW = Math.max(38, lblTxt.length * 9.5);
+        var estH = 12;
+        var cands = [
+          { lx: cur.cx, ly: cur.cy - 13, anchor: "middle" },
+          { lx: cur.cx - 12, ly: cur.cy + 3, anchor: "end" },
+          { lx: cur.cx - 11, ly: cur.cy - 10, anchor: "end" },
+          { lx: cur.cx + 11, ly: cur.cy - 10, anchor: "start" },
+          { lx: cur.cx + 12, ly: cur.cy + 3, anchor: "start" },
+          { lx: cur.cx, ly: cur.cy - 27, anchor: "middle" },
+          { lx: cur.cx - 12, ly: cur.cy - 23, anchor: "end" },
+          { lx: cur.cx + 12, ly: cur.cy - 23, anchor: "start" },
+          { lx: cur.cx, ly: cur.cy + 21, anchor: "middle" },
+        ];
+        function candBox(c) {
+          var x0 = c.anchor === "middle" ? c.lx - estW / 2 : c.anchor === "end" ? c.lx - estW : c.lx;
+          return { x0: x0, y0: c.ly - estH, x1: x0 + estW, y1: c.ly + 1 };
+        }
+        function boxInPlot(b) {
+          return b.x0 >= padL + 3 && b.x1 <= padL + plotW - 3 && b.y0 >= padT + 2 && b.y1 <= padT + plotH - 3;
+        }
+        var chosen = cands[0];
+        var chosenBox = candBox(chosen);
+        var picked = false;
+        for (var pass = 0; pass < 2 && !picked; pass++) {
+          var strictRed = pass === 0;
+          for (var ci2 = 0; ci2 < cands.length; ci2++) {
+            var cb = candBox(cands[ci2]);
+            if (!boxInPlot(cb)) continue;
+            if (strictRed && cb.y1 > zeroY - 1.5 && cb.y0 < zeroY + 1.5) continue;
+            if (hitsDot(cb)) continue;
+            var hitPrev = false;
+            for (var pb = 0; pb < placedBoxes.length; pb++) {
+              if (boxesOverlap(cb, placedBoxes[pb])) { hitPrev = true; break; }
+            }
+            if (hitPrev) continue;
+            chosen = cands[ci2];
+            chosenBox = cb;
+            picked = true;
+            break;
+          }
+        }
+        if (!picked) {
+          for (var fb = 0; fb < cands.length; fb++) {
+            var fbb = candBox(cands[fb]);
+            if (boxInPlot(fbb)) { chosen = cands[fb]; chosenBox = fbb; break; }
+          }
+        }
+        placedBoxes.push(chosenBox);
+        svg.appendChild(svgEl("text", { x: chosen.lx.toFixed(1), y: chosen.ly.toFixed(1), "text-anchor": chosen.anchor, "font-size": 10.5, "font-weight": "bold", fill: "#065f46" }, lblTxt));
+      }
+
+      var selectedRing = svgEl("circle", { "class": "sg-pareto-selected-ring", cx: 0, cy: 0, r: 10.5, fill: "none", stroke: "#0f172a", "stroke-width": 2.2, "stroke-dasharray": "3,2", visibility: "hidden", "pointer-events": "none" });
+      var hoverRing = svgEl("circle", { cx: 0, cy: 0, r: 9.5, fill: "none", stroke: "#0284c7", "stroke-width": 2, visibility: "hidden", "pointer-events": "none" });
+      svg.appendChild(selectedRing);
+      svg.appendChild(hoverRing);
+
+      for (var sr = 0; sr < pts.length; sr++) {
+        if (pts[sr].id === selectedId) {
+          selectedRing.setAttribute("cx", mapX(pts[sr].x).toFixed(1));
+          selectedRing.setAttribute("cy", mapY(pts[sr].y).toFixed(1));
+          selectedRing.setAttribute("visibility", "visible");
+          break;
+        }
+      }
+
+      var xAxisTitle = axisMode === "changes-margin" ? "改动器件件数 (Change Count)" : "估算 BOM 增量成本 (Estimated BOM Δ USD · 离线参考)";
+      svg.appendChild(svgEl("text", { x: (padL + plotW / 2).toFixed(1), y: H - 12, "text-anchor": "middle", "font-size": 11, "font-weight": "bold", fill: "#334155" }, xAxisTitle));
+      svg.appendChild(svgEl("text", { x: 18, y: (padT + plotH / 2).toFixed(1), "text-anchor": "middle", "font-size": 11, "font-weight": "bold", fill: "#334155", transform: "rotate(-90 18 " + (padT + plotH / 2).toFixed(1) + ")" }, "最差裕量 (Worst Margin)"));
+
+      var legX = padL + plotW + 16;
+      var legY = padT + 14;
+      svg.appendChild(svgEl("text", { x: legX, y: padT + 2, "font-size": 10, "font-weight": "bold", fill: "#334155" }, "图例 Legend"));
+      svg.appendChild(svgEl("circle", { cx: legX + 6, cy: legY + 4, r: 5.5, fill: "#059669", stroke: "#ffffff", "stroke-width": 1.4 }));
+      svg.appendChild(svgEl("text", { x: legX + 18, y: legY + 8, "font-size": 9.5, fill: "#334155" }, "前沿方案 (" + frontier.length + ")"));
+      svg.appendChild(svgEl("circle", { cx: legX + 6, cy: legY + 24, r: 6.5, fill: "none", stroke: "#0f172a", "stroke-width": 2, "stroke-dasharray": "3,2" }));
+      svg.appendChild(svgEl("text", { x: legX + 18, y: legY + 28, "font-size": 9.5, fill: "#334155" }, "当前选中"));
+      svg.appendChild(svgEl("circle", { cx: legX + 6, cy: legY + 44, r: 4.5, fill: "#94a3b8", stroke: "#475569", "stroke-width": 1.2 }));
+      svg.appendChild(svgEl("text", { x: legX + 18, y: legY + 48, "font-size": 9.5, fill: "#334155" }, "被支配解 (" + (pareto.dominatedCount || 0) + ")"));
+      svg.appendChild(svgEl("circle", { cx: legX + 6, cy: legY + 64, r: 4.5, fill: "#fee2e2", stroke: "#dc2626", "stroke-width": 1.5 }));
+      svg.appendChild(svgEl("text", { x: legX + 18, y: legY + 68, "font-size": 9.5, fill: "#334155" }, "不可行解 (" + (pareto.infeasibleCount || 0) + ")"));
+      svg.appendChild(svgEl("polygon", { points: (legX + 6) + "," + (legY + 79) + " " + (legX + 11) + "," + (legY + 84) + " " + (legX + 6) + "," + (legY + 89) + " " + (legX + 1) + "," + (legY + 84), fill: "#d97706", stroke: "#ffffff", "stroke-width": 1 }));
+      svg.appendChild(svgEl("text", { x: legX + 18, y: legY + 88, "font-size": 9.5, fill: "#334155" }, "原电路基线"));
+      svg.appendChild(svgEl("line", { x1: legX, y1: legY + 104, x2: legX + 14, y2: legY + 104, stroke: "#0284c7", "stroke-width": 2, "stroke-dasharray": "4,2" }));
+      svg.appendChild(svgEl("text", { x: legX + 18, y: legY + 108, "font-size": 9.5, fill: "#334155" }, "Pareto 前沿"));
+      svg.appendChild(svgEl("line", { x1: legX, y1: legY + 124, x2: legX + 14, y2: legY + 124, stroke: "#dc2626", "stroke-width": 1.6, "stroke-dasharray": "4,3" }));
+      svg.appendChild(svgEl("text", { x: legX + 18, y: legY + 128, "font-size": 9.5, fill: "#dc2626" }, "y = 0 越限线"));
+
+      if (hasBase) {
+        var bHit = svgEl("circle", { "class": "sg-pareto-point-hit", "data-pareto-id": "__baseline__", cx: mapX(baseX).toFixed(1), cy: mapY(base.worstMargin).toFixed(1), r: 11, fill: "transparent" });
+        bHit.addEventListener("mouseenter", function () {
+          hoverRing.setAttribute("cx", mapX(baseX).toFixed(1));
+          hoverRing.setAttribute("cy", mapY(base.worstMargin).toFixed(1));
+          hoverRing.setAttribute("visibility", "visible");
+          showPointReadout({ isBaseline: true, passesAll: base.passesAll, passRate: base.passRate, worstMargin: base.worstMargin, safetyRadiusAlpha: base.safetyRadiusAlpha }, false);
+        });
+        bHit.addEventListener("mouseleave", function () { hoverRing.setAttribute("visibility", "hidden"); });
+        svg.appendChild(bHit);
+      }
+
+      for (var hi = 0; hi < pts.length; hi++) {
+        (function (pt) {
+          var hx = mapX(pt.x);
+          var hy = mapY(pt.y);
+          var hit = svgEl("circle", { "class": "sg-pareto-point-hit", "data-pareto-id": pt.id, cx: hx.toFixed(1), cy: hy.toFixed(1), r: 12, fill: "transparent" });
+          hit.addEventListener("mouseenter", function () {
+            hoverRing.setAttribute("cx", hx.toFixed(1));
+            hoverRing.setAttribute("cy", hy.toFixed(1));
+            hoverRing.setAttribute("visibility", "visible");
+            showPointReadout(pt, pt.id === selectedId);
+          });
+          hit.addEventListener("mouseleave", function () {
+            hoverRing.setAttribute("visibility", "hidden");
+          });
+          hit.addEventListener("click", function () {
+            var sol = findFrontierById(pt.id);
+            if (sol) {
+              selectedId = sol.id;
+              syncSelection();
+              showPointReadout(pt, true);
+            } else {
+              showPointReadout(pt, false);
+            }
+          });
+          svg.appendChild(hit);
+        })(pts[hi]);
+      }
+
+      clearEl(chartBox);
+      chartBox.appendChild(svg);
+    }
+
+    function syncSelection() {
+      var sol = resolveParetoSolution(pareto, selectedId);
+      if (sol) selectedId = sol.id;
+      updateSelectControls();
+      renderSelectedDetail(sol);
+      renderParetoChart();
+    }
+
+    for (var si = 0; si < selectEls.length; si++) {
+      (function (el) {
+        el.addEventListener("click", function () {
+          var sid = el.getAttribute("data-pareto-select");
+          var sol = findFrontierById(sid);
+          if (!sol) return;
+          selectedId = sol.id;
+          syncSelection();
+          showPointReadout(
+            {
+              id: sol.id,
+              status: sol.passesAll ? "frontier" : "infeasible",
+              label: sol.label,
+              summary: (sol.tradeoffNotes || []).join(" · "),
+              passesAll: sol.passesAll,
+              passRate: sol.passRate,
+              worstMargin: sol.worstMargin,
+              safetyRadiusAlpha: sol.safetyRadiusAlpha,
+              changeCount: sol.changeCount,
+              estimatedBomDeltaUsd: sol.estimatedBomDeltaUsd,
+              relativeCostIndex: sol.relativeCostIndex,
+            },
+            true
+          );
+        });
+      })(selectEls[si]);
+    }
+
+    for (var ai = 0; ai < axisBtns.length; ai++) {
+      (function (btn) {
+        btn.addEventListener("click", function () {
+          axisMode = btn.getAttribute("data-pareto-axes") || "cost-margin";
+          for (var j = 0; j < axisBtns.length; j++) {
+            axisBtns[j].classList.toggle("sg-btn-active", axisBtns[j] === btn);
+          }
+          renderParetoChart();
+        });
+      })(axisBtns[ai]);
+    }
+
+    syncSelection();
+  }
+
   initWaveforms();
   initHistograms();
   initTornado();
   initJointAnalysis();
+  initParetoWorkbench();
   initDiagnostics();
   initNetlistViewer();
 })();
