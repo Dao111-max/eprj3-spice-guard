@@ -4,7 +4,7 @@
 
 > **面向嘉立创 EDA 专业版 `.eprj3` 工程的电路极限边界搜寻、蒙特卡洛良率分析与 CLI 参数修正闭环工具。**  
 > 参赛赛道：**工具生态赛道（插件 / CLI / SDK / 脚本）** ｜ 对标官方选题：**AI 辅助电路仿真** ｜ 报名状态：**已完成官网项目报名（`2026-12-18`）**  
-> `v0.1.0` · 2026-12-20 · Phase 2 多维联合极限边界引擎与交互工作台完成，`npm run check` **215/215 通过**（32 个测试文件，新增 28 项 Phase 2 单元/集成/E2E 回归）。见[七阶段冲奖路线图](docs/project-plan.md#六七阶段冲奖路线图)及 [Windows 实机对账记录](docs/evidence/e01-eda-local-verification.md)。
+> `v0.1.0` · 2026-12-20 · Phase 3 多目标 Pareto 自动优化引擎与交互式方案权衡工作台完成，`npm run check` **236/236 通过**（34 个测试文件，Phase 3 新增 21 项单元/集成/E2E 回归）。见[七阶段冲奖路线图](docs/project-plan.md#六七阶段冲奖路线图)及 [Windows 实机对账记录](docs/evidence/e01-eda-local-verification.md)。
 > - **W1 基线**：独立 `worker_threads` 隔离的 WASM SPICE 求解核（`doctor` / `sim`，支持硬超时强杀与 `AbortSignal` 取消且主线程 `fetch` 零污染）、`netlist.ts` 参考地 `0` 与外部指令注入校验、Node 20/24 兼容构建链（`tsup@8` + `typescript@5.x`）、GitHub Actions 跨平台 CI，以及 RC 低通/分压器/温漂黄金解析解校准基线；
 > - **W2 静态解析与预检**：`.eprj3` 静态解析器（`CircuitIR`）、`SimSpec` v1 Schema、工程级预检与 Case 3 异常安全拦截（`validate` CLI，退出码 `2`、求解器调用 `0` 次）以及电阻 `tc1`/MLCC 温漂编译器；
 > - **W3 离线批量分析引擎**：Corner 笛卡尔扫描与预算保护、固定种子确定性蒙特卡洛（`uniform` / `gaussian`）及 Yield/P95/`Cpk` 统计、粗扫+二分临界边界搜寻（`<= 1%`）、OAT + Spearman 灵敏度归因与 Top-1 回放确认、E24/E96 标准系列只读 `ChangeSet` 修正推荐、`analyzeProject` / `proposeFixes` SDK、`analyze` CLI（`0/1/2/3` 退出码与 `--out` 可复现产物包）及 `schemas/result.v1.schema.json`；
@@ -12,6 +12,7 @@
 > - **W5 / PR 4B `lceda-pro` 副本安全写回与离线单文件 HTML 报告（`2026-12-19`）**：新增 `src/cli-bridge/`（`LcedaCliBridge`、`probeEdaClient`、Protel2/JLCEDA/Ngspice 双向网表对账、隔离副本路径/符号链接/Junction/原件 SHA-256 护栏、安全 `properties` 更新与固定料号 `FIXED_PART_VALUE_CONFLICT` 告警、`waitForPersistReady` + `waitForAllDocsConsistent` + `format validate` 0 Error + 独立磁盘重解析）、`src/app/fix.ts`（`reconcileProjectNetlists` / `applyToCopy` / `fixProject` 与无客户端只读预览降级）以及 `src/render/` + `assets/report/`（零外网单文件 HTML 交互波形包络/蒙特卡洛直方图/灵敏度龙卷风图/ChangeSet/`.cir` 工作台与严格 XSS 转义）；新增 `spice-guard fix` CLI、`analyze --html`、`doctor --json` 可选 `eda` 探测，并通过 `U07`/`E02` 及实机 `E01` 留证（见 [docs/evidence/e01-eda-local-verification.md](docs/evidence/e01-eda-local-verification.md)）。
 > - **W6 / PR 5** 已接入 `spec`、`explain` 和 `analyze --explain`。默认全程离线。八家厂商的真实调用均待补测，进度见 [L01 矩阵](docs/evidence/t6-llm-matrix.md)。
 > - **Phase 2 多维联合极限边界引擎（`2026-12-20`）**：新增 `SimSpec.jointAnalysis` / `AnalysisResult.jointAnalysis` 契约与 `src/analysis/joint-*.ts`、`src/app/joint-runner.ts`、`src/render/joint-charts.ts`；支持自适应灵敏度引导多维最坏工况搜索、标称-最坏射线二分安全半径 `α*`、2D 裕量/失效热力图（支持 `nominal` / `worst-tolerance` 背景）与多条件临界边界曲线，以及 `analyze --joint` / `--no-joint` / `--joint-budget <n>` CLI 选项与零外网离线 HTML 第 5 节“多维极限边界与安全工作区”交互图表。
+> - **Phase 3 多目标 Pareto 自动优化引擎与交互式方案权衡工作台（`2026-12-20`）**：新增 `SimSpec.fix.pareto` / `FixProposal.pareto` 契约（`src/core/pareto.ts`）、透明离线参考成本模型（`src/fixer/cost-model.ts`，`offline-reference-estimate-v1`，非实时电商报价，支持 `costOverrides` 自定义覆盖）、多目标非支配 Pareto 求解与物理介质守卫（`src/fixer/pareto.ts`、`src/app/pareto-runner.ts`）、交互式 Pareto 散点图与方案 A/B/C 权衡联动工作台（`src/render/pareto-charts.ts`、`assets/report/workbench.js`）、确定性中文权衡解读（`src/llm/fallback.ts`）以及 `analyze` / `fix` 的 `--pareto`、`--objective <balanced|min-cost|max-margin|min-changes>`、`--pareto-budget <n>` CLI 参数（未传 `--pareto` 100% 兼容）。
 
 ---
 
@@ -47,14 +48,14 @@ npm run check
 #    spice-guard sim <netlist.cir> [--json] [--timeout <ms>]
 # 3. 静态解析 .eprj3 工程、预检参考地/缺模型/规格与 Case 3 异常拦截（W2 已可用）
 #    spice-guard validate <eprj3> [--spec <json>] [--json]
-# 4. 离线批量分析（Corner、蒙特卡洛、二分边界、多维联合搜索/热力图/条件边界曲线、灵敏度、只读 E24/E96 修正推荐、--out 复现包及离线单文件 HTML 报告，W3+W5+Phase 2 已可用）
-#    spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--joint] [--no-joint] [--joint-budget <n>] [--propose-fixes] [--concurrency <n>] [--timeout <ms>] [--explain] [--provider <id|auto|offline>]
-# 5. 安全写回隔离副本并复验对比（默认只读预览输出 ChangeSet；需同时指定 --out-project 与 --confirm/--yes 才经 lceda-pro 写回并强校验复验；无客户端自动降级只读预览，W5 已可用）
-#    spice-guard fix <eprj3> --spec <json> [--out-project <copy>] [--confirm|--yes] [--verify] [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--concurrency <n>] [--strict-part-match] [--skip-reconcile] [--headless] [--timeout <ms>]
+# 4. 离线批量分析（Corner、蒙特卡洛、二分边界、多维联合搜索/热力图/条件边界曲线、灵敏度、只读 E24/E96 与多目标 Pareto 修正推荐、--out 复现包及离线单文件 HTML 报告，W3+W5+Phase 2/3 已可用）
+#    spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--joint] [--no-joint] [--joint-budget <n>] [--propose-fixes] [--pareto] [--objective <balanced|min-cost|max-margin|min-changes>] [--pareto-budget <n>] [--concurrency <n>] [--timeout <ms>] [--explain] [--provider <id|auto|offline>]
+# 5. 安全写回隔离副本并复验对比（默认只读预览输出 ChangeSet；支持 --pareto 多目标方案选择；需同时指定 --out-project 与 --confirm/--yes 才经 lceda-pro 写回并强校验复验；无客户端自动降级只读预览，W5+Phase 3 已可用）
+#    spice-guard fix <eprj3> --spec <json> [--out-project <copy>] [--confirm|--yes] [--verify] [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--pareto] [--objective <balanced|min-cost|max-margin|min-changes>] [--pareto-budget <n>] [--concurrency <n>] [--strict-part-match] [--skip-reconcile] [--headless] [--timeout <ms>]
 #    退出码：0 预览成功或复验通过 | 1 无可行解或复验未达标 | 2 输入/路径/漂移/对账护栏拦截 | 3 EDA 桥接/超时/未完成
 #
 # SDK 公开函数（import { ... } from "eprj3-spice-guard"）：
-#   validateProject / analyzeProject / proposeFixes / reconcileProjectNetlists / applyToCopy / fixProject / renderHtmlReport / writeHtmlReport / probeEdaClient
+#   validateProject / analyzeProject / proposeFixes / computeParetoFrontier / estimateBomDeltaCost / runParetoOptimization / reconcileProjectNetlists / applyToCopy / fixProject / renderHtmlReport / writeHtmlReport / probeEdaClient
 #
 # 本地受控 Windows 实机 E01 闭环验证（需本机安装 lceda-pro >= 4.1.118；原 examples/ 全程只读）：
 #   node scripts/verify-eda-local.mjs --mc-samples 200 --write-evidence
@@ -157,6 +158,25 @@ node scripts/verify-llm-matrix.mjs --online --write-evidence
 
 - CLI 使用：`spice-guard analyze <eprj3> --spec <json> --joint [--joint-budget <n>] [--html report.html]` 可自动推导联合搜索/热力图/条件边界并输出离线单文件 HTML 第 5 节“**多维极限边界与安全工作区**”（零外网 URL、严格 XSS 转义、支持热力图裕量/状态视图切换与悬停读数）；使用 `--no-joint` 可跳过规格中的 `jointAnalysis`。
 
+### Phase 3 多目标 Pareto 自动优化与方案权衡实测（2026-12-20，真实 WASM `eecircuit-engine@1.9.0`）
+
+> **成本基准透明声明**：下表所有 BOM 增量成本与相对成本指数均由离线参考估算模型（`offline-reference-estimate-v1`，非实时电商报价，支持通过 `fix.pareto.costOverrides` 自定义覆盖单价）计算，仅用于方案相对权衡；推荐精度/介质/`tc1` 显式写入 `ChangeSetEntry.bomTarget`，严禁从 E24/E96 推断精度或伪造 LCSC/MPN 料号。
+
+| 实测案例 | 仅改阻值诊断与护栏核验 | Pareto 前沿方案（真实 WASM） | 改动件数 | 估算 BOM 增量（相对成本） | 最差裕量 / `α*` |
+|---|---|---|---:|---:|---:|
+| **Case 2 · TL431 基准**（`eval=16, frontier=4, unk=0`；**4/4 前沿方案通过独立 192 全联合角复验 192/192 PASS**，原件 SHA-256 零变动） | 仅改阻值维持 `±1%` **0/6 通过**（最佳 `R_TOP=10 kΩ` 裕量 `-3.053 mV`，`α*=0.949`），证实必须升级精度 | **方案 A** `[balanced, min-cost, min-changes]`：`R_TOP: 9.76kΩ → 10 kΩ (±0.5%, 50ppm)` | 1 | `+$0.0095` (`1.33×`) | `+3.856 mV` / `α*=1` |
+| | | **方案 B**：`R_TOP: 10 kΩ (±1%) + R_BOT: 10 kΩ (±0.1%, 25ppm)` | 2 | `+$0.0300` (`2.03×`) | `+9.952 mV` / `α*=1` |
+| | | **方案 C**：`R_TOP: 9.76kΩ → 10 kΩ (±0.1%, 25ppm)` | 1 | `+$0.0395` (`2.35×`) | `+11.143 mV` / `α*=1` |
+| | | **方案 D** `[max-margin, max-yield]`：`R_TOP: 10 kΩ (±0.5%, 50ppm) + R_BOT: 10 kΩ (±0.1%, 25ppm)` | 2 | `+$0.0395` (`2.35×`) | `+16.826 mV` / `α*=1` |
+| **Case 2 · Sallen-Key 有源滤波**（`eval=20, feas=6, frontier=4, dom=2, unk=0`） | 对比“仅改低价电阻” vs “升级 `C2` C0G 介质”清晰呈现成本-裕量前沿 | **方案 A** `[min-cost, min-changes]`：`R1: 14.3kΩ → 18.2 kΩ (±1%, 100ppm)` | 1 | `+$0.0000` (`1.00×`) | `+38.86 Hz` / `α*=1` |
+| | | **方案 B** `[balanced]`：`R1: 14.3kΩ → 18.2 kΩ (±0.5%, 50ppm)` | 1 | `+$0.0095` (`1.37×`) | `+40.61 Hz` / `α*=1` |
+| | | **方案 C** `[max-margin, max-yield]`：`R1: 18.2 kΩ (±1%) + C2: 10nF X7R±10% → C0G±5%` | 2 | `+$0.0254` (`1.99×`) | `+65.16 Hz` / `α*=1` |
+| | | **方案 D**：`R1: 14.3kΩ → 18.2 kΩ (±0.1%, 25ppm)` | 1 | `+$0.0395` (`2.54×`) | `+42.65 Hz` / `α*=1` |
+| **Case 1 · 555 呼吸灯**（`lockedRefs=["R7","R8","C4"]`, `eval=14, feas=6, frontier=2, dom=4, unk=1`） | `R7`/`R8`/`C4` 零触碰，`C5`（47 µF C0805）受物理介质守卫零生成不现实 `C0G`，1 个未收敛候选严格拒收，原件 SHA-256 零变动 | **方案 A** `[min-cost, min-changes]`：`R6: 47kΩ → 68 kΩ (±1%, 100ppm)` | 1 | `+$0.0000` (`1.00×`) | `+0.090 s` / `α*=1` |
+| | | **方案 B** `[balanced, max-margin, max-yield]`：`R6: 47kΩ → 68 kΩ (±0.5%, 50ppm)` | 1 | `+$0.0095` (`1.21×`) | `+0.110 s` / `α*=1` |
+
+- CLI 与工作台使用：`spice-guard analyze <eprj3> --spec <json> --pareto [--objective <balanced|min-cost|max-margin|min-changes>] [--pareto-budget <n>] [--html report.html]`（及 `spice-guard fix ... --pareto --objective <...>`；目标另支持 `max-yield`）输出零外网离线 HTML Pareto 交互权衡工作台（散点图悬停/点击与方案 A/B/C 权衡表联动切换 `ChangeSet` 与 BOM 采购规格预览）；未传 `--pareto` 且规格未启用时 100% 兼容原有单目标输出与 5/6 节报告布局。
+
 ---
 
 ## 四、仓库目录结构
@@ -183,24 +203,24 @@ eprj3-spice-guard/
 │   ├── cli.ts                           # doctor / sim / validate / analyze / fix / spec / explain
 │   ├── llm/                             # 厂商协议、离线规则、转译校验与结果解读
 │   ├── index.ts                         # SDK 公开入口（validate/analyze/proposeFixes/fix/reconcile/render 等）
-│   ├── core/                            # CircuitIR、SimSpec（含 joint-analysis.ts）、AnalysisResult/FixProjectResult 与诊断码契约
+│   ├── core/                            # CircuitIR、SimSpec（含 joint-analysis.ts / pareto.ts）、AnalysisResult/FixProjectResult 与诊断码契约
 │   ├── parser/                          # .eprj3 清单、DOCHEAD 记录流、拓扑重建与 EDA/SPICE 单位解析
 │   ├── spice/                           # 网表安全校验、外置宏模型加载、温漂编译器、预检、WASM Worker 求解核
 │   ├── analysis/                        # Corner/MC 抽样、Yield/P95/Cpk、二分边界、OAT/Spearman 归因、多维联合搜索（joint-*.ts）
-│   ├── fixer/                           # E24/E96 标准系列表、候选排序与只读 ChangeSet 构建
+│   ├── fixer/                           # E24/E96 标准系列表、离线参考成本模型（cost-model.ts）、Pareto 求解（pareto.ts）与只读 ChangeSet 构建
 │   ├── cli-bridge/                      # lceda-pro CLI 适配器、双向网表对账与隔离副本安全写回
-│   ├── render/                          # 单文件离线 HTML 交互波形/直方图/龙卷风图与多维联合图表（joint-charts.ts）渲染
-│   └── app/                             # validate.ts、analyze.ts、joint-runner.ts、analysis-status.ts、fix-evaluator.ts 与 fix.ts
+│   ├── render/                          # 单文件离线 HTML 交互波形/直方图/龙卷风图、多维联合图表（joint-charts.ts）与 Pareto 权衡工作台（pareto-charts.ts）
+│   └── app/                             # validate.ts、analyze.ts、joint-runner.ts、pareto-runner.ts、analysis-status.ts、fix-evaluator.ts 与 fix.ts
 ├── examples/
 │   ├── 01-555-breathing/                # Case 1：555 呼吸灯自包含 .eprj3 工程、SimSpec 与参考指标
 │   ├── 02-active-filter-ref/            # Case 2：二阶有源滤波 + TL431 稳压基准自包含 .eprj3 工程与双 SimSpec
 │   └── 03-invalid-guards/               # Case 3：缺模型 IC / 缺参考地 / 损坏 DOCHEAD 异常样本
-├── tests/                               # 共 32 个测试文件 / 215 项自动化测试
+├── tests/                               # 共 34 个测试文件 / 236 项自动化测试
 │   ├── fixtures/                        # rc-lowpass / divider-load 黄金解析解校准网表
 │   ├── helpers/                         # golden-projects.ts（内存中黄金工程构造辅助）
-│   ├── unit/                            # 单元测试 14 个文件 / 132 项（含 analysis-joint 14、core-contracts 15、render 13、L01 离线回归等）
-│   ├── integration/                     # 集成测试 10 个文件 / 37 项（含 joint-multidim 5、analyze-golden 5、models-macro 6 等）
-│   ├── e2e/                             # 端到端测试 5 个文件 / 24 项（含 report-html 4、llm-cli 7 等）
+│   ├── unit/                            # 单元测试 15 个文件 / 146 项（含 fixer-pareto 7、analysis-joint 14、core-contracts 18、render 16、L01 离线回归等）
+│   ├── integration/                     # 集成测试 11 个文件 / 42 项（含 pareto-optimization 5、joint-multidim 5、analyze-golden 5、models-macro 6 等）
+│   ├── e2e/                             # 端到端测试 5 个文件 / 26 项（含 report-html 6、llm-cli 7 等）
 │   ├── golden-calibration.test.ts       # RC/分压器黄金校准与电阻/二极管温漂测试（5/5）
 │   ├── netlist.test.ts                  # 网表结构、参考地 0 与指令注入拦截测试（10/10）
 │   └── wasm-spice.test.ts               # WASM Worker 求解、并发隔离与超时/取消恢复测试（7/7）
