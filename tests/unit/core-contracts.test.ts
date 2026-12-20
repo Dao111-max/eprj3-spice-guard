@@ -4,10 +4,14 @@ import test from "node:test";
 import {
   ANALYSIS_STATUSES,
   BOUNDARY_SEARCH_STATUSES,
+  BOUNDARY_TRANSITION_DIRECTIONS,
   CASE_STATUSES,
   DIAGNOSTIC_CODES,
   DIAGNOSTIC_STAGES,
   FIX_SERIES,
+  JOINT_BACKGROUND_MODES,
+  JOINT_SAFETY_RADIUS_STATUSES,
+  JOINT_SEARCH_STATUSES,
   LIMIT_METRICS,
   MLCC_DIELECTRICS,
   SAMPLE_KINDS,
@@ -22,12 +26,17 @@ import {
   resolveGroundSpec,
   validateSimSpec,
   type AnalysisResult,
+  type CaseEvaluation,
   type CircuitIR,
+  type Diagnostic,
   type DiagnosticCode,
   type DiagnosticStage,
+  type JointAnalysisResult,
+  type JointWorstCaseSearchResult,
   type SimSpec,
   type ValidationReport,
 } from "../../src/core/index.js";
+import { decideAnalysis, jointAnalysisDiagnostics } from "../../src/app/analysis-status.js";
 
 test("diagnostic helpers freeze required codes and omit undefined optional fields", () => {
   const expectedCodes: readonly DiagnosticCode[] = [
@@ -56,6 +65,8 @@ test("diagnostic helpers freeze required codes and omit undefined optional field
     "BOUNDARY_BUDGET_EXHAUSTED",
     "BOUNDARY_NOT_CONVERGED",
     "BOUNDARY_EVALUATION_FAILED",
+    "JOINT_BUDGET_EXHAUSTED",
+    "JOINT_EVALUATION_FAILED",
     "UNKNOWN_SAMPLE",
     "SOLVER_ERROR",
     "SOLVER_TIMEOUT",
@@ -609,6 +620,7 @@ test("schemas/sim-spec.v1.schema.json is valid Draft 2020-12 JSON Schema aligned
     "corners",
     "monteCarlo",
     "boundarySearch",
+    "jointAnalysis",
     "fix",
     "limits",
   ]) {
@@ -618,6 +630,7 @@ test("schemas/sim-spec.v1.schema.json is valid Draft 2020-12 JSON Schema aligned
   assert.deepEqual(schema.$defs.mlccDielectric?.enum, [...MLCC_DIELECTRICS]);
   assert.deepEqual(schema.$defs.provenanceSource?.enum, ["spec", "schematic", "default-class"]);
   assert.deepEqual(schema.$defs.fixSeries?.enum, [...FIX_SERIES]);
+  assert.deepEqual(schema.$defs.jointBackgroundMode?.enum, [...JOINT_BACKGROUND_MODES]);
   assert.equal(isMlccDielectric("X7R"), true);
   assert.equal(isMlccDielectric("Z5U"), false);
 
@@ -966,6 +979,7 @@ test("schemas/result.v1.schema.json is valid Draft 2020-12 JSON Schema aligned w
     "monteCarlo",
     "boundarySearches",
     "sensitivity",
+    "jointAnalysis",
     "fixProposal",
     "waveforms",
     "reproducibleNetlists",
@@ -984,8 +998,12 @@ test("schemas/result.v1.schema.json is valid Draft 2020-12 JSON Schema aligned w
   assert.deepEqual(schema.$defs.analysisStatus?.enum, [...ANALYSIS_STATUSES]);
   assert.deepEqual(schema.$defs.sampleKind?.enum, [...SAMPLE_KINDS]);
   assert.deepEqual(schema.$defs.boundarySearchStatus?.enum, [...BOUNDARY_SEARCH_STATUSES]);
+  assert.deepEqual(schema.$defs.boundaryTransitionDirection?.enum, [...BOUNDARY_TRANSITION_DIRECTIONS]);
   assert.deepEqual(schema.$defs.sensitivityDirection?.enum, [...SENSITIVITY_DIRECTIONS]);
   assert.deepEqual(schema.$defs.waveformAnalysisKind?.enum, [...WAVEFORM_ANALYSIS_KINDS]);
+  assert.deepEqual(schema.$defs.jointBackgroundMode?.enum, [...JOINT_BACKGROUND_MODES]);
+  assert.deepEqual(schema.$defs.jointSearchStatus?.enum, [...JOINT_SEARCH_STATUSES]);
+  assert.deepEqual(schema.$defs.jointSafetyRadiusStatus?.enum, [...JOINT_SAFETY_RADIUS_STATUSES]);
 
   // Type-level structural smoke check for full AnalysisResult v1
   const sampleAnalysisResult: AnalysisResult = {
@@ -1126,4 +1144,750 @@ test("schemas/result.v1.schema.json is valid Draft 2020-12 JSON Schema aligned w
   };
   assert.equal(sampleAnalysisResult.exitCode, 1);
   assert.equal(sampleAnalysisResult.boundarySearches[0]?.status, "found");
+});
+
+
+test("validateSimSpec accepts full Phase 2 jointAnalysis specification", () => {
+  const res = validateSimSpec({
+    schemaVersion: 1,
+    ground: "GND",
+    analysis: { kind: "op" },
+    jointAnalysis: {
+      worstCaseSearch: {
+        enabled: true,
+        includeEnvironment: true,
+        includeTemperature: true,
+        includeSupply: true,
+        includeLoad: true,
+        includeTolerances: true,
+        refs: ["R1", "R2"],
+        axes: [
+          { id: "temp", parameter: { kind: "temperature" }, min: -20, max: 85 },
+          { id: "vcc", parameter: { kind: "supplyScale" }, values: [0.95, 1.0, 1.05] },
+          { id: "r1", parameter: { kind: "component", ref: "R1" }, relativeTolerance: 0.05 },
+        ],
+        topK: 4,
+        maxEvaluations: 48,
+        findNearestFailure: true,
+        radiusRelativeTolerance: 0.02,
+        radiusMaxEvaluations: 16,
+        limitId: "vout-min",
+      },
+      heatmaps: [
+        {
+          id: "temp-vs-load",
+          title: "Temperature vs Load Margin",
+          xAxis: { parameter: { kind: "temperature" }, min: 0, max: 85, steps: 5, label: "Temp (C)" },
+          yAxis: { parameter: { kind: "component", ref: "R_LOAD" }, values: [620, 820, 1000, 1200] },
+          limitId: "vout-min",
+          backgroundMode: "worst-tolerance",
+          fixed: {
+            supplyScale: 0.95,
+            temperatureC: 25,
+            componentValues: { R1: 1000 },
+          },
+        },
+      ],
+      conditionalBoundaries: [
+        {
+          id: "load-boundary-by-temp",
+          title: "Critical R_LOAD vs Temperature",
+          conditionAxis: {
+            parameter: { kind: "temperature" },
+            values: [0, 25, 70],
+            label: "Ambient Temp",
+          },
+          searchParameter: { kind: "component", ref: "R_LOAD" },
+          min: 200,
+          max: 1500,
+          coarseSteps: 8,
+          relativeTolerance: 0.01,
+          maxEvaluations: 24,
+          limitId: "vout-min",
+          backgroundMode: "nominal",
+          fixed: { supplyScale: 0.95 },
+        },
+      ],
+    },
+    limits: [{ id: "vout-min", probe: "v(out)", minV: 2.0 }],
+  });
+
+  assert.equal(res.ok, true, `Unexpected diagnostics: ${JSON.stringify(res.diagnostics)}`);
+  assert.ok(res.spec?.jointAnalysis);
+  assert.equal(res.spec.jointAnalysis.worstCaseSearch?.topK, 4);
+  assert.equal(res.spec.jointAnalysis.worstCaseSearch?.axes?.length, 3);
+  assert.equal(res.spec.jointAnalysis.heatmaps?.length, 1);
+  assert.equal(res.spec.jointAnalysis.heatmaps?.[0]?.backgroundMode, "worst-tolerance");
+  assert.equal(res.spec.jointAnalysis.conditionalBoundaries?.length, 1);
+  assert.equal(res.spec.jointAnalysis.conditionalBoundaries?.[0]?.conditionAxis.values.length, 3);
+});
+
+test("validateSimSpec rejects invalid Phase 2 jointAnalysis schemas and semantics", () => {
+  const base = {
+    schemaVersion: 1,
+    ground: "GND",
+    analysis: { kind: "op" },
+    limits: [{ id: "vout-min", probe: "v(out)", minV: 2.0 }],
+  };
+
+  const invalidCases: Array<[string, Record<string, unknown>, DiagnosticCode]> = [
+    [
+      "unknown key in jointAnalysis",
+      { ...base, jointAnalysis: { unknownBlock: true } },
+      "INVALID_SPEC_SCHEMA",
+    ],
+    [
+      "unknown key in worstCaseSearch",
+      { ...base, jointAnalysis: { worstCaseSearch: { bogus: 1 } } },
+      "INVALID_SPEC_SCHEMA",
+    ],
+    [
+      "worstCaseSearch topK > 8",
+      { ...base, jointAnalysis: { worstCaseSearch: { topK: 9 } } },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "worstCaseSearch topK < 1",
+      { ...base, jointAnalysis: { worstCaseSearch: { topK: 0 } } },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "worstCaseSearch maxEvaluations < 1",
+      { ...base, jointAnalysis: { worstCaseSearch: { maxEvaluations: 0 } } },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "worstCaseSearch radiusRelativeTolerance > 0.5",
+      { ...base, jointAnalysis: { worstCaseSearch: { radiusRelativeTolerance: 0.6 } } },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "worstCaseSearch radiusMaxEvaluations < 1",
+      { ...base, jointAnalysis: { worstCaseSearch: { radiusMaxEvaluations: 0 } } },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "worstCaseSearch axis min without max",
+      {
+        ...base,
+        jointAnalysis: {
+          worstCaseSearch: { axes: [{ parameter: { kind: "temperature" }, min: 0 }] },
+        },
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "worstCaseSearch temperature axis with relativeTolerance",
+      {
+        ...base,
+        jointAnalysis: {
+          worstCaseSearch: {
+            axes: [{ parameter: { kind: "temperature" }, relativeTolerance: 0.1 }],
+          },
+        },
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "worstCaseSearch temperature axis missing bounds/values",
+      {
+        ...base,
+        jointAnalysis: {
+          worstCaseSearch: {
+            axes: [{ parameter: { kind: "temperature" } }],
+          },
+        },
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "worstCaseSearch supplyScale axis missing bounds/values/relativeTolerance",
+      {
+        ...base,
+        jointAnalysis: {
+          worstCaseSearch: {
+            axes: [{ parameter: { kind: "supplyScale" } }],
+          },
+        },
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "worstCaseSearch axis values with fewer than 2 distinct numbers",
+      {
+        ...base,
+        jointAnalysis: {
+          worstCaseSearch: {
+            axes: [{ parameter: { kind: "temperature" }, values: [25, 25] }],
+          },
+        },
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "heatmap axis values with fewer than 2 distinct numbers",
+      {
+        ...base,
+        jointAnalysis: {
+          heatmaps: [
+            {
+              xAxis: { parameter: { kind: "temperature" }, values: [25, 25] },
+              yAxis: { parameter: { kind: "supplyScale" }, min: 0.9, max: 1.1 },
+            },
+          ],
+        },
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "heatmap axis missing both values and min/max",
+      {
+        ...base,
+        jointAnalysis: {
+          heatmaps: [
+            {
+              xAxis: { parameter: { kind: "temperature" } },
+              yAxis: { parameter: { kind: "supplyScale" }, min: 0.9, max: 1.1 },
+            },
+          ],
+        },
+      },
+      "INVALID_SPEC_SCHEMA",
+    ],
+    [
+      "heatmap axis mixing values and steps",
+      {
+        ...base,
+        jointAnalysis: {
+          heatmaps: [
+            {
+              xAxis: { parameter: { kind: "temperature" }, values: [0, 25, 70], steps: 3 },
+              yAxis: { parameter: { kind: "supplyScale" }, min: 0.9, max: 1.1 },
+            },
+          ],
+        },
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "heatmap axis steps > 25",
+      {
+        ...base,
+        jointAnalysis: {
+          heatmaps: [
+            {
+              xAxis: { parameter: { kind: "temperature" }, min: 0, max: 85, steps: 26 },
+              yAxis: { parameter: { kind: "supplyScale" }, min: 0.9, max: 1.1 },
+            },
+          ],
+        },
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "heatmap axis values length < 2",
+      {
+        ...base,
+        jointAnalysis: {
+          heatmaps: [
+            {
+              xAxis: { parameter: { kind: "temperature" }, values: [25] },
+              yAxis: { parameter: { kind: "supplyScale" }, min: 0.9, max: 1.1 },
+            },
+          ],
+        },
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "heatmap duplicate xAxis/yAxis parameter (case-insensitive ref)",
+      {
+        ...base,
+        jointAnalysis: {
+          heatmaps: [
+            {
+              xAxis: { parameter: { kind: "component", ref: "R1" }, min: 900, max: 1100 },
+              yAxis: { parameter: { kind: "component", ref: "r1" }, values: [950, 1050] },
+            },
+          ],
+        },
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "heatmap component value <= 0",
+      {
+        ...base,
+        jointAnalysis: {
+          heatmaps: [
+            {
+              xAxis: { parameter: { kind: "component", ref: "R1" }, min: 0, max: 1000 },
+              yAxis: { parameter: { kind: "temperature" }, min: 0, max: 70 },
+            },
+          ],
+        },
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "heatmap invalid backgroundMode",
+      {
+        ...base,
+        jointAnalysis: {
+          heatmaps: [
+            {
+              xAxis: { parameter: { kind: "temperature" }, min: 0, max: 70 },
+              yAxis: { parameter: { kind: "supplyScale" }, min: 0.9, max: 1.1 },
+              backgroundMode: "random",
+            },
+          ],
+        },
+      },
+      "INVALID_SPEC_SCHEMA",
+    ],
+    [
+      "heatmap fixed non-positive supplyScale and componentValues",
+      {
+        ...base,
+        jointAnalysis: {
+          heatmaps: [
+            {
+              xAxis: { parameter: { kind: "temperature" }, min: 0, max: 70 },
+              yAxis: { parameter: { kind: "component", ref: "R2" }, min: 500, max: 1500 },
+              fixed: { supplyScale: 0, componentValues: { R1: -10 } },
+            },
+          ],
+        },
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "conditionalBoundary duplicate conditionAxis and searchParameter",
+      {
+        ...base,
+        jointAnalysis: {
+          conditionalBoundaries: [
+            {
+              conditionAxis: { parameter: { kind: "supplyScale" }, values: [0.95, 1.05] },
+              searchParameter: { kind: "supplyScale" },
+              min: 0.8,
+              max: 1.2,
+            },
+          ],
+        },
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "conditionalBoundary empty conditionAxis.values",
+      {
+        ...base,
+        jointAnalysis: {
+          conditionalBoundaries: [
+            {
+              conditionAxis: { parameter: { kind: "temperature" }, values: [] },
+              searchParameter: { kind: "component", ref: "R_LOAD" },
+              min: 500,
+              max: 1500,
+            },
+          ],
+        },
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "conditionalBoundary coarseSteps > 64",
+      {
+        ...base,
+        jointAnalysis: {
+          conditionalBoundaries: [
+            {
+              conditionAxis: { parameter: { kind: "temperature" }, values: [25] },
+              searchParameter: { kind: "component", ref: "R_LOAD" },
+              min: 500,
+              max: 1500,
+              coarseSteps: 65,
+            },
+          ],
+        },
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "conditionalBoundary relativeTolerance > 0.5",
+      {
+        ...base,
+        jointAnalysis: {
+          conditionalBoundaries: [
+            {
+              conditionAxis: { parameter: { kind: "temperature" }, values: [25] },
+              searchParameter: { kind: "component", ref: "R_LOAD" },
+              min: 500,
+              max: 1500,
+              relativeTolerance: 0.51,
+            },
+          ],
+        },
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+    [
+      "conditionalBoundary maxEvaluations < 3",
+      {
+        ...base,
+        jointAnalysis: {
+          conditionalBoundaries: [
+            {
+              conditionAxis: { parameter: { kind: "temperature" }, values: [25] },
+              searchParameter: { kind: "component", ref: "R_LOAD" },
+              min: 500,
+              max: 1500,
+              maxEvaluations: 2,
+            },
+          ],
+        },
+      },
+      "INVALID_SPEC_SEMANTICS",
+    ],
+  ];
+
+  for (const [label, spec, expectedCode] of invalidCases) {
+    const res = validateSimSpec(spec);
+    assert.equal(res.ok, false, `Expected failure for ${label}`);
+    assert.ok(
+      res.diagnostics.some((d) => d.code === expectedCode),
+      `Expected ${expectedCode} for ${label}, got: ${JSON.stringify(res.diagnostics)}`
+    );
+  }
+});
+
+function makePassingCase(id = "nominal"): CaseEvaluation {
+  return {
+    id,
+    kind: "nominal",
+    index: 0,
+    status: "pass",
+    parameters: {
+      id,
+      kind: "nominal",
+      index: 0,
+      temperatureC: 25,
+      supplyScale: 1,
+      componentValues: { R1: 1000 },
+    },
+    limits: [
+      {
+        limitId: "vout-min",
+        probe: "v(out)",
+        metric: "value",
+        status: "pass",
+        measuredValue: 2.5,
+        min: 2.0,
+        unit: "V",
+        margin: 0.5,
+      },
+    ],
+    worstMargin: 0.5,
+  };
+}
+
+function makeBaseWorstCaseSearch(
+  overrides: Partial<JointWorstCaseSearchResult> = {}
+): JointWorstCaseSearchResult {
+  const nominalPoint = {
+    caseId: "joint-nominal",
+    status: "pass" as const,
+    worstMargin: 0.5,
+    worstLimitId: "vout-min",
+    measuredValue: 2.5,
+    unit: "V",
+    normalizedMargin: 0.25,
+    temperatureC: 25,
+    supplyScale: 1,
+    componentValues: { R1: 1000 },
+    axisValues: { temp: 25 },
+    normalizedOffsets: { temp: 0 },
+  };
+  return {
+    status: "converged",
+    converged: true,
+    algorithm: "adaptive-sensitivity-joint-v1",
+    fullCombinatorialSpace: 192,
+    evaluationsUsed: 24,
+    budget: 48,
+    cacheHits: 4,
+    speedupRatio: 8,
+    topK: 3,
+    stageBreakdown: {
+      screening: 8,
+      predictedCorner: 2,
+      interactionRefinement: 8,
+      localSearch: 2,
+      safetyRadius: 4,
+    },
+    axes: [
+      {
+        id: "temp",
+        kind: "temperature",
+        label: "Temperature",
+        unit: "°C",
+        nominal: 25,
+        min: 0,
+        max: 70,
+        levels: [0, 25, 70],
+        source: "environment",
+      },
+    ],
+    axisSensitivities: [
+      {
+        axisId: "temp",
+        label: "Temperature",
+        kind: "temperature",
+        unit: "°C",
+        sensitivityScore: 0.8,
+        worstDirection: "max",
+        worstValue: 70,
+        deltaMarginAtMin: 0.1,
+        deltaMarginAtMax: -0.3,
+        selectedInTopK: true,
+      },
+    ],
+    topKAxisIds: ["temp"],
+    nominalPoint,
+    worstCase: nominalPoint,
+    safetyRadius: {
+      status: "safe-in-box",
+      converged: true,
+      nominalStatus: "pass",
+      alpha: 1,
+      evaluationsUsed: 4,
+    },
+    ...overrides,
+  };
+}
+
+test("decideAnalysis and jointAnalysisDiagnostics enforce Phase 2 completeness and specStatus rules", () => {
+  const passCase = makePassingCase();
+
+  // 1. Passing converged joint analysis stays complete + pass (exitCode 0)
+  {
+    const diagnostics: Diagnostic[] = [];
+    const joint: JointAnalysisResult = { worstCaseSearch: makeBaseWorstCaseSearch() };
+    const decision = decideAnalysis([passCase], [], diagnostics, false, false, joint);
+    assert.equal(decision.specStatus, "pass");
+    assert.equal(decision.completeness, "complete");
+    assert.equal(decision.status, "pass");
+    assert.equal(decision.ok, true);
+    assert.equal(decision.exitCode, 0);
+    assert.deepEqual(decision.incompleteReasons, []);
+    assert.deepEqual(diagnostics, []);
+  }
+
+  // 2. Joint worst-case failure flips specStatus to fail (never pass / exitCode 0)
+  {
+    const diagnostics: Diagnostic[] = [];
+    const wcs = makeBaseWorstCaseSearch({
+      worstCase: {
+        ...makeBaseWorstCaseSearch().nominalPoint,
+        caseId: "joint-worst",
+        status: "fail",
+        worstMargin: -0.15,
+      },
+      safetyRadius: {
+        status: "found",
+        converged: true,
+        nominalStatus: "pass",
+        alpha: 0.62,
+        alphaLower: 0.61,
+        alphaUpper: 0.63,
+        intervalWidth: 0.02,
+        evaluationsUsed: 7,
+      },
+    });
+    const decision = decideAnalysis([passCase], [], diagnostics, false, false, { worstCaseSearch: wcs });
+    assert.equal(decision.specStatus, "fail");
+    assert.equal(decision.completeness, "complete");
+    assert.equal(decision.status, "fail");
+    assert.equal(decision.ok, false);
+    assert.equal(decision.exitCode, 1);
+  }
+
+  // 3. Joint worst-case fail + budget-exhausted -> incomplete (exitCode 3) AND preserves specStatus: "fail"
+  {
+    const diagnostics: Diagnostic[] = [];
+    const wcs = makeBaseWorstCaseSearch({
+      status: "budget-exhausted",
+      converged: false,
+      worstCase: {
+        ...makeBaseWorstCaseSearch().nominalPoint,
+        caseId: "joint-worst-partial",
+        status: "fail",
+        worstMargin: -0.05,
+      },
+    });
+    const decision = decideAnalysis([passCase], [], diagnostics, false, false, { worstCaseSearch: wcs });
+    assert.equal(decision.specStatus, "fail");
+    assert.equal(decision.completeness, "incomplete");
+    assert.equal(decision.status, "incomplete");
+    assert.equal(decision.ok, false);
+    assert.equal(decision.exitCode, 3);
+    assert.ok(diagnostics.some((d) => d.code === "JOINT_BUDGET_EXHAUSTED"));
+    assert.ok(decision.incompleteReasons.length >= 1);
+  }
+
+  // 4. Joint worst-case solver-failed -> JOINT_EVALUATION_FAILED (no spurious JOINT_BUDGET_EXHAUSTED)
+  {
+    const diagnostics: Diagnostic[] = [];
+    const wcs = makeBaseWorstCaseSearch({
+      status: "solver-failed",
+      converged: false,
+      worstCase: { ...makeBaseWorstCaseSearch().nominalPoint, status: "unknown" },
+    });
+    const decision = decideAnalysis([passCase], [], diagnostics, false, false, { worstCaseSearch: wcs });
+    assert.equal(decision.specStatus, "unknown");
+    assert.equal(decision.status, "incomplete");
+    assert.equal(decision.exitCode, 3);
+    assert.deepEqual(diagnostics.map((d) => d.code), ["JOINT_EVALUATION_FAILED"]);
+  }
+
+  // 5. Safety radius unconverged / budget-exhausted / solver-failed
+  {
+    const unconvergedFound = jointAnalysisDiagnostics({
+      worstCaseSearch: makeBaseWorstCaseSearch({
+        safetyRadius: { status: "found", converged: false, nominalStatus: "pass", alpha: 0.5, evaluationsUsed: 8 },
+      }),
+    });
+    assert.deepEqual(unconvergedFound.map((d) => d.code), ["JOINT_BUDGET_EXHAUSTED"]);
+
+    const budgetExhaustedSr = jointAnalysisDiagnostics({
+      worstCaseSearch: makeBaseWorstCaseSearch({
+        safetyRadius: { status: "budget-exhausted", converged: false, nominalStatus: "pass", evaluationsUsed: 8 },
+      }),
+    });
+    assert.deepEqual(budgetExhaustedSr.map((d) => d.code), ["JOINT_BUDGET_EXHAUSTED"]);
+
+    const cancelledSr = jointAnalysisDiagnostics({
+      worstCaseSearch: makeBaseWorstCaseSearch({
+        safetyRadius: { status: "cancelled", converged: false, nominalStatus: "pass", evaluationsUsed: 2 },
+      }),
+    });
+    assert.deepEqual(cancelledSr.map((d) => d.code), ["JOINT_EVALUATION_FAILED"]);
+
+    const unconvergedNonSkippedSr = jointAnalysisDiagnostics({
+      worstCaseSearch: makeBaseWorstCaseSearch({
+        safetyRadius: { status: "safe-in-box", converged: false, nominalStatus: "pass", evaluationsUsed: 0 },
+      }),
+    });
+    assert.deepEqual(unconvergedNonSkippedSr.map((d) => d.code), ["JOINT_BUDGET_EXHAUSTED"]);
+
+    const skippedSr = jointAnalysisDiagnostics({
+      worstCaseSearch: makeBaseWorstCaseSearch({
+        safetyRadius: { status: "skipped", converged: false, nominalStatus: "pass", evaluationsUsed: 0 },
+      }),
+    });
+    assert.deepEqual(skippedSr, []);
+  }
+
+  // 6. Heatmap with unknown cells or missing cells -> JOINT_EVALUATION_FAILED; complete grid with fails stays complete
+  {
+    const baseHeatmap = {
+      id: "hm-1",
+      backgroundMode: "nominal" as const,
+      fixedConditions: { supplyScale: 1 },
+      xAxis: { id: "temp", kind: "temperature" as const, label: "Temp", values: [0, 70] },
+      yAxis: { id: "vcc", kind: "supplyScale" as const, label: "Vcc", values: [0.95, 1.05] },
+      cells: [
+        { xi: 0, yi: 0, x: 0, y: 0.95, status: "pass" as const, worstMargin: 0.2 },
+        { xi: 1, yi: 0, x: 70, y: 0.95, status: "fail" as const, worstMargin: -0.1 },
+        { xi: 0, yi: 1, x: 0, y: 1.05, status: "pass" as const, worstMargin: 0.3 },
+        { xi: 1, yi: 1, x: 70, y: 1.05, status: "pass" as const, worstMargin: 0.1 },
+      ],
+      totalCells: 4,
+      passCount: 3,
+      failCount: 1,
+      unknownCount: 0,
+      safeRatio: 0.75,
+      failRatio: 0.25,
+      evaluationsUsed: 4,
+      cacheHits: 0,
+    };
+
+    const completeDec = decideAnalysis([passCase], [], [], false, false, { heatmaps: [baseHeatmap] });
+    assert.equal(completeDec.completeness, "complete");
+    assert.equal(completeDec.specStatus, "pass");
+    assert.equal(completeDec.exitCode, 0);
+
+    const unknownDiags: Diagnostic[] = [];
+    const unknownDec = decideAnalysis([passCase], [], unknownDiags, false, false, {
+      heatmaps: [{ ...baseHeatmap, unknownCount: 1 }],
+    });
+    assert.equal(unknownDec.status, "incomplete");
+    assert.equal(unknownDec.exitCode, 3);
+    assert.deepEqual(unknownDiags.map((d) => d.code), ["JOINT_EVALUATION_FAILED"]);
+
+    const truncatedDiags: Diagnostic[] = [];
+    const truncatedDec = decideAnalysis([passCase], [], truncatedDiags, false, false, {
+      heatmaps: [{ ...baseHeatmap, cells: baseHeatmap.cells.slice(0, 3) }],
+    });
+    assert.equal(truncatedDec.status, "incomplete");
+    assert.equal(truncatedDec.exitCode, 3);
+    assert.deepEqual(truncatedDiags.map((d) => d.code), ["JOINT_EVALUATION_FAILED"]);
+
+    const emptyHmDiags: Diagnostic[] = [];
+    const emptyHmDec = decideAnalysis([passCase], [], emptyHmDiags, false, false, {
+      heatmaps: [{ ...baseHeatmap, cells: [], totalCells: 0, passCount: 0, failCount: 0 }],
+    });
+    assert.equal(emptyHmDec.status, "incomplete");
+    assert.equal(emptyHmDec.exitCode, 3);
+    assert.deepEqual(emptyHmDiags.map((d) => d.code), ["JOINT_EVALUATION_FAILED"]);
+  }
+
+  // 7. Conditional boundary slices map to BOUNDARY_* incomplete codes
+  {
+    const diagnostics: Diagnostic[] = [];
+    const decision = decideAnalysis([passCase], [], diagnostics, false, false, {
+      conditionalBoundaries: [
+        {
+          id: "cb-1",
+          backgroundMode: "nominal",
+          fixedConditions: {},
+          conditionAxis: { id: "temp", kind: "temperature", label: "Temp", values: [0, 25, 70, 85] },
+          searchAxis: { id: "rload", kind: "component", ref: "R_LOAD", label: "R_LOAD", min: 200, max: 1200 },
+          slices: [
+            { index: 0, conditionValue: 0, conditionLabel: "0°C", status: "found", converged: true, evaluationsUsed: 10 },
+            { index: 1, conditionValue: 25, conditionLabel: "25°C", status: "budget-exhausted", converged: false, evaluationsUsed: 12 },
+            { index: 2, conditionValue: 70, conditionLabel: "70°C", status: "solver-failed", converged: false, evaluationsUsed: 4 },
+            { index: 3, conditionValue: 85, conditionLabel: "85°C", status: "found", converged: false, evaluationsUsed: 12 },
+          ],
+          evaluationsUsed: 38,
+        },
+      ],
+    });
+    assert.equal(decision.status, "incomplete");
+    assert.equal(decision.exitCode, 3);
+    assert.deepEqual(diagnostics.map((d) => d.code), [
+      "BOUNDARY_BUDGET_EXHAUSTED",
+      "BOUNDARY_EVALUATION_FAILED",
+      "BOUNDARY_NOT_CONVERGED",
+    ]);
+    assert.equal(decision.incompleteReasons.length, 3);
+
+    const emptyCbDiags: Diagnostic[] = [];
+    const emptyCbDec = decideAnalysis([passCase], [], emptyCbDiags, false, false, {
+      conditionalBoundaries: [
+        {
+          id: "cb-empty",
+          backgroundMode: "nominal",
+          fixedConditions: {},
+          conditionAxis: { id: "temp", kind: "temperature", label: "Temp", values: [] },
+          searchAxis: { id: "rload", kind: "component", ref: "R_LOAD", label: "R_LOAD", min: 200, max: 1200 },
+          slices: [],
+          evaluationsUsed: 0,
+        },
+      ],
+    });
+    assert.equal(emptyCbDec.status, "incomplete");
+    assert.equal(emptyCbDec.exitCode, 3);
+    assert.deepEqual(emptyCbDiags.map((d) => d.code), ["JOINT_EVALUATION_FAILED"]);
+  }
 });

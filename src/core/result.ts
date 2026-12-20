@@ -5,7 +5,36 @@ import type {
   ProvenanceSource,
 } from "./circuit-ir.js";
 import type { Diagnostic, SourceLocation } from "./diagnostic.js";
+import type { JointAnalysisResult } from "./joint-analysis.js";
 import type { LimitMetric } from "./sim-spec.js";
+
+export {
+  JOINT_BACKGROUND_MODES,
+  JOINT_SAFETY_RADIUS_STATUSES,
+  JOINT_SEARCH_STATUSES,
+  type ConditionalBoundaryResult,
+  type ConditionalBoundarySlice,
+  type JointAnalysisResult,
+  type JointAnalysisSpec,
+  type JointAxisMetadata,
+  type JointAxisSensitivity,
+  type JointBackgroundMode,
+  type JointConditionAxisSpec,
+  type JointConditionalBoundarySpec,
+  type JointEvaluatedPoint,
+  type JointFixedConditionsSpec,
+  type JointHeatmapAxisResult,
+  type JointHeatmapAxisSpec,
+  type JointHeatmapCell,
+  type JointHeatmapResult,
+  type JointHeatmapSpec,
+  type JointSafetyRadiusResult,
+  type JointSafetyRadiusStatus,
+  type JointSearchStatus,
+  type JointWorstCaseAxisSpec,
+  type JointWorstCaseSearchResult,
+  type JointWorstCaseSearchSpec,
+} from "./joint-analysis.js";
 
 export interface MissingModelPinInfo {
   readonly pinNumber: string;
@@ -66,6 +95,7 @@ export const SAMPLE_KINDS = [
   "boundary",
   "sensitivity",
   "fix",
+  "joint",
 ] as const;
 export type SampleKind = (typeof SAMPLE_KINDS)[number];
 
@@ -182,6 +212,9 @@ export const BOUNDARY_SEARCH_STATUSES = [
 ] as const;
 export type BoundarySearchStatus = (typeof BOUNDARY_SEARCH_STATUSES)[number];
 
+export const BOUNDARY_TRANSITION_DIRECTIONS = ["pass-to-fail", "fail-to-pass"] as const;
+export type BoundaryTransitionDirection = (typeof BOUNDARY_TRANSITION_DIRECTIONS)[number];
+
 export interface BoundaryInterval {
   readonly lastPassValue: number;
   readonly firstFailValue: number;
@@ -189,7 +222,7 @@ export interface BoundaryInterval {
   readonly upperBound: number;
   readonly width: number;
   readonly relativeWidth: number;
-  readonly direction: "pass-to-fail" | "fail-to-pass";
+  readonly direction: BoundaryTransitionDirection;
   readonly converged: boolean;
   readonly evaluationsUsed: number;
   readonly lastPassCaseId?: string;
@@ -485,6 +518,7 @@ export interface AnalysisResult {
   readonly monteCarlo?: MonteCarloSummary;
   readonly boundarySearches: readonly BoundarySearchResult[];
   readonly sensitivity: readonly SensitivityRanking[];
+  readonly jointAnalysis?: JointAnalysisResult;
   readonly fixProposal?: FixProposal;
   readonly waveforms?: readonly ProbeWaveformBundle[];
   readonly reproducibleNetlists?: readonly ReproducibleNetlist[];

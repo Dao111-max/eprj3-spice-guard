@@ -85,6 +85,9 @@
       "type": "array",
       "items": { "$ref": "#/$defs/sensitivityRanking" }
     },
+    "jointAnalysis": {
+      "$ref": "#/$defs/jointAnalysisResult"
+    },
     "fixProposal": {
       "$ref": "#/$defs/fixProposal"
     },
@@ -137,6 +140,8 @@
         "BOUNDARY_BUDGET_EXHAUSTED",
         "BOUNDARY_NOT_CONVERGED",
         "BOUNDARY_EVALUATION_FAILED",
+        "JOINT_BUDGET_EXHAUSTED",
+        "JOINT_EVALUATION_FAILED",
         "UNKNOWN_SAMPLE",
         "SOLVER_ERROR",
         "SOLVER_TIMEOUT",
@@ -308,7 +313,7 @@
     },
     "sampleKind": {
       "type": "string",
-      "enum": ["nominal", "corner", "monte-carlo", "boundary", "sensitivity", "fix"]
+      "enum": ["nominal", "corner", "monte-carlo", "boundary", "sensitivity", "fix", "joint"]
     },
     "samplePlan": {
       "type": "object",
@@ -494,6 +499,10 @@
         "cancelled"
       ]
     },
+    "boundaryTransitionDirection": {
+      "type": "string",
+      "enum": ["pass-to-fail", "fail-to-pass"]
+    },
     "boundaryInterval": {
       "type": "object",
       "additionalProperties": false,
@@ -515,7 +524,7 @@
         "upperBound": { "type": "number" },
         "width": { "type": "number", "minimum": 0 },
         "relativeWidth": { "type": "number", "minimum": 0 },
-        "direction": { "type": "string", "enum": ["pass-to-fail", "fail-to-pass"] },
+        "direction": { "$ref": "#/$defs/boundaryTransitionDirection" },
         "converged": { "type": "boolean" },
         "evaluationsUsed": { "type": "integer", "minimum": 0 },
         "lastPassCaseId": { "type": "string" },
@@ -986,6 +995,392 @@
         "lcscPart": { "type": "string" },
         "deviceName": { "type": "string" },
         "footprint": { "type": "string" }
+      }
+    },
+    "jointParameterKind": {
+      "type": "string",
+      "enum": ["component", "temperature", "supplyScale"]
+    },
+    "jointBackgroundMode": {
+      "type": "string",
+      "enum": ["nominal", "worst-tolerance"]
+    },
+    "jointSearchStatus": {
+      "type": "string",
+      "enum": ["converged", "budget-exhausted", "solver-failed", "cancelled"]
+    },
+    "jointSafetyRadiusStatus": {
+      "type": "string",
+      "enum": [
+        "found",
+        "safe-in-box",
+        "nominal-failed",
+        "budget-exhausted",
+        "solver-failed",
+        "cancelled",
+        "skipped"
+      ]
+    },
+    "jointAxisMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "label", "nominal", "min", "max", "levels", "source"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": { "$ref": "#/$defs/jointParameterKind" },
+        "ref": { "type": "string" },
+        "label": { "type": "string", "minLength": 1 },
+        "unit": { "type": "string" },
+        "nominal": { "type": "number" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "levels": {
+          "type": "array",
+          "items": { "type": "number" }
+        },
+        "source": {
+          "type": "string",
+          "enum": ["environment", "tolerance", "explicit"]
+        }
+      }
+    },
+    "jointAxisSensitivity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "axisId",
+        "label",
+        "kind",
+        "sensitivityScore",
+        "worstDirection",
+        "worstValue",
+        "selectedInTopK"
+      ],
+      "properties": {
+        "axisId": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1 },
+        "kind": { "$ref": "#/$defs/jointParameterKind" },
+        "ref": { "type": "string" },
+        "unit": { "type": "string" },
+        "sensitivityScore": { "type": "number", "minimum": 0 },
+        "worstDirection": { "type": "string", "enum": ["min", "max", "nominal"] },
+        "worstValue": { "type": "number" },
+        "deltaMarginAtMin": { "type": "number" },
+        "deltaMarginAtMax": { "type": "number" },
+        "selectedInTopK": { "type": "boolean" }
+      }
+    },
+    "jointEvaluatedPoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "caseId",
+        "status",
+        "temperatureC",
+        "supplyScale",
+        "componentValues",
+        "axisValues",
+        "normalizedOffsets"
+      ],
+      "properties": {
+        "caseId": { "type": "string", "minLength": 1 },
+        "status": { "$ref": "#/$defs/caseStatus" },
+        "worstMargin": { "type": "number" },
+        "worstLimitId": { "type": "string" },
+        "measuredValue": { "type": "number" },
+        "unit": { "type": "string" },
+        "normalizedMargin": { "type": "number" },
+        "temperatureC": { "type": "number" },
+        "supplyScale": { "type": "number", "exclusiveMinimum": 0 },
+        "componentValues": {
+          "type": "object",
+          "additionalProperties": { "type": "number" }
+        },
+        "axisValues": {
+          "type": "object",
+          "additionalProperties": { "type": "number" }
+        },
+        "normalizedOffsets": {
+          "type": "object",
+          "additionalProperties": { "type": "number" }
+        }
+      }
+    },
+    "jointSafetyRadiusResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "converged", "nominalStatus", "evaluationsUsed"],
+      "properties": {
+        "status": { "$ref": "#/$defs/jointSafetyRadiusStatus" },
+        "converged": { "type": "boolean" },
+        "nominalStatus": { "$ref": "#/$defs/caseStatus" },
+        "alpha": { "type": "number", "minimum": 0 },
+        "alphaLower": { "type": "number", "minimum": 0 },
+        "alphaUpper": { "type": "number", "minimum": 0 },
+        "intervalWidth": { "type": "number", "minimum": 0 },
+        "evaluationsUsed": { "type": "integer", "minimum": 0 },
+        "nearestFailure": { "$ref": "#/$defs/jointEvaluatedPoint" },
+        "reason": { "type": "string" }
+      }
+    },
+    "jointWorstCaseSearchResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "converged",
+        "algorithm",
+        "fullCombinatorialSpace",
+        "evaluationsUsed",
+        "budget",
+        "cacheHits",
+        "speedupRatio",
+        "topK",
+        "stageBreakdown",
+        "axes",
+        "axisSensitivities",
+        "topKAxisIds",
+        "nominalPoint",
+        "worstCase",
+        "safetyRadius"
+      ],
+      "properties": {
+        "status": { "$ref": "#/$defs/jointSearchStatus" },
+        "converged": { "type": "boolean" },
+        "algorithm": { "const": "adaptive-sensitivity-joint-v1" },
+        "limitId": { "type": "string" },
+        "fullCombinatorialSpace": { "type": "integer", "minimum": 1 },
+        "evaluationsUsed": { "type": "integer", "minimum": 0 },
+        "budget": { "type": "integer", "minimum": 1 },
+        "cacheHits": { "type": "integer", "minimum": 0 },
+        "speedupRatio": { "type": "number", "minimum": 0 },
+        "topK": { "type": "integer", "minimum": 0 },
+        "stageBreakdown": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "screening",
+            "predictedCorner",
+            "interactionRefinement",
+            "localSearch",
+            "safetyRadius"
+          ],
+          "properties": {
+            "screening": { "type": "integer", "minimum": 0 },
+            "predictedCorner": { "type": "integer", "minimum": 0 },
+            "interactionRefinement": { "type": "integer", "minimum": 0 },
+            "localSearch": { "type": "integer", "minimum": 0 },
+            "safetyRadius": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "axes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/jointAxisMetadata" }
+        },
+        "axisSensitivities": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/jointAxisSensitivity" }
+        },
+        "topKAxisIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "nominalPoint": { "$ref": "#/$defs/jointEvaluatedPoint" },
+        "worstCase": { "$ref": "#/$defs/jointEvaluatedPoint" },
+        "safetyRadius": { "$ref": "#/$defs/jointSafetyRadiusResult" },
+        "message": { "type": "string" }
+      }
+    },
+    "jointHeatmapAxisResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "label", "values"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": { "$ref": "#/$defs/jointParameterKind" },
+        "ref": { "type": "string" },
+        "label": { "type": "string", "minLength": 1 },
+        "unit": { "type": "string" },
+        "values": {
+          "type": "array",
+          "items": { "type": "number" }
+        }
+      }
+    },
+    "jointHeatmapCell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["xi", "yi", "x", "y", "status"],
+      "properties": {
+        "xi": { "type": "integer", "minimum": 0 },
+        "yi": { "type": "integer", "minimum": 0 },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "status": { "$ref": "#/$defs/caseStatus" },
+        "worstMargin": { "type": "number" },
+        "normalizedMargin": { "type": "number" },
+        "worstLimitId": { "type": "string" },
+        "measuredValue": { "type": "number" },
+        "unit": { "type": "string" },
+        "caseId": { "type": "string" }
+      }
+    },
+    "jointHeatmapResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "backgroundMode",
+        "fixedConditions",
+        "xAxis",
+        "yAxis",
+        "cells",
+        "totalCells",
+        "passCount",
+        "failCount",
+        "unknownCount",
+        "safeRatio",
+        "failRatio",
+        "evaluationsUsed",
+        "cacheHits"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string" },
+        "limitId": { "type": "string" },
+        "unit": { "type": "string" },
+        "backgroundMode": { "$ref": "#/$defs/jointBackgroundMode" },
+        "fixedConditions": {
+          "type": "object",
+          "additionalProperties": { "type": ["number", "string"] }
+        },
+        "xAxis": { "$ref": "#/$defs/jointHeatmapAxisResult" },
+        "yAxis": { "$ref": "#/$defs/jointHeatmapAxisResult" },
+        "cells": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/jointHeatmapCell" }
+        },
+        "totalCells": { "type": "integer", "minimum": 0 },
+        "passCount": { "type": "integer", "minimum": 0 },
+        "failCount": { "type": "integer", "minimum": 0 },
+        "unknownCount": { "type": "integer", "minimum": 0 },
+        "safeRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "failRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "minMargin": { "type": "number" },
+        "maxMargin": { "type": "number" },
+        "nominalMarker": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y"],
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" }
+          }
+        },
+        "worstCell": { "$ref": "#/$defs/jointHeatmapCell" },
+        "evaluationsUsed": { "type": "integer", "minimum": 0 },
+        "cacheHits": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "conditionalBoundarySlice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "conditionValue",
+        "conditionLabel",
+        "status",
+        "converged",
+        "evaluationsUsed"
+      ],
+      "properties": {
+        "index": { "type": "integer", "minimum": 0 },
+        "conditionValue": { "type": "number" },
+        "conditionLabel": { "type": "string" },
+        "status": { "$ref": "#/$defs/boundarySearchStatus" },
+        "converged": { "type": "boolean" },
+        "lowerBound": { "type": "number" },
+        "upperBound": { "type": "number" },
+        "midpoint": { "type": "number" },
+        "width": { "type": "number", "minimum": 0 },
+        "relativeWidth": { "type": "number", "minimum": 0 },
+        "direction": { "$ref": "#/$defs/boundaryTransitionDirection" },
+        "lastPassValue": { "type": "number" },
+        "firstFailValue": { "type": "number" },
+        "lastPassCaseId": { "type": "string" },
+        "firstFailCaseId": { "type": "string" },
+        "evaluationsUsed": { "type": "integer", "minimum": 0 },
+        "message": { "type": "string" }
+      }
+    },
+    "conditionalBoundaryResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "backgroundMode",
+        "fixedConditions",
+        "conditionAxis",
+        "searchAxis",
+        "slices",
+        "evaluationsUsed"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string" },
+        "limitId": { "type": "string" },
+        "backgroundMode": { "$ref": "#/$defs/jointBackgroundMode" },
+        "fixedConditions": {
+          "type": "object",
+          "additionalProperties": { "type": ["number", "string"] }
+        },
+        "conditionAxis": { "$ref": "#/$defs/jointHeatmapAxisResult" },
+        "searchAxis": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "kind", "label", "min", "max"],
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "kind": { "$ref": "#/$defs/jointParameterKind" },
+            "ref": { "type": "string" },
+            "label": { "type": "string", "minLength": 1 },
+            "unit": { "type": "string" },
+            "min": { "type": "number" },
+            "max": { "type": "number" }
+          }
+        },
+        "slices": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/conditionalBoundarySlice" }
+        },
+        "mostRestrictiveSliceIndex": { "type": "integer", "minimum": 0 },
+        "safeEnvelope": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["summary"],
+          "properties": {
+            "guaranteedSafeMin": { "type": "number" },
+            "guaranteedSafeMax": { "type": "number" },
+            "direction": { "$ref": "#/$defs/boundaryTransitionDirection" },
+            "summary": { "type": "string" }
+          }
+        },
+        "evaluationsUsed": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "jointAnalysisResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "worstCaseSearch": { "$ref": "#/$defs/jointWorstCaseSearchResult" },
+        "heatmaps": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/jointHeatmapResult" }
+        },
+        "conditionalBoundaries": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/conditionalBoundaryResult" }
+        }
       }
     }
   }

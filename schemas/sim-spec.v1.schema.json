@@ -61,6 +61,9 @@
         "$ref": "#/$defs/boundarySearchSpec"
       }
     },
+    "jointAnalysis": {
+      "$ref": "#/$defs/jointAnalysisSpec"
+    },
     "fix": {
       "$ref": "#/$defs/fixSearchSpec"
     },
@@ -512,6 +515,363 @@
           }
         }
       ]
+    },
+    "jointBackgroundMode": {
+      "type": "string",
+      "enum": ["nominal", "worst-tolerance"]
+    },
+    "jointFixedConditionsSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "temperatureC": { "type": "number", "exclusiveMinimum": -273.15 },
+        "supplyScale": { "type": "number", "exclusiveMinimum": 0 },
+        "componentValues": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/nonEmptySingleLine" },
+          "additionalProperties": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      }
+    },
+    "jointWorstCaseAxisSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parameter"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonEmptySingleLine" },
+        "parameter": { "$ref": "#/$defs/boundarySearchParameterSpec" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "values": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 25,
+          "uniqueItems": true,
+          "items": { "type": "number" }
+        },
+        "relativeTolerance": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        }
+      },
+      "dependentRequired": {
+        "min": ["max"],
+        "max": ["min"]
+      },
+      "allOf": [
+        {
+          "if": { "required": ["values"] },
+          "then": {
+            "not": {
+              "anyOf": [
+                { "required": ["min"] },
+                { "required": ["max"] },
+                { "required": ["relativeTolerance"] }
+              ]
+            }
+          }
+        },
+        {
+          "if": { "required": ["relativeTolerance"] },
+          "then": {
+            "not": {
+              "anyOf": [{ "required": ["min"] }, { "required": ["max"] }]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "parameter": {
+                "properties": { "kind": { "enum": ["component", "supplyScale"] } },
+                "required": ["kind"]
+              }
+            },
+            "required": ["parameter"]
+          },
+          "then": {
+            "properties": {
+              "min": { "exclusiveMinimum": 0 },
+              "max": { "exclusiveMinimum": 0 },
+              "values": { "items": { "exclusiveMinimum": 0 } }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "parameter": {
+                "properties": { "kind": { "const": "supplyScale" } },
+                "required": ["kind"]
+              }
+            },
+            "required": ["parameter"]
+          },
+          "then": {
+            "anyOf": [
+              { "required": ["min", "max"] },
+              { "required": ["values"] },
+              { "required": ["relativeTolerance"] }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "parameter": {
+                "properties": { "kind": { "const": "temperature" } },
+                "required": ["kind"]
+              }
+            },
+            "required": ["parameter"]
+          },
+          "then": {
+            "properties": {
+              "min": { "exclusiveMinimum": -273.15 },
+              "max": { "exclusiveMinimum": -273.15 },
+              "values": { "items": { "exclusiveMinimum": -273.15 } }
+            },
+            "not": { "required": ["relativeTolerance"] },
+            "anyOf": [
+              { "required": ["min", "max"] },
+              { "required": ["values"] }
+            ]
+          }
+        }
+      ]
+    },
+    "jointWorstCaseSearchSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "includeEnvironment": { "type": "boolean" },
+        "includeTemperature": { "type": "boolean" },
+        "includeSupply": { "type": "boolean" },
+        "includeLoad": { "type": "boolean" },
+        "includeTolerances": { "type": "boolean" },
+        "refs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/nonEmptySingleLine" }
+        },
+        "axes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/jointWorstCaseAxisSpec" }
+        },
+        "topK": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "maxEvaluations": { "type": "integer", "minimum": 1 },
+        "findNearestFailure": { "type": "boolean" },
+        "radiusRelativeTolerance": { "type": "number", "exclusiveMinimum": 0, "maximum": 0.5 },
+        "radiusMaxEvaluations": { "type": "integer", "minimum": 1 },
+        "limitId": { "$ref": "#/$defs/nonEmptySingleLine" }
+      }
+    },
+    "jointHeatmapAxisSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parameter"],
+      "properties": {
+        "parameter": { "$ref": "#/$defs/boundarySearchParameterSpec" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "steps": { "type": "integer", "minimum": 2, "maximum": 25 },
+        "values": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 25,
+          "uniqueItems": true,
+          "items": { "type": "number" }
+        },
+        "label": { "$ref": "#/$defs/nonEmptySingleLine" }
+      },
+      "oneOf": [
+        {
+          "required": ["values"],
+          "not": {
+            "anyOf": [
+              { "required": ["min"] },
+              { "required": ["max"] },
+              { "required": ["steps"] }
+            ]
+          }
+        },
+        {
+          "required": ["min", "max"],
+          "not": { "required": ["values"] }
+        }
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "parameter": {
+                "properties": { "kind": { "enum": ["component", "supplyScale"] } },
+                "required": ["kind"]
+              }
+            },
+            "required": ["parameter"]
+          },
+          "then": {
+            "properties": {
+              "min": { "exclusiveMinimum": 0 },
+              "max": { "exclusiveMinimum": 0 },
+              "values": { "items": { "exclusiveMinimum": 0 } }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "parameter": {
+                "properties": { "kind": { "const": "temperature" } },
+                "required": ["kind"]
+              }
+            },
+            "required": ["parameter"]
+          },
+          "then": {
+            "properties": {
+              "min": { "exclusiveMinimum": -273.15 },
+              "max": { "exclusiveMinimum": -273.15 },
+              "values": { "items": { "exclusiveMinimum": -273.15 } }
+            }
+          }
+        }
+      ]
+    },
+    "jointHeatmapSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["xAxis", "yAxis"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonEmptySingleLine" },
+        "title": { "$ref": "#/$defs/nonEmptySingleLine" },
+        "xAxis": { "$ref": "#/$defs/jointHeatmapAxisSpec" },
+        "yAxis": { "$ref": "#/$defs/jointHeatmapAxisSpec" },
+        "limitId": { "$ref": "#/$defs/nonEmptySingleLine" },
+        "backgroundMode": { "$ref": "#/$defs/jointBackgroundMode" },
+        "fixed": { "$ref": "#/$defs/jointFixedConditionsSpec" }
+      }
+    },
+    "jointConditionAxisSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parameter", "values"],
+      "properties": {
+        "parameter": { "$ref": "#/$defs/boundarySearchParameterSpec" },
+        "values": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 25,
+          "items": { "type": "number" }
+        },
+        "label": { "$ref": "#/$defs/nonEmptySingleLine" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "parameter": {
+                "properties": { "kind": { "enum": ["component", "supplyScale"] } },
+                "required": ["kind"]
+              }
+            },
+            "required": ["parameter"]
+          },
+          "then": {
+            "properties": {
+              "values": { "items": { "exclusiveMinimum": 0 } }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "parameter": {
+                "properties": { "kind": { "const": "temperature" } },
+                "required": ["kind"]
+              }
+            },
+            "required": ["parameter"]
+          },
+          "then": {
+            "properties": {
+              "values": { "items": { "exclusiveMinimum": -273.15 } }
+            }
+          }
+        }
+      ]
+    },
+    "jointConditionalBoundarySpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["conditionAxis", "searchParameter", "min", "max"],
+      "properties": {
+        "id": { "$ref": "#/$defs/nonEmptySingleLine" },
+        "title": { "$ref": "#/$defs/nonEmptySingleLine" },
+        "conditionAxis": { "$ref": "#/$defs/jointConditionAxisSpec" },
+        "searchParameter": { "$ref": "#/$defs/boundarySearchParameterSpec" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "coarseSteps": { "type": "integer", "minimum": 2, "maximum": 64 },
+        "relativeTolerance": { "type": "number", "exclusiveMinimum": 0, "maximum": 0.5 },
+        "maxEvaluations": { "type": "integer", "minimum": 3 },
+        "limitId": { "$ref": "#/$defs/nonEmptySingleLine" },
+        "backgroundMode": { "$ref": "#/$defs/jointBackgroundMode" },
+        "fixed": { "$ref": "#/$defs/jointFixedConditionsSpec" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "searchParameter": {
+                "properties": { "kind": { "enum": ["component", "supplyScale"] } },
+                "required": ["kind"]
+              }
+            },
+            "required": ["searchParameter"]
+          },
+          "then": {
+            "properties": {
+              "min": { "exclusiveMinimum": 0 },
+              "max": { "exclusiveMinimum": 0 }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "searchParameter": {
+                "properties": { "kind": { "const": "temperature" } },
+                "required": ["kind"]
+              }
+            },
+            "required": ["searchParameter"]
+          },
+          "then": {
+            "properties": {
+              "min": { "exclusiveMinimum": -273.15 },
+              "max": { "exclusiveMinimum": -273.15 }
+            }
+          }
+        }
+      ]
+    },
+    "jointAnalysisSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "worstCaseSearch": { "$ref": "#/$defs/jointWorstCaseSearchSpec" },
+        "heatmaps": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/jointHeatmapSpec" }
+        },
+        "conditionalBoundaries": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/jointConditionalBoundarySpec" }
+        }
+      }
     },
     "fixComponentBoundsSpec": {
       "type": "object",

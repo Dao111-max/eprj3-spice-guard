@@ -5,6 +5,10 @@ import {
   type Diagnostic,
   type DiagnosticCode,
 } from "./diagnostic.js";
+import {
+  validateJointAnalysisSpec,
+  type JointAnalysisSpec,
+} from "./joint-analysis.js";
 
 export const SPEC_PROVENANCE_SOURCES = ["spec", "schematic", "default-class"] as const;
 export type SpecProvenanceSource = (typeof SPEC_PROVENANCE_SOURCES)[number];
@@ -288,6 +292,7 @@ export interface SimSpec {
   readonly corners?: CornersSpec;
   readonly monteCarlo?: MonteCarloSpec;
   readonly boundarySearch?: readonly BoundarySearchSpec[];
+  readonly jointAnalysis?: JointAnalysisSpec;
   readonly fix?: FixSearchSpec;
   readonly limits: readonly LimitSpec[];
 }
@@ -2202,6 +2207,7 @@ const TOP_LEVEL_SPEC_KEYS: ReadonlySet<string> = new Set([
   "corners",
   "monteCarlo",
   "boundarySearch",
+  "jointAnalysis",
   "fix",
   "limits",
 ]);
@@ -2252,6 +2258,10 @@ export function validateSimSpec(raw: unknown): SimSpecValidationResult {
     raw.monteCarlo !== undefined ? validateMonteCarlo(raw.monteCarlo, diagnostics) : undefined;
   const boundarySearch =
     raw.boundarySearch !== undefined ? validateBoundarySearches(raw.boundarySearch, diagnostics) : undefined;
+  const jointAnalysis =
+    raw.jointAnalysis !== undefined
+      ? validateJointAnalysisSpec(raw.jointAnalysis, "jointAnalysis", diagnostics)
+      : undefined;
   const fix = raw.fix !== undefined ? validateFixSearch(raw.fix, diagnostics) : undefined;
 
   const limits =
@@ -2275,6 +2285,7 @@ export function validateSimSpec(raw: unknown): SimSpecValidationResult {
     corners?: CornersSpec;
     monteCarlo?: MonteCarloSpec;
     boundarySearch?: readonly BoundarySearchSpec[];
+    jointAnalysis?: JointAnalysisSpec;
     fix?: FixSearchSpec;
     limits: readonly LimitSpec[];
   } = {
@@ -2291,6 +2302,7 @@ export function validateSimSpec(raw: unknown): SimSpecValidationResult {
   if (corners !== undefined) spec.corners = corners;
   if (monteCarlo !== undefined) spec.monteCarlo = monteCarlo;
   if (boundarySearch !== undefined) spec.boundarySearch = boundarySearch;
+  if (jointAnalysis !== undefined) spec.jointAnalysis = jointAnalysis;
   if (fix !== undefined) spec.fix = fix;
 
   return { ok: true, spec, diagnostics };
