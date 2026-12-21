@@ -19,15 +19,17 @@
     "spice-guard": "dist/cli.js"
   },
   "files": [
-    "dist",
-    "schemas",
-    "assets"
+    "dist/*.js",
+    "dist/*.d.ts",
+    "assets/",
+    "schemas/"
   ],
   "scripts": {
     "build": "tsup && node scripts/prepare-assets.mjs",
     "typecheck": "tsc --noEmit",
     "dev": "tsx src/cli.ts",
     "test": "node scripts/run-tests.mjs",
+    "verify:e03": "node scripts/verify-pack-e03.mjs",
     "check": "npm run typecheck && npm run build && npm test"
   },
   "dependencies": {
