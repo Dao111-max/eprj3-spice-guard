@@ -824,7 +824,7 @@ test("Externalized model assets: loads from assets/models/ in dev and self-conta
   assert.equal(resolve(devAssetsDir), resolve(REPO_ROOT, "assets", "models"));
 
   const modelsWithAssets = BUILTIN_SPICE_MODELS.filter((m) => m.assetFile !== undefined);
-  assert.equal(modelsWithAssets.length, 8, "Expected all 8 built-in SPICE definitions externalized as asset files");
+  assert.equal(modelsWithAssets.length, 12, "Expected all 12 built-in SPICE definitions externalized as asset files");
   for (const model of modelsWithAssets) {
     assert.ok(model.spiceDefinition && model.spiceDefinition.length > 0, `Empty definition for ${model.id}`);
     assert.match(model.spiceDefinition, /Source attribution:/i, `Missing attribution comment in ${model.assetFile}`);

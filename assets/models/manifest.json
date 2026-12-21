@@ -61,6 +61,38 @@
       "file": "sg-pnp-generic.model",
       "kind": "model",
       "source": "SpiceGuard standard SPICE3 Gummel-Poon PNP parameters (2N3906 / S8550 class)"
+    },
+    {
+      "id": "NMOS",
+      "spiceModelName": "SG_NMOS_GENERIC",
+      "file": "sg-nmos-generic.subckt",
+      "kind": "subckt",
+      "source": "SpiceGuard logic-level NMOS + body diode macromodel (2N7002 / AO3400 / SI2302 / BSS138 class)",
+      "ports": ["D", "G", "S"]
+    },
+    {
+      "id": "PMOS",
+      "spiceModelName": "SG_PMOS_GENERIC",
+      "file": "sg-pmos-generic.subckt",
+      "kind": "subckt",
+      "source": "SpiceGuard logic-level PMOS + body diode macromodel (AO3401 / SI2301 / BSS84 class)",
+      "ports": ["D", "G", "S"]
+    },
+    {
+      "id": "ZENER",
+      "spiceModelName": "SG_ZENER_5V1",
+      "file": "sg-zener-5v1.subckt",
+      "kind": "subckt",
+      "source": "SpiceGuard 5.1 V Zener breakdown + thermal drift macromodel (BZT52C5V1 / 1N4733 / MMSZ5231 class)",
+      "ports": ["A", "K"]
+    },
+    {
+      "id": "LDO_3PIN",
+      "spiceModelName": "SG_LDO_3V3",
+      "file": "sg-ldo-3v3.subckt",
+      "kind": "subckt",
+      "source": "SpiceGuard 3.3 V 3-pin LDO behavioral macromodel with dropout and thermal drift (AMS1117-3.3 / XC6206P332 / ME6211C33 class)",
+      "ports": ["IN", "GND", "OUT"]
     }
   ]
 }

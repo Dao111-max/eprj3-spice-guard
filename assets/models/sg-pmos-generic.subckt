@@ -1,0 +1,30 @@
+* ============================================================================
+* SpiceGuard Built-in Macromodel: SG_PMOS_GENERIC (Logic-Level P-Channel MOSFET)
+* Source attribution: SpiceGuard project (MIT License), SPICE3 Level-1 PMOS
+*   subcircuit + body diode calibrated to logic-level SMD P-channel MOSFETs
+*   (AO3401 / SI2301 / BSS84 class).
+* Port order:
+*   1:D (Drain)  2:G (Gate)  3:S (Source)
+* Key design parameters:
+*   - Threshold voltage: VTO = -1.20 V (firmly OFF for Vsg < 1.0 V, strongly ON
+*     for Vsg = 3.3 V / 5.0 V logic drive).
+*   - On-resistance: KP = 8 A/V^2 + Rd = 40 mOhm + Rs = 30 mOhm
+*     -> Rds(on) ~ 103 mOhm @ Vsg = 5.0 V, ~ 130 mOhm @ Vsg = 3.3 V.
+*   - Intrinsic body diode: D -> S conduction at Vds > 0.7 V, BV = 60 V.
+*   - Gate/channel parasitics: Rg = 5 Ohm, Cgs = 150 pF, Cgd = 30 pF, Cds = 50 pF
+*     for clean .op, .dc, and .tran switching convergence.
+* ============================================================================
+.subckt SG_PMOS_GENERIC D G S
+Rg G g_int 5
+Rd D d_int 0.04
+Rs s_int S 0.03
+M1 d_int g_int s_int s_int SG_PMOS_CORE W=1 L=1
+Dbody d_int s_int SG_PMOS_BODY
+Rgs g_int s_int 10meg
+Rds_leak d_int s_int 100meg
+Cgs g_int s_int 150p
+Cgd g_int d_int 30p
+Cds d_int s_int 50p
+.model SG_PMOS_CORE PMOS(LEVEL=1 VTO=-1.2 KP=8 LAMBDA=0.02)
+.model SG_PMOS_BODY D(IS=1e-11 N=1.2 RS=0.1 BV=60 IBV=1e-4)
+.ends SG_PMOS_GENERIC

@@ -1,0 +1,30 @@
+* ============================================================================
+* SpiceGuard Built-in Macromodel: SG_LDO_3V3 (3.3 V Linear Voltage Regulator)
+* Source attribution: SpiceGuard project (MIT License), smooth behavioral LDO
+*   macromodel calibrated to AMS1117-3.3 / LM1117-3.3 / XC6206P332 / ME6211C33
+*   3-pin fixed 3.3 V linear regulator class.
+* Port order:
+*   1:IN (Input Supply)  2:GND (Ground)  3:OUT (Regulated 3.3 V Output)
+* Key design parameters:
+*   - Regulated output: Vout ~ 3.30 V @ 25 C when Vin >= Vout + Vdo (~4.35 V),
+*     with realistic negative thermal drift (~ -0.26 mV/C, tc1 = -80 ppm/C).
+*   - Realistic dropout: Vdo ~ 1.05 V (AMS1117-3.3 class); when Vin < 4.35 V
+*     (e.g. Vin = 3.6 V), Vout smoothly sags to ~ Vin - 1.0 V (~ 2.58 V).
+*   - Quiescent current: Iq ~ 4.0 mA when powered, smoothly vanishing at Vin = 0.
+*   - Pass stage: unidirectional current-limited (~ 1.0 A) pass element from IN
+*     to OUT (conserving I_IN = I_OUT + I_Q) with Rout = 0.15 Ohm and smooth
+*     C-infinity functions for fast .op, .dc, .ac, and .tran convergence.
+* ============================================================================
+.subckt SG_LDO_3V3 IN GND OUT
+Iref GND vref_int DC 1m
+Rref vref_int GND 3305 tc1=-8e-5
+Bq IN GND I = 4e-3 * 0.5 * (1 + tanh((V(IN, GND) - 1.2) / 0.3)) * 0.5 * (1 + tanh(V(IN, GND) / 0.2))
+Bavail v_avail GND V = 0.5 * ((V(IN, GND) - 1.0) + sqrt((V(IN, GND) - 1.0) * (V(IN, GND) - 1.0) + 1e-3))
+Btgt v_tgt_raw GND V = 0.5 * (V(vref_int, GND) + V(v_avail, GND) - sqrt((V(vref_int, GND) - V(v_avail, GND)) * (V(vref_int, GND) - V(v_avail, GND)) + 4e-3))
+Rfilt v_tgt_raw v_tgt 1k
+Cfilt v_tgt GND 100p
+Bpass IN out_int I = 1.0 * tanh((25 * 0.5 * (V(v_tgt, out_int) + sqrt(V(v_tgt, out_int) * V(v_tgt, out_int) + 1e-8))) / 1.0) * 0.5 * (1 + tanh(V(IN, out_int) / 0.05))
+Rout out_int OUT 0.15
+Rbleed OUT GND 10k
+Cout OUT GND 10p
+.ends SG_LDO_3V3

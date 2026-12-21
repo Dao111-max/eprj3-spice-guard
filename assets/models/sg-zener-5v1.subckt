@@ -1,0 +1,25 @@
+* ============================================================================
+* SpiceGuard Built-in Macromodel: SG_ZENER_5V1 (5.1 V Zener Reference / Clamp)
+* Source attribution: SpiceGuard project (MIT License), behavioral SPICE3 Zener
+*   diode macromodel calibrated to BZT52C5V1 / 1N4733A / MMSZ5231B 5.1 V class.
+* Port order:
+*   1:A (Anode)  2:K (Cathode)
+* Key design parameters:
+*   - Forward conduction: silicon diode Vf ~ 0.70 V @ 10 mA (Dfwd).
+*   - Reverse Zener breakdown: Vz ~ 5.10 V @ Iz = 5 mA, 25 C (dynamic Zz ~ 14 Ohm).
+*   - Real thermal drift: positive breakdown tempco ~ +1.5 mV/C (+90 mV from
+*     25 C to 85 C), synthesized via temperature-dependent internal reference
+*     Rvz (tc1 = +820 ppm/C) minus reverse junction Vf tempco (~ -2 mV/C).
+*   - Exact 2-terminal current conservation: K -> Drev -> Evz -> A.
+* ============================================================================
+.subckt SG_ZENER_5V1 A K
+Dfwd A K SG_ZENER_FWD
+Ivz A vz_ref DC 1m
+Rvz vz_ref A 4465 tc1=8.2e-4
+Evz vz_buf A vz_ref A 1
+Drev K vz_buf SG_ZENER_REV
+Rleak K A 10meg
+Cj K A 80p
+.model SG_ZENER_FWD D(IS=2e-10 N=1.55 RS=1.5)
+.model SG_ZENER_REV D(IS=5e-11 N=1.15 RS=12)
+.ends SG_ZENER_5V1

@@ -253,6 +253,10 @@ const BUILTIN_OPAMP_5PIN_SUBCKT = loadModelAsset("sg-opamp-5pin.subckt");
 const BUILTIN_OPAMP_DUAL_8PIN_SUBCKT = loadModelAsset("sg-opamp-dual-8pin.subckt");
 const BUILTIN_TL431_SUBCKT = loadModelAsset("sg-tl431.subckt");
 const BUILTIN_NE555_SUBCKT = loadModelAsset("sg-ne555.subckt");
+const BUILTIN_NMOS_GENERIC_SUBCKT = loadModelAsset("sg-nmos-generic.subckt");
+const BUILTIN_PMOS_GENERIC_SUBCKT = loadModelAsset("sg-pmos-generic.subckt");
+const BUILTIN_ZENER_5V1_SUBCKT = loadModelAsset("sg-zener-5v1.subckt");
+const BUILTIN_LDO_3V3_SUBCKT = loadModelAsset("sg-ldo-3v3.subckt");
 
 export const BUILTIN_SPICE_MODELS: readonly SpiceModelDescriptor[] = [
   {
@@ -346,6 +350,32 @@ export const BUILTIN_SPICE_MODELS: readonly SpiceModelDescriptor[] = [
     spiceDefinition: BUILTIN_D_GENERIC_MODEL,
   },
   {
+    id: "ZENER",
+    spicePrefix: "X",
+    spiceModelName: "SG_ZENER_5V1",
+    kind: "diode",
+    aliases: [
+      "ZENER",
+      "ZENER_5V1",
+      "ZENER5V1",
+      "BZT52C5V1",
+      "BZT52B5V1",
+      "1N4733",
+      "1N4733A",
+      "MMSZ5231",
+      "MMBZ5231",
+      "BZX84C5V1",
+      "BZX55C5V1",
+      "DZ5V1",
+    ],
+    pins: [
+      { spiceIndex: 1, canonicalName: "A", aliases: ["A", "ANODE", "+", "POS", "P"], role: "signal" },
+      { spiceIndex: 2, canonicalName: "K", aliases: ["K", "C", "CATHODE", "-", "NEG", "N"], role: "signal" },
+    ],
+    assetFile: "sg-zener-5v1.subckt",
+    spiceDefinition: BUILTIN_ZENER_5V1_SUBCKT,
+  },
+  {
     id: "LED",
     spicePrefix: "D",
     spiceModelName: "SG_LED_GENERIC",
@@ -411,6 +441,57 @@ export const BUILTIN_SPICE_MODELS: readonly SpiceModelDescriptor[] = [
     ],
     assetFile: "sg-pnp-generic.model",
     spiceDefinition: BUILTIN_PNP_GENERIC_MODEL,
+  },
+  {
+    id: "NMOS",
+    spicePrefix: "X",
+    spiceModelName: "SG_NMOS_GENERIC",
+    kind: "transistor",
+    aliases: [
+      "NMOS",
+      "N_MOS",
+      "NFET",
+      "NMOSFET",
+      "2N7002",
+      "2N7000",
+      "AO3400",
+      "SI2302",
+      "BSS138",
+      "CJ2302",
+      "IRLZ44",
+      "IRF540",
+    ],
+    pins: [
+      { spiceIndex: 1, canonicalName: "D", aliases: ["D", "DRN", "DRAIN"], role: "signal" },
+      { spiceIndex: 2, canonicalName: "G", aliases: ["G", "GATE"], role: "signal" },
+      { spiceIndex: 3, canonicalName: "S", aliases: ["S", "SRC", "SOURCE"], role: "signal" },
+    ],
+    assetFile: "sg-nmos-generic.subckt",
+    spiceDefinition: BUILTIN_NMOS_GENERIC_SUBCKT,
+  },
+  {
+    id: "PMOS",
+    spicePrefix: "X",
+    spiceModelName: "SG_PMOS_GENERIC",
+    kind: "transistor",
+    aliases: [
+      "PMOS",
+      "P_MOS",
+      "PFET",
+      "PMOSFET",
+      "AO3401",
+      "SI2301",
+      "BSS84",
+      "CJ2301",
+      "IRF9540",
+    ],
+    pins: [
+      { spiceIndex: 1, canonicalName: "D", aliases: ["D", "DRN", "DRAIN"], role: "signal" },
+      { spiceIndex: 2, canonicalName: "G", aliases: ["G", "GATE"], role: "signal" },
+      { spiceIndex: 3, canonicalName: "S", aliases: ["S", "SRC", "SOURCE"], role: "signal" },
+    ],
+    assetFile: "sg-pmos-generic.subckt",
+    spiceDefinition: BUILTIN_PMOS_GENERIC_SUBCKT,
   },
   {
     id: "NE555",
@@ -484,6 +565,38 @@ export const BUILTIN_SPICE_MODELS: readonly SpiceModelDescriptor[] = [
     ],
     assetFile: "sg-tl431.subckt",
     spiceDefinition: BUILTIN_TL431_SUBCKT,
+  },
+  {
+    id: "LDO_3PIN",
+    spicePrefix: "X",
+    spiceModelName: "SG_LDO_3V3",
+    kind: "ic",
+    aliases: [
+      "LDO_3PIN",
+      "LDO_3V3",
+      "LDO3V3",
+      "AMS1117-3.3",
+      "AMS1117_3.3",
+      "AMS1117-3V3",
+      "AMS1117_3V3",
+      "AMS1117",
+      "LM1117-3.3",
+      "LM1117_3.3",
+      "LM1117-3V3",
+      "XC6206P332",
+      "ME6211C33",
+      "HT7333",
+      "AP2112K-3.3",
+      "LD1117S33",
+    ],
+    requirePowerPins: true,
+    pins: [
+      { spiceIndex: 1, canonicalName: "IN", aliases: ["IN", "VIN", "VI", "VCC", "VDD", "INPUT", "PWR_IN"], role: "power" },
+      { spiceIndex: 2, canonicalName: "GND", aliases: ["GND", "ADJ", "ADJ/GND", "GND/ADJ", "VSS", "COM", "GROUND"], role: "ground" },
+      { spiceIndex: 3, canonicalName: "OUT", aliases: ["OUT", "VOUT", "VO", "OUTPUT", "3V3", "VDD_3V3"], role: "signal" },
+    ],
+    assetFile: "sg-ldo-3v3.subckt",
+    spiceDefinition: BUILTIN_LDO_3V3_SUBCKT,
   },
 ];
 
@@ -595,6 +708,57 @@ export function getBuiltInModelByName(name: string): SpiceModelDescriptor | unde
   return undefined;
 }
 
+const NON_3V3_AMS1117_REGEX = /^AMS1117[-_]?(?:1\.2|1\.5|1\.8|2\.5|2\.85|5\.0|5V|1V2|1V5|1V8|2V5|ADJ)/i;
+
+function tokenMatchesAlias(token: string, alias: string): boolean {
+  if (alias === "AMS1117" && NON_3V3_AMS1117_REGEX.test(token)) {
+    return false;
+  }
+  return token === alias || token.startsWith(alias);
+}
+
+function matchZenerTokens(component: ComponentIR, tokens: readonly string[]): SpiceModelDescriptor | undefined {
+  const zener = MODEL_BY_ID.get("ZENER");
+  if (!zener) return undefined;
+  for (const token of tokens) {
+    if (zener.aliases.some((alias) => tokenMatchesAlias(token, alias)) || token.includes("ZENER")) {
+      return zener;
+    }
+  }
+  if (/^ZD\d*/i.test(component.ref.trim())) {
+    if (tokens.some((t) => t === "5V1" || t === "5.1V" || t.includes("5V1") || t.includes("5.1V"))) {
+      return zener;
+    }
+  }
+  return undefined;
+}
+
+function matchTransistorTokens(tokens: readonly string[]): SpiceModelDescriptor | undefined {
+  const nmos = MODEL_BY_ID.get("NMOS");
+  const pmos = MODEL_BY_ID.get("PMOS");
+  const npn = MODEL_BY_ID.get("NPN");
+  const pnp = MODEL_BY_ID.get("PNP");
+  for (const token of tokens) {
+    if (nmos?.aliases.some((alias) => tokenMatchesAlias(token, alias))) {
+      return nmos;
+    }
+    if (pmos?.aliases.some((alias) => tokenMatchesAlias(token, alias))) {
+      return pmos;
+    }
+    if (npn?.aliases.some((alias) => tokenMatchesAlias(token, alias))) {
+      return npn;
+    }
+    if (pnp?.aliases.some((alias) => tokenMatchesAlias(token, alias))) {
+      return pnp;
+    }
+    if (token.includes("NMOS") || token.includes("N-CH") || token.includes("NCH")) return nmos;
+    if (token.includes("PMOS") || token.includes("P-CH") || token.includes("PCH")) return pmos;
+    if (token.includes("NPN")) return npn;
+    if (token.includes("PNP")) return pnp;
+  }
+  return undefined;
+}
+
 /**
  * Resolves the built-in SPICE model descriptor for a ComponentIR, if supported.
  * Returns undefined for unmodeled ICs or unknown active devices (never silently skipped).
@@ -607,8 +771,12 @@ export function resolveBuiltInModel(component: ComponentIR): SpiceModelDescripto
       return MODEL_BY_ID.get("C");
     case "inductor":
       return MODEL_BY_ID.get("L");
-    case "diode":
+    case "diode": {
+      const tokens = getCandidateModelTokens(component);
+      const zener = matchZenerTokens(component, tokens);
+      if (zener) return zener;
       return MODEL_BY_ID.get("D");
+    }
     case "led":
       return MODEL_BY_ID.get("LED");
     case "switch":
@@ -622,30 +790,22 @@ export function resolveBuiltInModel(component: ComponentIR): SpiceModelDescripto
     }
     case "transistor": {
       const tokens = getCandidateModelTokens(component);
-      const npn = MODEL_BY_ID.get("NPN");
-      const pnp = MODEL_BY_ID.get("PNP");
-      for (const token of tokens) {
-        if (npn?.aliases.some((alias) => token === alias || token.startsWith(alias))) {
-          return npn;
-        }
-        if (pnp?.aliases.some((alias) => token === alias || token.startsWith(alias))) {
-          return pnp;
-        }
-        if (token.includes("NPN")) return npn;
-        if (token.includes("PNP")) return pnp;
-      }
-      return undefined;
+      return matchTransistorTokens(tokens);
     }
     case "ic":
     case "unknown": {
       const tokens = getCandidateModelTokens(component);
+      if (component.kind === "unknown") {
+        const zener = matchZenerTokens(component, tokens);
+        if (zener) return zener;
+      }
       const dualOpamp = MODEL_BY_ID.get("OPAMP_DUAL_8PIN");
       const singleOpamp = MODEL_BY_ID.get("OPAMP_5PIN");
       for (const model of BUILTIN_SPICE_MODELS) {
         if (model.kind !== "ic") continue;
         if (model.id === "OPAMP_DUAL_8PIN" || model.id === "OPAMP_5PIN") continue;
         for (const token of tokens) {
-          if (model.aliases.some((alias) => token === alias || token.startsWith(alias))) {
+          if (model.aliases.some((alias) => tokenMatchesAlias(token, alias))) {
             return model;
           }
         }
@@ -653,12 +813,16 @@ export function resolveBuiltInModel(component: ComponentIR): SpiceModelDescripto
       // Op-amp matching: choose 8-pin dual descriptor when symbol has 8 pins, else 5-pin single descriptor.
       const opampAliases = singleOpamp?.aliases ?? [];
       for (const token of tokens) {
-        if (opampAliases.some((alias) => token === alias || token.startsWith(alias))) {
+        if (opampAliases.some((alias) => tokenMatchesAlias(token, alias))) {
           if (component.pins.length === 8 && dualOpamp) {
             return dualOpamp;
           }
           return singleOpamp;
         }
+      }
+      if (component.kind === "unknown") {
+        const trans = matchTransistorTokens(tokens);
+        if (trans) return trans;
       }
       return undefined;
     }
