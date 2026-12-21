@@ -152,7 +152,9 @@ function normalizeY(y: number, yAxisDirection: unknown): number {
 }
 
 /**
- * Applies EasyEDA Pro schematic mirror + counter-clockwise rotation around component anchor (compX, compY).
+ * Applies EasyEDA Pro schematic counter-clockwise rotation followed by mirror around
+ * component anchor (compX, compY). Verified empirically against JLCEDA Pro 4.1.128
+ * `SCH_SourcePin.getGeometry` and Protel2 netlist exports for combined rotation + mirror.
  */
 export function transformLocalPoint(
   compX: number,
@@ -163,14 +165,16 @@ export function transformLocalPoint(
   localX: number,
   localY: number
 ): { readonly x: number; readonly y: number } {
-  const mx = mirrorX ? -localX : localX;
-  const my = mirrorY ? -localY : localY;
   const rad = (rotationDeg * Math.PI) / 180;
   const cos = Math.cos(rad);
   const sin = Math.sin(rad);
+  const rx = localX * cos - localY * sin;
+  const ry = localX * sin + localY * cos;
+  const mx = mirrorX ? -rx : rx;
+  const my = mirrorY ? -ry : ry;
   return {
-    x: roundCoord(compX + mx * cos - my * sin),
-    y: roundCoord(compY + mx * sin + my * cos),
+    x: roundCoord(compX + mx),
+    y: roundCoord(compY + my),
   };
 }
 

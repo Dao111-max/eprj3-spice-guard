@@ -208,17 +208,18 @@ test("U02: segments multi-document DOCHEAD streams without duplicating embedded 
 });
 
 test("U02: computes exact pin transforms for rotated and mirrored components", async () => {
-  // Verify pure math helper first:
-  // Local (-30, 10) mirroredX -> (30, 10), then rotated 90° CCW -> (-10, 30) around (200, 300) => (190, 330)
-  assert.deepEqual(transformLocalPoint(200, 300, 90, true, false, -30, 10), { x: 190, y: 330 });
+  // Verified against JLCEDA Pro 4.1.128 SCH_SourcePin.getGeometry: CCW rotation FIRST, then horizontal mirror!
+  // Local (-30, 10) rotated 90° CCW -> (-10, -30), then mirroredX -> (10, -30) around (200, 300) => (210, 270)
+  assert.deepEqual(transformLocalPoint(200, 300, 90, true, false, -30, 10), { x: 210, y: 270 });
+  assert.deepEqual(transformLocalPoint(500, 300, 270, true, false, -30, 10), { x: 490, y: 330 });
 
   // U1 at (200, 300), rotation=90, isMirror=true:
-  //   pin 1 (-30, 10) -> mirrorX (30, 10) -> rot90 (-10, 30) -> (190, 330)
-  //   pin 2 (30, -10) -> mirrorX (-30, -10) -> rot90 (10, -30) -> (210, 270)
-  //   pin 3 (0, -30)  -> mirrorX (0, -30) -> rot90 (30, 0) -> (230, 300)
-  // R1 at (190, 350), rotation=90, isMirror=false:
-  //   pin 1 (-20, 0) -> rot90 (0, -20) -> (190, 330) [directly abuts U1-1!]
-  //   pin 2 (20, 0)  -> rot90 (0, 20)  -> (190, 370)
+  //   pin 1 (-30, 10) -> rot90 (-10, -30) -> mirrorX (10, -30) -> (210, 270)
+  //   pin 2 (30, -10) -> rot90 (10, 30)   -> mirrorX (-10, 30) -> (190, 330)
+  //   pin 3 (0, -30)  -> rot90 (30, 0)    -> mirrorX (-30, 0)  -> (170, 300)
+  // R1 at (210, 250), rotation=90, isMirror=false:
+  //   pin 1 (-20, 0) -> rot90 (0, -20) -> (210, 230)
+  //   pin 2 (20, 0)  -> rot90 (0, 20)  -> (210, 270) [directly abuts U1-1!]
   const esch2 = [
     ...standardResistorSymbol("sym-r"),
     ...standardAsymmetricSymbol("sym-ic3"),
@@ -229,21 +230,21 @@ test("U02: computes exact pin transforms for rotated and mirrored components", a
     rec({ type: "ATTR", ticket: 11, id: "u1-s" }, { parentId: "c-u1", key: "Symbol", value: "sym-ic3", yAxisDirection: "up" }),
     rec({ type: "ATTR", ticket: 11, id: "u1-ref" }, { parentId: "c-u1", key: "Designator", value: "U1", yAxisDirection: "up" }),
     rec({ type: "ATTR", ticket: 11, id: "u1-u" }, { parentId: "c-u1", key: "Unique ID", value: "gge1", yAxisDirection: "up" }),
-    rec({ type: "COMPONENT", ticket: 12, id: "c-r1" }, { partId: "RES.1", x: 190, y: 350, rotation: 90, isMirror: false, yAxisDirection: "up" }),
+    rec({ type: "COMPONENT", ticket: 12, id: "c-r1" }, { partId: "RES.1", x: 210, y: 250, rotation: 90, isMirror: false, yAxisDirection: "up" }),
     rec({ type: "ATTR", ticket: 12, id: "r1-s" }, { parentId: "c-r1", key: "Symbol", value: "sym-r", yAxisDirection: "up" }),
     rec({ type: "ATTR", ticket: 12, id: "r1-ref" }, { parentId: "c-r1", key: "Designator", value: "R1", yAxisDirection: "up" }),
     rec({ type: "ATTR", ticket: 12, id: "r1-u" }, { parentId: "c-r1", key: "Unique ID", value: "gge2", yAxisDirection: "up" }),
     rec({ type: "ATTR", ticket: 12, id: "r1-v" }, { parentId: "c-r1", key: "Value", value: "1kΩ", yAxisDirection: "up" }),
-    // Wire on R1-2 (190, 370) -> VIN
+    // Wire on R1-1 (210, 230) -> VIN
     rec({ type: "WIRE", ticket: 13, id: "w-vin" }, { zIndex: 1 }),
-    rec({ type: "LINE", ticket: 13, id: "l-vin" }, { lineGroup: "w-vin", startX: 190, startY: 370, endX: 190, endY: 400, yAxisDirection: "up" }),
+    rec({ type: "LINE", ticket: 13, id: "l-vin" }, { lineGroup: "w-vin", startX: 210, startY: 230, endX: 210, endY: 200, yAxisDirection: "up" }),
     rec({ type: "ATTR", ticket: 13, id: "a-vin" }, { parentId: "w-vin", key: "NET", value: "VIN", yAxisDirection: "up" }),
-    // Wire on U1-2 (210, 270) -> VOUT
+    // Wire on U1-2 (190, 330) -> VOUT
     rec({ type: "WIRE", ticket: 14, id: "w-vout" }, { zIndex: 1 }),
-    rec({ type: "LINE", ticket: 14, id: "l-vout" }, { lineGroup: "w-vout", startX: 210, startY: 270, endX: 250, endY: 270, yAxisDirection: "up" }),
+    rec({ type: "LINE", ticket: 14, id: "l-vout" }, { lineGroup: "w-vout", startX: 190, startY: 330, endX: 250, endY: 330, yAxisDirection: "up" }),
     rec({ type: "ATTR", ticket: 14, id: "a-vout" }, { parentId: "w-vout", key: "NET", value: "VOUT", yAxisDirection: "up" }),
-    // GND flag at U1-3 (230, 300)
-    rec({ type: "COMPONENT", ticket: 15, id: "c-gnd" }, { partId: "gnd.1", x: 230, y: 300, rotation: 0, isMirror: false, yAxisDirection: "up" }),
+    // GND flag at U1-3 (170, 300)
+    rec({ type: "COMPONENT", ticket: 15, id: "c-gnd" }, { partId: "gnd.1", x: 170, y: 300, rotation: 0, isMirror: false, yAxisDirection: "up" }),
     rec({ type: "ATTR", ticket: 15, id: "gnd-s" }, { parentId: "c-gnd", key: "Symbol", value: "sym-gnd", yAxisDirection: "up" }),
     rec({ type: "ATTR", ticket: 15, id: "gnd-n" }, { parentId: "c-gnd", key: "Global Net Name", value: "GND", yAxisDirection: "up" }),
   ].join("\n");
@@ -264,15 +265,15 @@ test("U02: computes exact pin transforms for rotated and mirrored components", a
       assert.deepEqual(
         u1.pins.map((p) => ({ num: p.pinNumber, x: p.x, y: p.y, net: p.netName })),
         [
-          { num: "1", x: 190, y: 330, net: "NET_R1_1" },
-          { num: "2", x: 210, y: 270, net: "VOUT" },
-          { num: "3", x: 230, y: 300, net: "GND" },
+          { num: "1", x: 210, y: 270, net: "NET_R1_2" },
+          { num: "2", x: 190, y: 330, net: "VOUT" },
+          { num: "3", x: 170, y: 300, net: "GND" },
         ]
       );
       assert.deepEqual(netPinMap(ir.nets), {
         GND: ["U1-3"],
-        NET_R1_1: ["R1-1", "U1-1"],
-        VIN: ["R1-2"],
+        NET_R1_2: ["R1-2", "U1-1"],
+        VIN: ["R1-1"],
         VOUT: ["U1-2"],
       });
     }

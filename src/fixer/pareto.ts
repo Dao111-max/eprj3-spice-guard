@@ -1314,6 +1314,7 @@ export function generateUpgradeAndMultiChangeCandidateSpecs(
     }
   }
   for (const tier of capSpecsByTier) {
+    if (!tier) continue;
     for (const spec of tier) pushSpec(spec);
   }
 
