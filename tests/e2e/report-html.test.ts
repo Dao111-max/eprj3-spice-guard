@@ -544,9 +544,9 @@ test("E02 Phase 2 TL431 Joint Analysis: real-WASM offline HTML includes #joint (
       "artifacts",
     ]);
     assert.ok(html.includes('<a href="#joint">5. 多维极限边界</a>'));
-    assert.ok(html.includes('<a href="#artifacts">6. ChangeSet & .cir</a>'));
+    assert.ok(html.includes('<a href="#artifacts">6. 变更集与 .cir</a>'));
     assert.ok(html.includes("5. 多维极限边界与安全工作区"));
-    assert.ok(html.includes("6. Fix ChangeSet, Diagnostics & Reproducible .cir Manifest"));
+    assert.ok(html.includes("6. 修正变更集、诊断与可复现 .cir 清单"));
 
     // 3. Exact deep equality between HTML embedded payload and result.json / AnalysisResult
     const embeddedPayload = extractEmbeddedPayload(html);
@@ -825,7 +825,7 @@ test("E02 Phase 3 Sallen-Key Pareto CLI + offline HTML: zero URLs/xmlns, result.
     const sectionIds = [...html.matchAll(/<section id="([^"]+)"/g)].map((m) => m[1]);
     assert.deepEqual(sectionIds, ["overview", "waveforms", "montecarlo", "sensitivity", "pareto", "artifacts"]);
     assert.ok(html.includes('<a href="#pareto">5. 多目标 Pareto 权衡</a>'));
-    assert.ok(html.includes('<a href="#artifacts">6. ChangeSet & .cir</a>'));
+    assert.ok(html.includes('<a href="#artifacts">6. 变更集与 .cir</a>'));
     assert.ok(html.includes("离线参考成本基准声明"));
     assert.ok(html.includes("y = 0 越限红线"));
 

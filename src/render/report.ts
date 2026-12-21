@@ -36,6 +36,7 @@ import {
 import { hasJointAnalysisContent, renderJointAnalysisSection } from "./joint-charts.js";
 import { hasParetoContent, renderParetoSection } from "./pareto-charts.js";
 import { hasFaultInjectionContent, renderFaultHtmlSection } from "./fault-charts.js";
+import { buildDecisionMarkdownSummary, renderDecisionSummaryBlock } from "./decision-summary.js";
 
 export interface RenderHtmlReportOptions {
   readonly title?: string;
@@ -108,6 +109,7 @@ export interface ReportPayload {
   readonly tornados: readonly TornadoChartData[];
   readonly netlists: readonly ReproducibleNetlist[];
   readonly comparison?: ReportPayloadComparison;
+  readonly decisionMarkdown?: string;
 }
 
 function fmtNum(v: number | undefined, digits = 4): string {
@@ -283,7 +285,7 @@ export function buildReportPayload(
       }
     : undefined;
 
-  return {
+  const basePayload: ReportPayload = {
     schemaVersion: 1,
     generatedAt: result.manifest?.createdAt ?? new Date().toISOString(),
     projectName,
@@ -317,6 +319,11 @@ export function buildReportPayload(
     netlists,
     ...(comparisonPayload !== undefined ? { comparison: comparisonPayload } : {}),
   };
+
+  return {
+    ...basePayload,
+    decisionMarkdown: buildDecisionMarkdownSummary(basePayload),
+  };
 }
 
 function findPrimaryCpk(metrics?: readonly MetricDistributionStats[]): MetricDistributionStats | undefined {
@@ -334,7 +341,7 @@ function findPrimaryCpk(metrics?: readonly MetricDistributionStats[]): MetricDis
 
 function summarizeBoundaryShort(searches: readonly BoundarySearchResult[]): { value: string; sub: string; cls: string } {
   if (searches.length === 0) {
-    return { value: "N/A", sub: "No boundary search configured", cls: "sg-kpi-info" };
+    return { value: "N/A", sub: "未配置临界边界搜索", cls: "sg-kpi-info" };
   }
   const found = searches.find((b) => b.intervals.length > 0);
   if (found && found.intervals[0]) {
@@ -342,14 +349,14 @@ function summarizeBoundaryShort(searches: readonly BoundarySearchResult[]): { va
     const u = found.unit ? ` ${found.unit}` : "";
     return {
       value: `[${fmtNum(iv.lowerBound, 4)}, ${fmtNum(iv.upperBound, 4)}]${u}`,
-      sub: `${found.parameterLabel} · width ${(iv.relativeWidth * 100).toFixed(2)}% (${iv.converged ? "converged" : "unconverged"})`,
+      sub: `${found.parameterLabel} · 相对宽度 ${(iv.relativeWidth * 100).toFixed(2)}% (${iv.converged ? "已收敛" : "未收敛"})`,
       cls: "sg-kpi-warn",
     };
   }
   const first = searches[0]!;
   return {
     value: first.status.toUpperCase(),
-    sub: `${first.parameterLabel} (${first.evaluationsUsed}/${first.budget} evals)`,
+    sub: `${first.parameterLabel} (${first.evaluationsUsed}/${first.budget} 次评估)`,
     cls: first.status === "always-pass" ? "sg-kpi-pass" : "sg-kpi-fail",
   };
 }
@@ -363,26 +370,26 @@ function renderOverviewSection(payload: ReportPayload): string {
 
   const cornerKpi = corners
     ? `<div class="sg-kpi ${corners.yield.allPassed ? "sg-kpi-pass" : "sg-kpi-fail"}">
-        <div class="sg-kpi-label">Corners Yield</div>
+        <div class="sg-kpi-label">角点良率</div>
         <div class="sg-kpi-value">${corners.yield.passed}/${corners.yield.planned} (${fmtPct(corners.yield.effectiveYield)})</div>
-        <div class="sg-kpi-sub">Failed: ${corners.yield.failed} · Unknown: ${corners.yield.unknown} · Worst: ${escapeHtml(corners.worstCaseId ?? "n/a")} (margin ${fmtNum(corners.worstMargin, 4)})</div>
+        <div class="sg-kpi-sub">失效: ${corners.yield.failed} · 未知: ${corners.yield.unknown} · 最差: ${escapeHtml(corners.worstCaseId ?? "n/a")} (裕量 ${fmtNum(corners.worstMargin, 4)})</div>
       </div>`
     : `<div class="sg-kpi sg-kpi-info">
-        <div class="sg-kpi-label">Corners Yield</div>
+        <div class="sg-kpi-label">角点良率</div>
         <div class="sg-kpi-value">N/A</div>
-        <div class="sg-kpi-sub">No corner sweep configured</div>
+        <div class="sg-kpi-sub">未配置角点扫描</div>
       </div>`;
 
   const mcKpi = mc
     ? `<div class="sg-kpi ${mc.yield.allPassed ? "sg-kpi-pass" : "sg-kpi-fail"}">
-        <div class="sg-kpi-label">Monte Carlo Yield</div>
+        <div class="sg-kpi-label">Monte Carlo 良率</div>
         <div class="sg-kpi-value">${mc.yield.passed}/${mc.yield.planned} (${fmtPct(mc.yield.effectiveYield)})</div>
-        <div class="sg-kpi-sub">Seed: ${mc.seed} · Failed: ${mc.yield.failed} · Unknown: ${mc.yield.unknown}</div>
+        <div class="sg-kpi-sub">Seed: ${mc.seed} · 失效: ${mc.yield.failed} · 未知: ${mc.yield.unknown}</div>
       </div>`
     : `<div class="sg-kpi sg-kpi-info">
-        <div class="sg-kpi-label">Monte Carlo Yield</div>
+        <div class="sg-kpi-label">Monte Carlo 良率</div>
         <div class="sg-kpi-value">N/A</div>
-        <div class="sg-kpi-sub">No Monte Carlo configured</div>
+        <div class="sg-kpi-sub">未配置 Monte Carlo 采样</div>
       </div>`;
 
   const cpkKpi = primaryCpk
@@ -393,22 +400,22 @@ function renderOverviewSection(payload: ReportPayload): string {
             : "sg-kpi-fail"
           : "sg-kpi-warn"
       }">
-        <div class="sg-kpi-label">Process Capability (Cpk)</div>
+        <div class="sg-kpi-label">过程能力指数 (Cpk)</div>
         <div class="sg-kpi-value">${primaryCpk.cpk.available ? fmtNum(primaryCpk.cpk.value, 4) : "N/A"}</div>
         <div class="sg-kpi-sub">${escapeHtml(primaryCpk.limitId)} · ${
           primaryCpk.cpk.available
             ? `P05=${fmtNum(primaryCpk.p05, 4)}, P50=${fmtNum(primaryCpk.p50, 4)}, P95=${fmtNum(primaryCpk.p95, 4)}`
-            : escapeHtml(primaryCpk.cpk.unavailableReason ?? "Unavailable")
+            : escapeHtml(primaryCpk.cpk.unavailableReason ?? "不可用")
         }</div>
       </div>`
     : `<div class="sg-kpi sg-kpi-info">
-        <div class="sg-kpi-label">Process Capability (Cpk)</div>
+        <div class="sg-kpi-label">过程能力指数 (Cpk)</div>
         <div class="sg-kpi-value">N/A</div>
-        <div class="sg-kpi-sub">Requires Monte Carlo two-sided bounds</div>
+        <div class="sg-kpi-sub">需 Monte Carlo 双边规格限值</div>
       </div>`;
 
   const boundaryKpi = `<div class="sg-kpi ${bsSummary.cls}">
-      <div class="sg-kpi-label">Critical Boundary Interval</div>
+      <div class="sg-kpi-label">临界边界区间</div>
       <div class="sg-kpi-value">${escapeHtml(bsSummary.value)}</div>
       <div class="sg-kpi-sub">${escapeHtml(bsSummary.sub)}</div>
     </div>`;
@@ -442,17 +449,17 @@ function renderOverviewSection(payload: ReportPayload): string {
 
     compareHtml = `<div class="sg-compare-box">
       <div class="sg-compare-title">
-        <span>Before / After Fix Verification Comparison</span>
+        <span>修正前后验证对比</span>
         ${badges.join("")}
       </div>
       ${
         cmp.copyProjectPath
-          ? `<div class="sg-note" style="margin-top:0;margin-bottom:10px;">Isolated Copy: <span class="sg-mono">${escapeHtml(cmp.copyProjectPath)}</span></div>`
+          ? `<div class="sg-note" style="margin-top:0;margin-bottom:10px;">隔离副本工程: <span class="sg-mono">${escapeHtml(cmp.copyProjectPath)}</span></div>`
           : ""
       }
       <div class="sg-kpi-grid" style="margin-bottom:0;">
         <div class="sg-kpi sg-kpi-after">
-          <div class="sg-kpi-label">Corners Yield (Before → After)</div>
+          <div class="sg-kpi-label">角点良率（修正前 → 修正后）</div>
           <div class="sg-kpi-value">${
             corners ? `${corners.yield.passed}/${corners.yield.planned}` : "n/a"
           } → ${
@@ -461,7 +468,7 @@ function renderOverviewSection(payload: ReportPayload): string {
           <div class="sg-kpi-sub">${fmtPct(corners?.yield.effectiveYield)} → ${fmtPct(cmp.afterCorners?.yield.effectiveYield)}</div>
         </div>
         <div class="sg-kpi sg-kpi-after">
-          <div class="sg-kpi-label">Monte Carlo Yield (Before → After)</div>
+          <div class="sg-kpi-label">Monte Carlo 良率（修正前 → 修正后）</div>
           <div class="sg-kpi-value">${
             mc ? `${mc.yield.passed}/${mc.yield.planned}` : "n/a"
           } → ${
@@ -470,16 +477,16 @@ function renderOverviewSection(payload: ReportPayload): string {
           <div class="sg-kpi-sub">${fmtPct(mc?.yield.effectiveYield)} → ${fmtPct(cmp.afterMonteCarlo?.yield.effectiveYield)}</div>
         </div>
         <div class="sg-kpi sg-kpi-after">
-          <div class="sg-kpi-label">Cpk (Before → After)</div>
+          <div class="sg-kpi-label">Cpk（修正前 → 修正后）</div>
           <div class="sg-kpi-value">${fmtNum(beforeCpkVal, 4)} → ${fmtNum(afterCpkVal, 4)}</div>
           <div class="sg-kpi-sub">${
-            cpkDelta !== undefined ? `Delta: ${cpkDelta >= 0 ? "+" : ""}${fmtNum(cpkDelta, 4)}` : "n/a"
+            cpkDelta !== undefined ? `增量: ${cpkDelta >= 0 ? "+" : ""}${fmtNum(cpkDelta, 4)}` : "n/a"
           }</div>
         </div>
         <div class="sg-kpi sg-kpi-after">
-          <div class="sg-kpi-label">Boundary Status (Before → After)</div>
+          <div class="sg-kpi-label">临界边界状态（修正前 → 修正后）</div>
           <div class="sg-kpi-value">${escapeHtml(afterBs.value)}</div>
-          <div class="sg-kpi-sub">Before: ${escapeHtml(bsSummary.value)} · ${escapeHtml(afterBs.sub)}</div>
+          <div class="sg-kpi-sub">修正前: ${escapeHtml(bsSummary.value)} · ${escapeHtml(afterBs.sub)}</div>
         </div>
       </div>
     </div>`;
@@ -511,9 +518,9 @@ function renderOverviewSection(payload: ReportPayload): string {
         </tr>`;
       })
       .join("");
-    boundaryTableHtml = `<h3 class="sg-subhead">Boundary Search Intervals</h3>
+    boundaryTableHtml = `<h3 class="sg-subhead">临界边界搜索区间</h3>
       <div class="sg-table-wrap"><table class="sg-table">
-        <thead><tr><th>ID</th><th>Parameter</th><th>Range</th><th>Status</th><th>Critical Interval(s)</th><th class="sg-num">Evals</th></tr></thead>
+        <thead><tr><th>边界 ID</th><th>扫描参数</th><th>搜索范围</th><th>状态</th><th>临界区间</th><th class="sg-num">评估次数</th></tr></thead>
         <tbody>${rows}</tbody>
       </table></div>`;
   }
@@ -535,17 +542,17 @@ function renderOverviewSection(payload: ReportPayload): string {
         </tr>`;
       })
       .join("");
-    nominalTableHtml = `<h3 class="sg-subhead">Nominal Limit Evaluations (${escapeHtml(payload.nominal.id)})</h3>
+    nominalTableHtml = `<h3 class="sg-subhead">标称工况限值核验 (${escapeHtml(payload.nominal.id)})</h3>
       <div class="sg-table-wrap"><table class="sg-table">
-        <thead><tr><th>Limit ID</th><th>Probe</th><th>Metric</th><th class="sg-num">Measured</th><th class="sg-num">Spec [LSL..USL]</th><th class="sg-num">Margin</th><th>Status</th></tr></thead>
+        <thead><tr><th>限值 ID</th><th>探针</th><th>指标</th><th class="sg-num">实测值</th><th class="sg-num">规格 [LSL..USL]</th><th class="sg-num">裕量</th><th>状态</th></tr></thead>
         <tbody>${rows}</tbody>
       </table></div>`;
   }
 
   return `<section id="overview" class="sg-section">
     <div class="sg-section-head">
-      <h2 class="sg-section-title">1. Overview & Verification Summary</h2>
-      <div class="sg-section-meta">Sheets: ${v.sheetCount} · Components: ${v.componentCount} · Nets: ${v.netCount} · Solver Calls: ${payload.solverCalls} · Errors: ${v.errorCount} · Warnings: ${v.warningCount}</div>
+      <h2 class="sg-section-title">1. 总览与验证结论</h2>
+      <div class="sg-section-meta">原理图页: ${v.sheetCount} · 器件: ${v.componentCount} · 网络: ${v.netCount} · 求解调用: ${payload.solverCalls} · 错误: ${v.errorCount} · 警告: ${v.warningCount}</div>
     </div>
     <div class="sg-kpi-grid">${cornerKpi}${mcKpi}${cpkKpi}${boundaryKpi}</div>
     ${compareHtml}
@@ -558,10 +565,10 @@ function renderWaveformSection(payload: ReportPayload): string {
   if (payload.waveforms.length === 0) {
     return `<section id="waveforms" class="sg-section">
       <div class="sg-section-head">
-        <h2 class="sg-section-title">2. Multi-Corner Waveform Envelope</h2>
-        <div class="sg-section-meta">No waveforms captured</div>
+        <h2 class="sg-section-title">2. 多工况波形包络</h2>
+        <div class="sg-section-meta">未捕获波形</div>
       </div>
-      <div class="sg-empty">No simulation waveforms were captured for this run (metrics are never fabricated).</div>
+      <div class="sg-empty">本次运行未捕获仿真波形（所有指标均绝不虚构）。</div>
     </section>`;
   }
 
@@ -578,35 +585,35 @@ function renderWaveformSection(payload: ReportPayload): string {
     .join("");
 
   const plotPts = first.nominal?.x.length ?? 0;
-  const metaText = `${first.probe} | ${first.analysis.toUpperCase()} | raw ${first.rawPointCount} pts (plotted ${plotPts}${first.downsampled ? ", min-max decimated" : ", lossless"})`;
+  const metaText = `${first.probe} | ${first.analysis.toUpperCase()} | 原始 ${first.rawPointCount} 点（绘制 ${plotPts}${first.downsampled ? "，极值保留降采样" : "，无损全量"}）`;
 
   return `<section id="waveforms" class="sg-section">
     <div class="sg-section-head">
-      <h2 class="sg-section-title">2. Interactive Multi-Corner Waveform Envelope</h2>
+      <h2 class="sg-section-title">2. 交互式多工况波形包络</h2>
       <div id="sg-wf-meta" class="sg-section-meta">${escapeHtml(metaText)}</div>
     </div>
     <div class="sg-toolbar">
       <div class="sg-control-group">
-        <label class="sg-control-label" for="sg-wf-probe">Probe:</label>
+        <label class="sg-control-label" for="sg-wf-probe">探针:</label>
         <select id="sg-wf-probe" class="sg-select">${probeOptions}</select>
       </div>
       <div class="sg-control-group">
-        <label class="sg-check"><input type="checkbox" id="sg-wf-nominal" checked><span class="sg-swatch" style="background:#0284c7"></span>Nominal</label>
-        <label class="sg-check"><input type="checkbox" id="sg-wf-worst" checked><span class="sg-swatch" style="background:#ea580c"></span>Worst Corner</label>
-        <label class="sg-check"><input type="checkbox" id="sg-wf-envelope" checked><span class="sg-swatch" style="background:#38bdf8"></span>Corner Envelope</label>
+        <label class="sg-check"><input type="checkbox" id="sg-wf-nominal" checked><span class="sg-swatch" style="background:#0284c7"></span>标称</label>
+        <label class="sg-check"><input type="checkbox" id="sg-wf-worst" checked><span class="sg-swatch" style="background:#ea580c"></span>最差角点</label>
+        <label class="sg-check"><input type="checkbox" id="sg-wf-envelope" checked><span class="sg-swatch" style="background:#38bdf8"></span>角点包络</label>
         ${
           hasAfter
-            ? `<label class="sg-check"><input type="checkbox" id="sg-wf-after-nominal" checked><span class="sg-swatch" style="background:#059669"></span>After Fix</label>
-               <label class="sg-check"><input type="checkbox" id="sg-wf-after-worst"><span class="sg-swatch" style="background:#0f766e"></span>After Worst</label>`
+            ? `<label class="sg-check"><input type="checkbox" id="sg-wf-after-nominal" checked><span class="sg-swatch" style="background:#059669"></span>修正后标称</label>
+               <label class="sg-check"><input type="checkbox" id="sg-wf-after-worst"><span class="sg-swatch" style="background:#0f766e"></span>修正后最差</label>`
             : ""
         }
-        <label class="sg-check"><input type="checkbox" id="sg-wf-thresholds" checked><span class="sg-swatch" style="background:#dc2626"></span>LSL/USL Lines</label>
-        <label class="sg-check" id="sg-wf-phase-wrap" style="display:${isAcFirst ? "inline-flex" : "none"}"><input type="checkbox" id="sg-wf-phase" checked><span class="sg-swatch" style="background:#4f46e5"></span>AC Phase (°)</label>
+        <label class="sg-check"><input type="checkbox" id="sg-wf-thresholds" checked><span class="sg-swatch" style="background:#dc2626"></span>LSL/USL 限值线</label>
+        <label class="sg-check" id="sg-wf-phase-wrap" style="display:${isAcFirst ? "inline-flex" : "none"}"><input type="checkbox" id="sg-wf-phase" checked><span class="sg-swatch" style="background:#4f46e5"></span>Bode 相位 (°)</label>
       </div>
     </div>
     <div id="sg-wf-chart" class="sg-chart-wrap">${renderWaveformSvg(first, afterFirst)}</div>
-    <div id="sg-wf-readout" class="sg-readout"><span class="sg-readout-muted">Move cursor over waveform plot for exact interpolated readout.</span></div>
-    <div class="sg-note">Metrics in this report are strictly computed on raw SPICE simulation waveforms; plot traces are downsampled only for compact offline display while preserving extrema.</div>
+    <div id="sg-wf-readout" class="sg-readout"><span class="sg-readout-muted">将鼠标移至波形图区域查看精确插值读数。</span></div>
+    <div class="sg-note">本报告所有指标均严格基于原始 SPICE 仿真波形计算；波形轨迹仅在离线展示时采用极值保留降采样。</div>
   </section>`;
 }
 
@@ -615,10 +622,10 @@ function renderMonteCarloSection(payload: ReportPayload): string {
   if (!mc || payload.histograms.length === 0) {
     return `<section id="montecarlo" class="sg-section">
       <div class="sg-section-head">
-        <h2 class="sg-section-title">3. Monte Carlo Distribution Histogram</h2>
-        <div class="sg-section-meta">No Monte Carlo samples</div>
+        <h2 class="sg-section-title">3. Monte Carlo 分布直方图</h2>
+        <div class="sg-section-meta">无 Monte Carlo 样本</div>
       </div>
-      <div class="sg-empty">Monte Carlo analysis was not configured or produced no valid samples.</div>
+      <div class="sg-empty">本次运行未配置 Monte Carlo 分析或未产生有效样本。</div>
     </section>`;
   }
 
@@ -655,27 +662,27 @@ function renderMonteCarloSection(payload: ReportPayload): string {
 
   return `<section id="montecarlo" class="sg-section">
     <div class="sg-section-head">
-      <h2 class="sg-section-title">3. Monte Carlo Distribution Histogram</h2>
-      <div class="sg-section-meta">Seed: ${mc.seed ?? "n/a"} · Algorithm: ${escapeHtml(mc.algorithmVersion ?? "n/a")} · T=${mc.temperatureC ?? "n/a"}°C · Passed: ${mc.yield.passed}/${mc.yield.planned} (${fmtPct(mc.yield.effectiveYield)})</div>
+      <h2 class="sg-section-title">3. Monte Carlo 分布直方图</h2>
+      <div class="sg-section-meta">Seed: ${mc.seed ?? "n/a"} · 算法: ${escapeHtml(mc.algorithmVersion ?? "n/a")} · T=${mc.temperatureC ?? "n/a"}°C · 通过: ${mc.yield.passed}/${mc.yield.planned} (${fmtPct(mc.yield.effectiveYield)})</div>
     </div>
     <div class="sg-toolbar">
       <div class="sg-control-group">
-        <label class="sg-control-label" for="sg-hist-limit">Limit:</label>
+        <label class="sg-control-label" for="sg-hist-limit">限值项:</label>
         <select id="sg-hist-limit" class="sg-select">${limitOptions}</select>
       </div>
       <div class="sg-control-group">
-        <label class="sg-check"><input type="checkbox" id="sg-hist-before" checked><span class="sg-swatch" style="background:#3b82f6"></span>Before (Baseline)</label>
+        <label class="sg-check"><input type="checkbox" id="sg-hist-before" checked><span class="sg-swatch" style="background:#3b82f6"></span>修正前（基线）</label>
         ${
           hasAfter
-            ? `<label class="sg-check"><input type="checkbox" id="sg-hist-after" checked><span class="sg-swatch" style="background:#10b981"></span>After Fix Overlay</label>`
+            ? `<label class="sg-check"><input type="checkbox" id="sg-hist-after" checked><span class="sg-swatch" style="background:#10b981"></span>修正后叠加对比</label>`
             : ""
         }
       </div>
     </div>
     <div id="sg-hist-chart" class="sg-chart-wrap">${renderHistogramSvg(first)}</div>
-    <div id="sg-hist-readout" class="sg-readout"><span class="sg-readout-muted">Hover over histogram bins to inspect interval counts and shares.</span></div>
+    <div id="sg-hist-readout" class="sg-readout"><span class="sg-readout-muted">将鼠标移至直方图柱体查看区间样本数与占比。</span></div>
     <div class="sg-table-wrap"><table class="sg-table">
-      <thead><tr><th>Limit ID</th><th>Probe</th><th class="sg-num">Valid N</th><th class="sg-num">Spec [LSL..USL]</th><th class="sg-num">Mean</th><th class="sg-num">P05</th><th class="sg-num">P50</th><th class="sg-num">P95</th><th class="sg-num">StdDev</th><th class="sg-num">Cpk</th></tr></thead>
+      <thead><tr><th>限值 ID</th><th>探针</th><th class="sg-num">有效样本 N</th><th class="sg-num">规格 [LSL..USL]</th><th class="sg-num">均值</th><th class="sg-num">P05</th><th class="sg-num">P50</th><th class="sg-num">P95</th><th class="sg-num">标准差</th><th class="sg-num">Cpk</th></tr></thead>
       <tbody>${statsRows}</tbody>
     </table></div>
   </section>`;
@@ -685,10 +692,10 @@ function renderSensitivitySection(payload: ReportPayload): string {
   if (payload.tornados.length === 0) {
     return `<section id="sensitivity" class="sg-section">
       <div class="sg-section-head">
-        <h2 class="sg-section-title">4. Sensitivity Tornado & Attribution</h2>
-        <div class="sg-section-meta">No sensitivity rankings</div>
+        <h2 class="sg-section-title">4. 灵敏度龙卷风与归因</h2>
+        <div class="sg-section-meta">无灵敏度排序</div>
       </div>
-      <div class="sg-empty">Sensitivity analysis was disabled or produced no ranked components.</div>
+      <div class="sg-empty">灵敏度分析已关闭或未产生可排序器件。</div>
     </section>`;
   }
 
@@ -739,24 +746,24 @@ function renderSensitivitySection(payload: ReportPayload): string {
 
   return `<section id="sensitivity" class="sg-section">
     <div class="sg-section-head">
-      <h2 class="sg-section-title">4. Sensitivity Tornado & Attribution</h2>
+      <h2 class="sg-section-title">4. 灵敏度龙卷风与归因</h2>
       <div id="sg-tor-replay" class="sg-section-meta">${replayBadge}</div>
     </div>
     <div class="sg-toolbar">
       <div class="sg-control-group">
-        <label class="sg-control-label" for="sg-tor-limit">Limit:</label>
+        <label class="sg-control-label" for="sg-tor-limit">限值项:</label>
         <select id="sg-tor-limit" class="sg-select">${limitOptions}</select>
       </div>
       <div class="sg-control-group">
-        <button type="button" class="sg-btn sg-btn-active" data-tor-mode="combined">Composite Score</button>
+        <button type="button" class="sg-btn sg-btn-active" data-tor-mode="combined">综合评分</button>
         <button type="button" class="sg-btn" data-tor-mode="spearman">Spearman ρ</button>
-        <button type="button" class="sg-btn" data-tor-mode="oat">OAT Share</button>
+        <button type="button" class="sg-btn" data-tor-mode="oat">OAT 占比</button>
       </div>
     </div>
     <div id="sg-tor-chart" class="sg-chart-wrap">${renderTornadoSvg(first)}</div>
-    <div id="sg-tor-readout" class="sg-readout"><span class="sg-readout-muted">Hover over tornado bars for component nets, OAT delta, and Spearman correlation.</span></div>
+    <div id="sg-tor-readout" class="sg-readout"><span class="sg-readout-muted">将鼠标移至龙卷风条形查看关联网络、OAT 增量与 Spearman 相关性。</span></div>
     <div class="sg-table-wrap"><table class="sg-table">
-      <thead><tr><th>Limit ID</th><th class="sg-num">Rank</th><th>Designator</th><th>Linked Nets</th><th>Direction</th><th class="sg-num">Score</th><th class="sg-num">Spearman ρ</th><th class="sg-num">OAT Δ</th><th>Notes</th></tr></thead>
+      <thead><tr><th>限值 ID</th><th class="sg-num">排名</th><th>位号</th><th>关联网络</th><th>影响方向</th><th class="sg-num">综合评分</th><th class="sg-num">Spearman ρ</th><th class="sg-num">OAT Δ</th><th>说明</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
   </section>`;
@@ -809,22 +816,22 @@ function renderArtifactsSection(payload: ReportPayload, sectionNumber = 5): stri
           <td class="sg-num">${escapeHtml(relPct)}</td>
           <td class="sg-mono">${escapeHtml(partInfo || "—")}${renderBomAction(ch)}</td>
           <td><span class="sg-badge ${isApplied ? "sg-badge-pass" : "sg-badge-neutral"}">${
-            isApplied ? "Applied to Copy" : "Read-Only Preview"
+            isApplied ? "已写入副本" : "只读预览"
           }</span></td>
         </tr>`;
       })
       .join("");
-    changeSetHtml = `<h3 class="sg-subhead">Fix ChangeSet (${escapeHtml(activeChangeSet.id)})</h3>
+    changeSetHtml = `<h3 class="sg-subhead">修正变更集 (${escapeHtml(activeChangeSet.id)})</h3>
       <div class="sg-table-wrap"><table class="sg-table">
-        <thead><tr><th>Designator</th><th>Unique ID</th><th>Location</th><th>Original</th><th>Candidate</th><th>Series</th><th class="sg-num">Δ%</th><th>LCSC / Device / Footprint</th><th>State</th></tr></thead>
+        <thead><tr><th>位号</th><th>Unique ID</th><th>原理图位置</th><th>原值</th><th>候选值</th><th>序列</th><th class="sg-num">Δ%</th><th>LCSC / 型号 / 封装</th><th>状态</th></tr></thead>
         <tbody>${rows}</tbody>
       </table></div>`;
   } else if (payload.fixProposal && !payload.fixProposal.feasible) {
-    changeSetHtml = `<h3 class="sg-subhead">Fix ChangeSet</h3>
-      <div class="sg-empty">No feasible ${escapeHtml(payload.fixProposal.series)} candidate passed all corners (${payload.fixProposal.evaluatedCandidates} evaluated): ${escapeHtml(payload.fixProposal.failureReason ?? "infeasible")}</div>`;
+    changeSetHtml = `<h3 class="sg-subhead">修正变更集</h3>
+      <div class="sg-empty">${escapeHtml(payload.fixProposal.series)} 序列共评估 ${payload.fixProposal.evaluatedCandidates} 组候选均未全角通过：${escapeHtml(payload.fixProposal.failureReason ?? "无可行解")}</div>`;
   } else {
-    changeSetHtml = `<h3 class="sg-subhead">Fix ChangeSet</h3>
-      <div class="sg-empty">No fix ChangeSet generated (run with <code>--propose-fixes</code> or <code>spice-guard fix</code>).</div>`;
+    changeSetHtml = `<h3 class="sg-subhead">修正变更集</h3>
+      <div class="sg-empty">未生成修正变更集（可追加 <code>--propose-fixes</code> 或执行 <code>spice-guard fix</code> 生成）。</div>`;
   }
 
   // 5B. Diagnostics & Missing Models
@@ -835,17 +842,17 @@ function renderArtifactsSection(payload: ReportPayload, sectionNumber = 5): stri
 
   const diagHtml =
     diags.length > 0
-      ? `<h3 class="sg-subhead">Diagnostics (${diags.length})</h3>
+      ? `<h3 class="sg-subhead">诊断信息 (${diags.length})</h3>
         <div class="sg-toolbar">
           <div class="sg-control-group">
-            <button type="button" class="sg-btn sg-btn-active" data-diag-filter="all">All (${diags.length})</button>
-            <button type="button" class="sg-btn" data-diag-filter="error">Errors (${errCount})</button>
-            <button type="button" class="sg-btn" data-diag-filter="warning">Warnings (${warnCount})</button>
-            <button type="button" class="sg-btn" data-diag-filter="info">Info (${infoCount})</button>
+            <button type="button" class="sg-btn sg-btn-active" data-diag-filter="all">全部 (${diags.length})</button>
+            <button type="button" class="sg-btn" data-diag-filter="error">错误 (${errCount})</button>
+            <button type="button" class="sg-btn" data-diag-filter="warning">警告 (${warnCount})</button>
+            <button type="button" class="sg-btn" data-diag-filter="info">提示 (${infoCount})</button>
           </div>
         </div>
         <div class="sg-table-wrap"><table class="sg-table">
-          <thead><tr><th>Severity</th><th>Code</th><th>Stage</th><th>Target</th><th>Location</th><th>Message & Suggestion</th></tr></thead>
+          <thead><tr><th>级别</th><th>诊断码</th><th>阶段</th><th>目标</th><th>位置</th><th>信息与建议</th></tr></thead>
           <tbody>${diags
             .map((d) => {
               const targets = [
@@ -866,18 +873,18 @@ function renderArtifactsSection(payload: ReportPayload, sectionNumber = 5): stri
                 <td class="sg-mono">${escapeHtml(loc)}</td>
                 <td><div>${escapeHtml(d.message)}</div>${
                   d.suggestion
-                    ? `<div class="sg-note" style="margin-top:3px;">Suggestion: ${escapeHtml(d.suggestion)}</div>`
+                    ? `<div class="sg-note" style="margin-top:3px;">建议: ${escapeHtml(d.suggestion)}</div>`
                     : ""
                 }</td>
               </tr>`;
             })
             .join("")}</tbody>
         </table></div>`
-      : `<h3 class="sg-subhead">Diagnostics</h3><div class="sg-empty">Zero diagnostics reported.</div>`;
+      : `<h3 class="sg-subhead">诊断信息</h3><div class="sg-empty">未报告任何诊断信息。</div>`;
 
   const missingModelsHtml =
     payload.missingModelTemplates.length > 0
-      ? `<h3 class="sg-subhead">Missing SPICE Model Templates (${payload.missingModelTemplates.length})</h3>
+      ? `<h3 class="sg-subhead">缺失的 SPICE 模型模板 (${payload.missingModelTemplates.length})</h3>
         ${payload.missingModelTemplates
           .map(
             (tpl) => `<div style="margin-bottom:10px;">
@@ -895,10 +902,10 @@ function renderArtifactsSection(payload: ReportPayload, sectionNumber = 5): stri
   const manifestSummaryHtml = mf
     ? `<div class="sg-table-wrap"><table class="sg-table">
         <tbody>
-          <tr><th>Run ID</th><td class="sg-mono">${escapeHtml(mf.runId)}</td><th>Created</th><td class="sg-mono">${escapeHtml(mf.createdAt)}</td></tr>
-          <tr><th>Engine</th><td class="sg-mono">${escapeHtml(mf.engine)}</td><th>Runtime</th><td class="sg-mono">Node ${escapeHtml(mf.nodeVersion)} · SpiceGuard v${escapeHtml(mf.toolVersion)}</td></tr>
-          <tr><th>Input Digest</th><td class="sg-mono">${escapeHtml(mf.inputDigest)}</td><th>Spec Digest</th><td class="sg-mono">${escapeHtml(mf.specDigest ?? "—")}</td></tr>
-          <tr><th>Execution</th><td class="sg-mono">${mf.totalSolverCalls} calls · ${fmtNum(mf.totalDurationMs, 4)} ms · Peak ${fmtBytes(mf.peakMemoryBytes)}</td><th>MC Seed</th><td class="sg-mono">${mf.monteCarloSeed !== undefined ? `${mf.monteCarloSeed} (${escapeHtml(mf.samplingAlgorithmVersion ?? "")})` : "—"}</td></tr>
+          <tr><th>运行 ID</th><td class="sg-mono">${escapeHtml(mf.runId)}</td><th>生成时间</th><td class="sg-mono">${escapeHtml(mf.createdAt)}</td></tr>
+          <tr><th>仿真引擎</th><td class="sg-mono">${escapeHtml(mf.engine)}</td><th>运行环境</th><td class="sg-mono">Node ${escapeHtml(mf.nodeVersion)} · SpiceGuard v${escapeHtml(mf.toolVersion)}</td></tr>
+          <tr><th>工程摘要</th><td class="sg-mono">${escapeHtml(mf.inputDigest)}</td><th>规格摘要</th><td class="sg-mono">${escapeHtml(mf.specDigest ?? "—")}</td></tr>
+          <tr><th>执行开销</th><td class="sg-mono">${mf.totalSolverCalls} 次求解 · ${fmtNum(mf.totalDurationMs, 4)} ms · 峰值 ${fmtBytes(mf.peakMemoryBytes)}</td><th>Monte Carlo 种子</th><td class="sg-mono">${mf.monteCarloSeed !== undefined ? `${mf.monteCarloSeed} (${escapeHtml(mf.samplingAlgorithmVersion ?? "")})` : "—"}</td></tr>
         </tbody>
       </table></div>`
     : "";
@@ -911,7 +918,7 @@ function renderArtifactsSection(payload: ReportPayload, sectionNumber = 5): stri
     allNetlists.length > 0
       ? `<div class="sg-toolbar" style="margin-top:12px;">
           <div class="sg-control-group">
-            <label class="sg-control-label" for="sg-cir-select">Reproducible .cir:</label>
+            <label class="sg-control-label" for="sg-cir-select">可复现 .cir:</label>
             <select id="sg-cir-select" class="sg-select">${allNetlists
               .map(
                 (n, idx) =>
@@ -922,28 +929,28 @@ function renderArtifactsSection(payload: ReportPayload, sectionNumber = 5): stri
               .join("")}</select>
           </div>
           <div class="sg-control-group">
-            <button type="button" class="sg-btn" id="sg-cir-copy">Copy .cir</button>
-            <button type="button" class="sg-btn" id="sg-cir-download">Download .cir</button>
+            <button type="button" class="sg-btn" id="sg-cir-copy">复制 .cir</button>
+            <button type="button" class="sg-btn" id="sg-cir-download">下载 .cir</button>
             <span id="sg-cir-status" class="sg-section-meta"></span>
           </div>
         </div>
         <pre id="sg-cir-code" class="sg-code">${escapeHtml(allNetlists[0]!.content)}</pre>`
       : mf && mf.exportedNetlists.length > 0
         ? `<div class="sg-table-wrap"><table class="sg-table">
-            <thead><tr><th>Case ID</th><th>Role</th><th>Relative Path</th></tr></thead>
+            <thead><tr><th>工况 ID</th><th>角色</th><th>相对路径</th></tr></thead>
             <tbody>${mf.exportedNetlists
               .map(
                 (rec) => `<tr><td class="sg-mono">${escapeHtml(rec.caseId)}</td><td><span class="sg-badge sg-badge-neutral">${escapeHtml(rec.role)}</span></td><td class="sg-mono">${escapeHtml(rec.relativePath)}</td></tr>`
               )
               .join("")}</tbody>
           </table></div>`
-        : `<div class="sg-empty">No reproducible .cir netlists attached to this report.</div>`;
+        : `<div class="sg-empty">本报告未附带可复现 .cir 网表。</div>`;
 
   const provenanceHtml =
     mf && mf.modelProvenance.length > 0
-      ? `<h3 class="sg-subhead">Model & Temperature Drift Provenance (${mf.modelProvenance.length})</h3>
+      ? `<h3 class="sg-subhead">器件模型与温漂溯源 (${mf.modelProvenance.length})</h3>
         <div class="sg-table-wrap"><table class="sg-table">
-          <thead><tr><th>Ref</th><th>Model</th><th class="sg-num">tc1 (ppm/°C)</th><th>tc1 Source</th><th>Dielectric</th><th>Dielectric Source</th></tr></thead>
+          <thead><tr><th>位号</th><th>模型</th><th class="sg-num">tc1 (ppm/°C)</th><th>tc1 来源</th><th>介质类型</th><th>介质来源</th></tr></thead>
           <tbody>${mf.modelProvenance
             .map(
               (p) => `<tr>
@@ -961,13 +968,13 @@ function renderArtifactsSection(payload: ReportPayload, sectionNumber = 5): stri
 
   return `<section id="artifacts" class="sg-section">
     <div class="sg-section-head">
-      <h2 class="sg-section-title">${sectionNumber}. Fix ChangeSet, Diagnostics & Reproducible .cir Manifest</h2>
-      <div class="sg-section-meta">100% Offline Reproducible Artifact</div>
+      <h2 class="sg-section-title">${sectionNumber}. 修正变更集、诊断与可复现 .cir 清单</h2>
+      <div class="sg-section-meta">100% 离线可复现工程产物</div>
     </div>
     ${changeSetHtml}
     ${diagHtml}
     ${missingModelsHtml}
-    <h3 class="sg-subhead">Reproducible Run Manifest & SPICE Netlists</h3>
+    <h3 class="sg-subhead">可复现运行清单与 SPICE 网表</h3>
     ${manifestSummaryHtml}
     ${netlistViewerHtml}
     ${provenanceHtml}
@@ -1018,10 +1025,10 @@ export function renderHtmlReport(
   const headerHtml = `<header class="sg-header">
     <div class="sg-header-top">
       <div>
-        <div class="sg-brand">SpiceGuard · Offline Verification Workbench</div>
+        <div class="sg-brand">SpiceGuard · 离线电路验证工作台</div>
         <h1 class="sg-title">${escapeHtml(payload.projectName)}</h1>
         <p class="sg-subtitle">${escapeHtml(payload.projectPath)}${
-          payload.specPath ? ` · Spec: ${escapeHtml(payload.specPath)}` : ""
+          payload.specPath ? ` · 规格: ${escapeHtml(payload.specPath)}` : ""
         }</p>
         ${assessment(cmp ? "Before · " : "", payload.specStatus, payload.completeness, payload.incompleteReasons)}
         ${cmp ? assessment("After · ", cmp.afterSpecStatus, cmp.afterCompleteness, cmp.afterIncompleteReasons) : ""}
@@ -1033,16 +1040,19 @@ export function renderHtmlReport(
         ${afterPill}
       </div>
     </div>
-    <nav class="sg-nav" aria-label="Report sections">
-      <a href="#overview">1. Overview</a>
-      <a href="#waveforms">2. Waveforms</a>
+    <nav class="sg-nav" aria-label="报告章节导航">
+      <a href="#overview">1. 总览</a>
+      <a href="#waveforms">2. 波形包络</a>
       <a href="#montecarlo">3. Monte Carlo</a>
-      <a href="#sensitivity">4. Sensitivity</a>${jointNavLink}${paretoNavLink}${faultNavLink}
-      <a href="#artifacts">${artifactsSectionNumber}. ChangeSet & .cir</a>
+      <a href="#sensitivity">4. 灵敏度</a>${jointNavLink}${paretoNavLink}${faultNavLink}
+      <a href="#artifacts">${artifactsSectionNumber}. 变更集与 .cir</a>
     </nav>
   </header>`;
 
-  const jointSectionHtml = hasJoint ? `\n    ${renderJointAnalysisSection(payload.jointAnalysis)}` : "";
+  const jointSectionHtml =
+    hasJoint && jointSectionNumber !== undefined
+      ? `\n    ${renderJointAnalysisSection(payload.jointAnalysis, jointSectionNumber)}`
+      : "";
   const paretoSectionHtml =
     hasPareto && paretoSectionNumber !== undefined
       ? `\n    ${renderParetoSection(payload.fixProposal!.pareto!, paretoSectionNumber, payload.componentMetaByRef)}`
@@ -1053,12 +1063,13 @@ export function renderHtmlReport(
       : "";
   const bodyHtml = `<main class="sg-page">
     ${headerHtml}
+    ${renderDecisionSummaryBlock(payload)}
     ${renderOverviewSection(payload)}
     ${renderWaveformSection(payload)}
     ${renderMonteCarloSection(payload)}
     ${renderSensitivitySection(payload)}${jointSectionHtml}${paretoSectionHtml}${faultSectionHtml}
     ${renderArtifactsSection(payload, artifactsSectionNumber)}
-    <footer class="sg-footer">Generated offline by SpiceGuard (${escapeHtml(payload.generatedAt)}) · Zero external network dependencies</footer>
+    <footer class="sg-footer">由 SpiceGuard 离线生成（${escapeHtml(payload.generatedAt)}）· 零外部网络依赖</footer>
   </main>`;
 
   return assembleSingleFileHtml({

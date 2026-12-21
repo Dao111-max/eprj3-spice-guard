@@ -180,7 +180,7 @@ export function renderFaultSummarySvg(report: FaultInjectionReport): string {
   const W = 880;
   const H = 280;
   const padL = 176;
-  const padR = 176;
+  const padR = 236;
   const padT = 40;
   const padB = 34;
   const plotW = W - padL - padR;
@@ -261,8 +261,8 @@ export function renderFaultSummarySvg(report: FaultInjectionReport): string {
     );
   }
 
-  // Right-side legend
-  const legX = padL + plotW + 18;
+  // Right-side legend (leave clearance for trailing bar value + escaped warning text)
+  const legX = padL + plotW + 84;
   const legY = padT + 14;
   parts.push(
     `<text x="${legX}" y="${padT + 2}" font-size="10" font-weight="bold" fill="#334155">图例 Legend</text>`,
@@ -489,16 +489,16 @@ export function renderFaultStandaloneHtml(
   const headerHtml = `<header class="sg-header">
     <div class="sg-header-top">
       <div>
-        <div class="sg-brand">SpiceGuard · Automated Fault Injection &amp; Specification Blindspot FMEA</div>
+        <div class="sg-brand">SpiceGuard · 自动故障注入与验收规格盲区检测 (FMEA)</div>
         <h1 class="sg-title">${escapeHtml(projectTitle)}</h1>
         <p class="sg-subtitle">${escapeHtml(report.projectPath)}${
-    report.specPath ? ` · Spec: ${escapeHtml(report.specPath)}` : ""
+    report.specPath ? ` · 规格: ${escapeHtml(report.specPath)}` : ""
   }</p>
-        <p class="sg-subtitle">Detection Rate: ${escapeHtml(
+        <p class="sg-subtitle">检出率: ${escapeHtml(
           fmtPct(report.detectionRate)
-        )} · Detected: ${report.detectedCount} · Escaped: ${report.escapedCount} · Preflight Blocked: ${
+        )} · 已检出: ${report.detectedCount} · 盲区逃逸: ${report.escapedCount} · 预检拦截: ${
     report.blockedPreflightCount
-  } · Solver Calls: ${report.solverCalls} · Read-Only Guaranteed</p>
+  } · 求解调用: ${report.solverCalls} · 只读保护已启用</p>
       </div>
       <div class="sg-header-badges">
         <span class="sg-status-pill ${reportStatusPillClass(report.status)}">${escapeHtml(
@@ -511,9 +511,9 @@ export function renderFaultStandaloneHtml(
   const bodyHtml = `<main class="sg-page">
     ${headerHtml}
     ${renderFaultHtmlSection(report, 1)}
-    <footer class="sg-footer">Generated offline by SpiceGuard FMEA (${escapeHtml(
+    <footer class="sg-footer">由 SpiceGuard FMEA 离线生成（${escapeHtml(
       generatedAt
-    )}) · Zero external network dependencies · Project files untouched</footer>
+    )}）· 零外部网络依赖 · 原始工程文件零修改</footer>
   </main>`;
 
   return assembleSingleFileHtml({

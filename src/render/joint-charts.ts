@@ -1187,10 +1187,13 @@ function renderBoundarySummaryBadges(cb: ConditionalBoundaryResult): string {
 }
 
 /**
- * Renders the full `#joint` ("5. 多维极限边界与安全工作区") section combining
+ * Renders the full `#joint` ("{N}. 多维极限边界与安全工作区") section combining
  * joint worst-case search, interactive 2D heatmaps, and conditional boundary curves.
  */
-export function renderJointAnalysisSection(joint: JointAnalysisResult): string {
+export function renderJointAnalysisSection(
+  joint: JointAnalysisResult,
+  sectionNumber = 5
+): string {
   const metaParts: string[] = [];
   if (joint.worstCaseSearch) {
     metaParts.push(
@@ -1277,7 +1280,7 @@ export function renderJointAnalysisSection(joint: JointAnalysisResult): string {
 
   return `<section id="joint" class="sg-section">
     <div class="sg-section-head">
-      <h2 class="sg-section-title">5. 多维极限边界与安全工作区</h2>
+      <h2 class="sg-section-title">${sectionNumber}. 多维极限边界与安全工作区</h2>
       <div class="sg-section-meta">${escapeHtml(metaParts.join(" · "))}</div>
     </div>
     ${worstCaseHtml}

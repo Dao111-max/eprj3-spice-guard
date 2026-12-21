@@ -65,6 +65,14 @@ export {
 } from "./fault-charts.js";
 
 export {
+  buildDecisionMarkdownSummary,
+  buildDecisionSummaryCards,
+  renderDecisionSummaryBlock,
+  type DecisionCardItem,
+  type DecisionCardTone,
+} from "./decision-summary.js";
+
+export {
   buildReportPayload,
   renderHtmlReport,
   type CompactSweepStats,

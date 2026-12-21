@@ -24,6 +24,25 @@ export const DEFAULT_ENVELOPE_GRID_POINTS = 240;
 
 const MIN_DB_MAGNITUDE = 1e-15;
 
+function mapAxisDisplayLabel(label: string): string {
+  switch (label) {
+    case "Time":
+      return "时间";
+    case "Frequency":
+      return "频率";
+    case "Voltage":
+      return "电压";
+    case "Current":
+      return "电流";
+    case "Magnitude":
+      return "Bode 幅值";
+    case "Sweep":
+      return "扫描变量";
+    default:
+      return label;
+  }
+}
+
 export interface DownsampledSeriesResult {
   readonly x: readonly number[];
   readonly y: readonly number[];
@@ -1115,7 +1134,7 @@ function envelopePolygonPoints(
 
 /**
  * Renders a deterministic SSR HTML5 inline `<svg>` multi-corner waveform envelope chart
- * (zero `xmlns="http://..."`, strictly escaped text). Supports `.tran`, `.ac` Bode (dB + Phase),
+ * (zero `xmlns` attribute, strictly escaped text). Supports `.tran`, `.ac` Bode (dB + Phase),
  * and `.dc`/`.op`.
  */
 export function renderWaveformSvg(
@@ -1159,7 +1178,7 @@ export function renderWaveformSvg(
   scan(afterBundle?.worstCorner?.x, afterBundle?.worstCorner?.y);
 
   if (!Number.isFinite(xMin) || !Number.isFinite(yMin)) {
-    return '<div class="sg-empty">No waveform samples available for this probe.</div>';
+    return '<div class="sg-empty">当前探针暂无可绘制的仿真波形样本。</div>';
   }
 
   const yThresholds: Array<{ val: number; label: string }> = [];
@@ -1271,8 +1290,8 @@ export function renderWaveformSvg(
     );
   }
 
-  const xAxisTitle = `${bundle.xLabel}${bundle.xUnit ? ` (${bundle.xUnit})` : ""}${isLog ? " [log]" : ""}`;
-  const yAxisTitle = `${bundle.yLabel}${bundle.yUnit ? ` (${bundle.yUnit})` : ""}`;
+  const xAxisTitle = `${mapAxisDisplayLabel(bundle.xLabel)}${bundle.xUnit ? ` (${bundle.xUnit})` : ""}${isLog ? " [log]" : ""}`;
+  const yAxisTitle = `${mapAxisDisplayLabel(bundle.yLabel)}${bundle.yUnit ? ` (${bundle.yUnit})` : ""}`;
   parts.push(
     `<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#334155" font-weight="bold">${escapeHtml(xAxisTitle)}</text>`,
     `<text x="16" y="${(padT + mainH / 2).toFixed(1)}" text-anchor="middle" font-size="11" fill="#334155" font-weight="bold" transform="rotate(-90 16 ${(padT + mainH / 2).toFixed(1)})">${escapeHtml(yAxisTitle)}</text>`
@@ -1341,7 +1360,7 @@ export function renderWaveformSvg(
       );
     }
     parts.push(
-      `<text x="16" y="${(pTopY + phaseH / 2).toFixed(1)}" text-anchor="middle" font-size="11" fill="#334155" font-weight="bold" transform="rotate(-90 16 ${(pTopY + phaseH / 2).toFixed(1)})">Phase (deg)</text>`
+      `<text x="16" y="${(pTopY + phaseH / 2).toFixed(1)}" text-anchor="middle" font-size="11" fill="#334155" font-weight="bold" transform="rotate(-90 16 ${(pTopY + phaseH / 2).toFixed(1)})">Bode 相位 (°)</text>`
     );
     if (bundle.envelope?.phaseMinDeg && bundle.envelope.phaseMaxDeg) {
       parts.push(
@@ -1375,7 +1394,7 @@ export function renderWaveformSvg(
  */
 export function renderHistogramSvg(h: HistogramChartData): string {
   if (h.bins.length === 0) {
-    return '<div class="sg-empty">No Monte Carlo samples available for histogram.</div>';
+    return '<div class="sg-empty">暂无可用于绘制直方图的 Monte Carlo 样本。</div>';
   }
 
   const W = 880;
@@ -1432,7 +1451,7 @@ export function renderHistogramSvg(h: HistogramChartData): string {
   const xLabel = `${h.limitId}${h.unit ? ` (${h.unit})` : ""}`;
   parts.push(
     `<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#334155" font-weight="bold">${escapeHtml(xLabel)}</text>`,
-    `<text x="16" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" font-size="11" fill="#334155" font-weight="bold" transform="rotate(-90 16 ${(padT + plotH / 2).toFixed(1)})">Samples</text>`
+    `<text x="16" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" font-size="11" fill="#334155" font-weight="bold" transform="rotate(-90 16 ${(padT + plotH / 2).toFixed(1)})">样本数</text>`
   );
 
   const hasAfter = h.after !== undefined;
@@ -1472,10 +1491,10 @@ export function renderHistogramSvg(h: HistogramChartData): string {
   drawMarker(h.usl, `USL ${fmtAxisNum(h.usl ?? 0)}`, "#dc2626", "5,3", 0);
   drawMarker(h.before.p05, "P05", "#64748b", "2,3", 14);
   drawMarker(h.before.p50, "P50", "#1e3a8a", "3,2", 26);
-  drawMarker(h.before.mean, "Mean", "#0284c7", undefined, 38);
+  drawMarker(h.before.mean, "均值", "#0284c7", undefined, 38);
   drawMarker(h.before.p95, "P95", "#64748b", "2,3", 14);
   if (h.after) {
-    drawMarker(h.after.mean, "After Mean", "#047857", undefined, 52);
+    drawMarker(h.after.mean, "修正后均值", "#047857", undefined, 52);
   }
 
   parts.push("</svg>");
@@ -1487,7 +1506,7 @@ export function renderHistogramSvg(h: HistogramChartData): string {
  */
 export function renderTornadoSvg(t: TornadoChartData): string {
   if (t.items.length === 0) {
-    return '<div class="sg-empty">No ranked sensitivity entries available.</div>';
+    return '<div class="sg-empty">暂无可排序的灵敏度分析条目。</div>';
   }
 
   const rowH = 34;
@@ -1504,7 +1523,7 @@ export function renderTornadoSvg(t: TornadoChartData): string {
   const parts: string[] = [
     `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(t.limitId)} sensitivity tornado chart">`,
     `<rect x="${padL}" y="${padT}" width="${plotW}" height="${t.items.length * rowH}" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>`,
-    `<text x="${zeroX.toFixed(1)}" y="15" text-anchor="middle" font-size="11" fill="#334155" font-weight="bold">Signed Composite Score (-1 .. +1)</text>`,
+    `<text x="${zeroX.toFixed(1)}" y="15" text-anchor="middle" font-size="11" fill="#334155" font-weight="bold">带符号综合灵敏度评分 (-1 .. +1)</text>`,
   ];
 
   for (const tick of [-1, -0.5, 0, 0.5, 1]) {
@@ -1524,7 +1543,7 @@ export function renderTornadoSvg(t: TornadoChartData): string {
     const dirSym = item.direction === "positive" ? "+" : item.direction === "negative" ? "-" : "0";
     const barColor = val > 0 ? "#0284c7" : val < 0 ? "#ea580c" : "#94a3b8";
     const rankPrefix = item.rank !== undefined ? `#${item.rank} ` : "- ";
-    const netLabel = item.nets.length > 0 ? item.nets.slice(0, 3).join(", ") : "(no nets)";
+    const netLabel = item.nets.length > 0 ? item.nets.slice(0, 3).join(", ") : "(无关联网络)";
 
     parts.push(
       `<text x="${padL - 10}" y="${(cy - 2).toFixed(1)}" text-anchor="end" font-size="11.5" fill="#0f172a" font-weight="bold">${escapeHtml(`${rankPrefix}${item.ref} (${dirSym})`)}</text>`,

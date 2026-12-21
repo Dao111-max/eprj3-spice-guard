@@ -909,7 +909,7 @@ test("workbench.js hydrates interactive controls cleanly in an isolated mock DOM
   assert.ok(copiedText.includes("V1 in 0 DC 5"));
   cirDl.dispatch("click");
   assert.equal(downloadedBlob, true);
-  assert.ok(cirStatus.textContent.includes("Downloaded"));
+  assert.ok(cirStatus.textContent.includes("已下载") && cirStatus.textContent.includes(".cir"));
 });
 
 
@@ -1270,9 +1270,9 @@ test("renderHtmlReport keeps exact 5-section layout with zero regression when jo
     assert.deepEqual(sectionIds, ["overview", "waveforms", "montecarlo", "sensitivity", "artifacts"]);
     assert.equal(html.includes('href="#joint"'), false);
     assert.equal(html.includes('id="joint"'), false);
-    assert.ok(html.includes('<a href="#artifacts">5. ChangeSet & .cir</a>'));
-    assert.ok(html.includes("5. Fix ChangeSet, Diagnostics & Reproducible .cir Manifest"));
-    assert.equal(html.includes("6. ChangeSet"), false);
+    assert.ok(html.includes('<a href="#artifacts">5. 变更集与 .cir</a>'));
+    assert.ok(html.includes("5. 修正变更集、诊断与可复现 .cir 清单"));
+    assert.equal(html.includes("6. 变更集与 .cir"), false);
   }
 });
 
@@ -1297,9 +1297,9 @@ test("joint analysis SSR renders worst-case KPIs, safety radius variants, 2D hea
   const sectionIds = [...html.matchAll(/<section id="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(sectionIds, ["overview", "waveforms", "montecarlo", "sensitivity", "joint", "artifacts"]);
   assert.ok(html.includes('<a href="#joint">5. 多维极限边界</a>'));
-  assert.ok(html.includes('<a href="#artifacts">6. ChangeSet & .cir</a>'));
+  assert.ok(html.includes('<a href="#artifacts">6. 变更集与 .cir</a>'));
   assert.ok(html.includes("5. 多维极限边界与安全工作区"));
-  assert.ok(html.includes("6. Fix ChangeSet, Diagnostics & Reproducible .cir Manifest"));
+  assert.ok(html.includes("6. 修正变更集、诊断与可复现 .cir 清单"));
 
   // Verify KPIs, speedup, safety radius bar, stage breakdown, and dangerous point table
   assert.ok(html.includes("294,912"));
@@ -2203,7 +2203,7 @@ test("Pareto SSR renders scatter SVG, A/B/C tradeoff table, BOM preview, dynamic
     ["overview", "waveforms", "montecarlo", "sensitivity", "pareto", "artifacts"]
   );
   assert.ok(htmlPareto.includes('<a href="#pareto">5. 多目标 Pareto 权衡</a>'));
-  assert.ok(htmlPareto.includes('<a href="#artifacts">6. ChangeSet & .cir</a>'));
+  assert.ok(htmlPareto.includes('<a href="#artifacts">6. 变更集与 .cir</a>'));
   assert.ok(htmlPareto.includes("offline-reference-estimate-v1"));
   assert.ok(htmlPareto.includes("维持原 ±1% 精度仅调整阻值无法在全部联合角达标"));
   assert.ok(htmlPareto.includes('text-anchor="start" font-size="9.5" font-weight="bold" fill="#dc2626">y = 0 越限红线</text>'));
@@ -2225,7 +2225,7 @@ test("Pareto SSR renders scatter SVG, A/B/C tradeoff table, BOM preview, dynamic
   );
   assert.ok(htmlBoth.includes('<a href="#joint">5. 多维极限边界</a>'));
   assert.ok(htmlBoth.includes('<a href="#pareto">6. 多目标 Pareto 权衡</a>'));
-  assert.ok(htmlBoth.includes('<a href="#artifacts">7. ChangeSet & .cir</a>'));
+  assert.ok(htmlBoth.includes('<a href="#artifacts">7. 变更集与 .cir</a>'));
 
   // Alternate projection mode (changes-margin)
   const changesSvg = renderParetoScatterSvg(pareto, { axisMode: "changes-margin", selectedId: "pareto-sol-c" });
@@ -2500,9 +2500,9 @@ test("renderHtmlReport embeds FMEA section before Artifacts with XSS escaping an
     diagnostics: [],
   };
 
-  // Without faultInjection: existing 5-section numbering unchanged (5. ChangeSet & .cir)
+  // Without faultInjection: existing 5-section numbering unchanged (5. 变更集与 .cir)
   const htmlWithout = renderHtmlReport(baseResult);
-  assert.ok(htmlWithout.includes('<a href="#artifacts">5. ChangeSet & .cir</a>'));
+  assert.ok(htmlWithout.includes('<a href="#artifacts">5. 变更集与 .cir</a>'));
   assert.equal(htmlWithout.includes('href="#fmea"'), false);
 
   // With faultInjection: embeds #fmea as section 5 and shifts Artifacts to section 6
@@ -2552,7 +2552,7 @@ test("renderHtmlReport embeds FMEA section before Artifacts with XSS escaping an
 
   const htmlWith = renderHtmlReport(baseResult, { faultInjection: faultReport });
   assert.ok(htmlWith.includes('<a href="#fmea">5. 故障注入 FMEA</a>'));
-  assert.ok(htmlWith.includes('<a href="#artifacts">6. ChangeSet & .cir</a>'));
+  assert.ok(htmlWith.includes('<a href="#artifacts">6. 变更集与 .cir</a>'));
   assert.ok(htmlWith.includes('id="fmea"'));
   assert.ok(htmlWith.includes("5. 自动故障注入与验收规格盲区检测 (FMEA)"));
   assert.ok(htmlWith.includes("ESCAPED"));

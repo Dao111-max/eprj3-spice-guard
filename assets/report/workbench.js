@@ -52,6 +52,16 @@
     return Number(v.toPrecision(Math.max(2, d))).toString();
   }
 
+  function mapAxisDisplayLabel(label) {
+    if (label === "Time") return "时间";
+    if (label === "Frequency") return "频率";
+    if (label === "Voltage") return "电压";
+    if (label === "Current") return "电流";
+    if (label === "Magnitude") return "Bode 幅值";
+    if (label === "Sweep") return "扫描变量";
+    return label || "";
+  }
+
   function fmtEng(v, unit) {
     if (typeof v !== "number" || !isFinite(v)) return "n/a";
     var u = unit || "";
@@ -236,12 +246,12 @@
           b.probe +
           " | " +
           b.analysis.toUpperCase() +
-          " | raw " +
+          " | 原始 " +
           b.rawPointCount +
-          " pts (plotted " +
+          " 点（绘制 " +
           plotPts +
-          (b.downsampled ? ", min-max decimated" : ", lossless") +
-          ")";
+          (b.downsampled ? "，极值保留降采样" : "，无损全量") +
+          "）";
       }
 
       var isLog = b.xScale === "log";
@@ -408,8 +418,8 @@
       }
 
       // Axis labels
-      svg.appendChild(svgEl("text", { x: padL + plotW / 2, y: H - 6, "text-anchor": "middle", "font-size": 11, fill: "#334155", "font-weight": "bold" }, b.xLabel + (b.xUnit ? " (" + b.xUnit + ")" : "") + (isLog ? " [log]" : "")));
-      svg.appendChild(svgEl("text", { x: 16, y: padT + mainH / 2, "text-anchor": "middle", "font-size": 11, fill: "#334155", "font-weight": "bold", transform: "rotate(-90 16 " + (padT + mainH / 2) + ")" }, b.yLabel + (b.yUnit ? " (" + b.yUnit + ")" : "")));
+      svg.appendChild(svgEl("text", { x: padL + plotW / 2, y: H - 6, "text-anchor": "middle", "font-size": 11, fill: "#334155", "font-weight": "bold" }, mapAxisDisplayLabel(b.xLabel) + (b.xUnit ? " (" + b.xUnit + ")" : "") + (isLog ? " [log]" : "")));
+      svg.appendChild(svgEl("text", { x: 16, y: padT + mainH / 2, "text-anchor": "middle", "font-size": 11, fill: "#334155", "font-weight": "bold", transform: "rotate(-90 16 " + (padT + mainH / 2) + ")" }, mapAxisDisplayLabel(b.yLabel) + (b.yUnit ? " (" + b.yUnit + ")" : "")));
 
       // Corner envelope polygon
       if (showEnv && b.envelope && b.envelope.x.length > 1) {
@@ -477,7 +487,7 @@
           svg.appendChild(svgEl("line", { x1: padL, y1: pgy.toFixed(1), x2: padL + plotW, y2: pgy.toFixed(1), stroke: "#e2e8f0", "stroke-width": 1 }));
           svg.appendChild(svgEl("text", { x: padL - 8, y: (pgy + 3.5).toFixed(1), "text-anchor": "end", "font-size": 10, fill: "#475569" }, pTicks[pi] + "°"));
         }
-        svg.appendChild(svgEl("text", { x: 16, y: pTopY + phaseH / 2, "text-anchor": "middle", "font-size": 11, fill: "#334155", "font-weight": "bold", transform: "rotate(-90 16 " + (pTopY + phaseH / 2) + ")" }, "Phase (deg)"));
+        svg.appendChild(svgEl("text", { x: 16, y: pTopY + phaseH / 2, "text-anchor": "middle", "font-size": 11, fill: "#334155", "font-weight": "bold", transform: "rotate(-90 16 " + (pTopY + phaseH / 2) + ")" }, "Bode 相位 (°)"));
 
         if (showEnv && b.envelope && b.envelope.phaseMinDeg && b.envelope.phaseMaxDeg) {
           svg.appendChild(svgEl("polygon", { points: buildEnvelopePoints(b.envelope.x, b.envelope.phaseMinDeg, b.envelope.phaseMaxDeg, mapX, mapP), fill: "#818cf8", opacity: "0.2" }));
@@ -536,7 +546,7 @@
                   if (pn !== null) txtN += ", " + fmtNum(pn, 3) + "°";
                 }
               }
-              addReadoutChip(readoutEl, "Nominal", txtN, "#0284c7");
+              addReadoutChip(readoutEl, "标称", txtN, "#0284c7");
             }
           } else {
             crossDotNom.setAttribute("visibility", "hidden");
@@ -548,7 +558,7 @@
               crossDotWorst.setAttribute("cx", cx.toFixed(1));
               crossDotWorst.setAttribute("cy", mapY(yw).toFixed(1));
               crossDotWorst.setAttribute("visibility", "visible");
-              addReadoutChip(readoutEl, "Worst (" + b.worstCorner.caseId + ")", fmtNum(yw, 4) + " " + b.yUnit, "#ea580c");
+              addReadoutChip(readoutEl, "最差 (" + b.worstCorner.caseId + ")", fmtNum(yw, 4) + " " + b.yUnit, "#ea580c");
             }
           } else {
             crossDotWorst.setAttribute("visibility", "hidden");
@@ -558,7 +568,7 @@
             var elow = interpAt(b.envelope.x, b.envelope.yMin, targetX, isLog);
             var ehigh = interpAt(b.envelope.x, b.envelope.yMax, targetX, isLog);
             if (elow !== null && ehigh !== null) {
-              addReadoutChip(readoutEl, "Envelope", "[" + fmtNum(elow, 4) + ", " + fmtNum(ehigh, 4) + "] " + b.yUnit, "#38bdf8");
+              addReadoutChip(readoutEl, "角点包络", "[" + fmtNum(elow, 4) + ", " + fmtNum(ehigh, 4) + "] " + b.yUnit, "#38bdf8");
             }
           }
 
@@ -568,7 +578,7 @@
               crossDotAfter.setAttribute("cx", cx.toFixed(1));
               crossDotAfter.setAttribute("cy", mapY(ya).toFixed(1));
               crossDotAfter.setAttribute("visibility", "visible");
-              addReadoutChip(readoutEl, "After Fix", fmtNum(ya, 4) + " " + b.yUnit, "#059669");
+              addReadoutChip(readoutEl, "修正后", fmtNum(ya, 4) + " " + b.yUnit, "#059669");
             }
           } else {
             crossDotAfter.setAttribute("visibility", "hidden");
@@ -675,7 +685,7 @@
       }
 
       svg.appendChild(svgEl("text", { x: padL + plotW / 2, y: H - 6, "text-anchor": "middle", "font-size": 11, fill: "#334155", "font-weight": "bold" }, h.limitId + (h.unit ? " (" + h.unit + ")" : "")));
-      svg.appendChild(svgEl("text", { x: 16, y: padT + plotH / 2, "text-anchor": "middle", "font-size": 11, fill: "#334155", "font-weight": "bold", transform: "rotate(-90 16 " + (padT + plotH / 2) + ")" }, "Samples"));
+      svg.appendChild(svgEl("text", { x: 16, y: padT + plotH / 2, "text-anchor": "middle", "font-size": 11, fill: "#334155", "font-weight": "bold", transform: "rotate(-90 16 " + (padT + plotH / 2) + ")" }, "样本数"));
 
       // Histogram bars
       for (var bi = 0; bi < h.bins.length; bi++) {
@@ -730,14 +740,14 @@
             if (!readoutEl) return;
             clearEl(readoutEl);
             var u = h.unit ? " " + h.unit : "";
-            addReadoutChip(readoutEl, "Bin", "[" + fmtNum(bin.x0, 4) + ", " + fmtNum(bin.x1, 4) + "]" + u, null);
+            addReadoutChip(readoutEl, "区间", "[" + fmtNum(bin.x0, 4) + ", " + fmtNum(bin.x1, 4) + "]" + u, null);
             if (showBefore) {
               var pctB = h.beforeSampleCount > 0 ? ((bin.beforeCount / h.beforeSampleCount) * 100).toFixed(1) + "%" : "0%";
-              addReadoutChip(readoutEl, "Before", bin.beforeCount + " (" + pctB + ")", outOfSpec ? "#ef4444" : "#3b82f6");
+              addReadoutChip(readoutEl, "修正前", bin.beforeCount + " (" + pctB + ")", outOfSpec ? "#ef4444" : "#3b82f6");
             }
             if (showAfter && bin.afterCount !== undefined) {
               var pctA = h.afterSampleCount > 0 ? ((bin.afterCount / h.afterSampleCount) * 100).toFixed(1) + "%" : "0%";
-              addReadoutChip(readoutEl, "After Fix", bin.afterCount + " (" + pctA + ")", "#10b981");
+              addReadoutChip(readoutEl, "修正后", bin.afterCount + " (" + pctA + ")", "#10b981");
             }
           });
           svg.appendChild(hit);
@@ -757,11 +767,11 @@
       if (showBefore && h.before) {
         drawMarker(h.before.p05, "P05", "#64748b", "2,3", 14);
         drawMarker(h.before.p50, "P50", "#1e3a8a", "3,2", 26);
-        drawMarker(h.before.mean, "Mean", "#0284c7", null, 38);
+        drawMarker(h.before.mean, "均值", "#0284c7", null, 38);
         drawMarker(h.before.p95, "P95", "#64748b", "2,3", 14);
       }
       if (showAfter && h.after) {
-        drawMarker(h.after.mean, "After Mean", "#047857", null, 52);
+        drawMarker(h.after.mean, "修正后均值", "#047857", null, 52);
       }
 
       clearEl(chartBox);
@@ -814,7 +824,7 @@
         clearEl(chartBox);
         var em = document.createElement("div");
         em.className = "sg-empty";
-        em.textContent = "No ranked sensitivity entries for this limit.";
+        em.textContent = "当前限值暂无可排序的灵敏度分析条目。";
         chartBox.appendChild(em);
         return;
       }
@@ -842,10 +852,10 @@
 
       var modeTitle =
         mode === "spearman"
-          ? "Spearman rho (-1 .. +1)"
+          ? "Spearman ρ 相关性 (-1 .. +1)"
           : mode === "oat"
-            ? "Signed Normalized OAT Share (-1 .. +1)"
-            : "Signed Composite Score (-1 .. +1)";
+            ? "带符号归一化 OAT 占比 (-1 .. +1)"
+            : "带符号综合灵敏度评分 (-1 .. +1)";
       svg.appendChild(svgEl("text", { x: zeroX, y: 15, "text-anchor": "middle", "font-size": 11, fill: "#334155", "font-weight": "bold" }, modeTitle));
 
       for (var i = 0; i < items.length; i++) {
@@ -869,7 +879,7 @@
 
           var rankTag = item.rank !== undefined ? "#" + item.rank + " " : "- ";
           svg.appendChild(svgEl("text", { x: padL - 10, y: cy - 2, "text-anchor": "end", "font-size": 11.5, fill: "#0f172a", "font-weight": "bold" }, rankTag + item.ref + " (" + dirSym + ")"));
-          var netTxt = item.nets && item.nets.length ? item.nets.slice(0, 3).join(", ") : "(no nets)";
+          var netTxt = item.nets && item.nets.length ? item.nets.slice(0, 3).join(", ") : "(无关联网络)";
           svg.appendChild(svgEl("text", { x: padL - 10, y: cy + 11, "text-anchor": "end", "font-size": 9.5, fill: "#64748b" }, netTxt));
 
           svg.appendChild(svgEl("rect", { x: bx.toFixed(1), y: (cy - 9).toFixed(1), width: Math.max(1.5, barW).toFixed(1), height: 18, rx: 3, fill: barColor, opacity: "0.86" }));
@@ -879,11 +889,11 @@
           hit.addEventListener("mouseenter", function () {
             if (!readoutEl) return;
             clearEl(readoutEl);
-            addReadoutChip(readoutEl, "Component", item.ref + " [" + dirSym + "]", barColor);
-            addReadoutChip(readoutEl, "Nets", (item.nets || []).join(", ") || "none", null);
-            addReadoutChip(readoutEl, "Combined", fmtNum(item.combinedScore, 4), null);
-            addReadoutChip(readoutEl, "Spearman rho", item.spearmanAvailable ? fmtNum(item.spearmanRho, 4) : "n/a", null);
-            addReadoutChip(readoutEl, "OAT delta", item.oatAvailable ? fmtNum(item.oatDelta, 4) : "n/a", null);
+            addReadoutChip(readoutEl, "器件", item.ref + " [" + dirSym + "]", barColor);
+            addReadoutChip(readoutEl, "关联网络", (item.nets || []).join(", ") || "无", null);
+            addReadoutChip(readoutEl, "综合评分", fmtNum(item.combinedScore, 4), null);
+            addReadoutChip(readoutEl, "Spearman ρ", item.spearmanAvailable ? fmtNum(item.spearmanRho, 4) : "n/a", null);
+            addReadoutChip(readoutEl, "OAT Δ", item.oatAvailable ? fmtNum(item.oatDelta, 4) : "n/a", null);
           });
           svg.appendChild(hit);
         })(items[i], i);
@@ -963,9 +973,9 @@
         if (!entry) return;
         var text = entry.content;
         var done = function (ok) {
-          if (statusEl) statusEl.textContent = ok ? "Copied .cir to clipboard" : "Copy failed";
+          if (statusEl) statusEl.textContent = ok ? "已复制 .cir 至剪贴板" : "复制失败";
         };
-        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        if (typeof navigator !== "undefined" && navigator && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
           navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
         } else {
           try {
@@ -999,7 +1009,7 @@
         a.click();
         document.body.removeChild(a);
         setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-        if (statusEl) statusEl.textContent = "Downloaded " + fname;
+        if (statusEl) statusEl.textContent = "已下载 " + fname;
       });
     }
 
@@ -2572,6 +2582,135 @@
     syncSelection();
   }
 
+  /* ========================== 7. EXECUTIVE DECISION SUMMARY ========================== */
+  function initDecisionSummary() {
+    var copyBtn = document.getElementById("sg-copy-md-btn");
+    var statusEl = document.getElementById("sg-copy-md-status");
+    var fallbackWrap = document.getElementById("sg-copy-md-fallback-wrap");
+    var fallbackEl = document.getElementById("sg-copy-md-fallback");
+    if (!copyBtn) return;
+
+    var summaryText =
+      typeof data.decisionMarkdown === "string" && data.decisionMarkdown.length > 0
+        ? data.decisionMarkdown
+        : "";
+
+    function setStatus(msg, isError) {
+      if (!statusEl) return;
+      statusEl.textContent = msg;
+      if (statusEl.style) {
+        statusEl.style.color = isError ? "#b45309" : "#059669";
+      }
+    }
+
+    function revealFallback() {
+      if (fallbackWrap && fallbackEl) {
+        fallbackEl.value = summaryText;
+        fallbackEl.textContent = summaryText;
+        fallbackWrap.hidden = false;
+        if (typeof fallbackWrap.removeAttribute === "function") {
+          fallbackWrap.removeAttribute("hidden");
+        }
+        if (fallbackWrap.style) {
+          fallbackWrap.style.display = "block";
+        }
+        if (typeof fallbackEl.select === "function") {
+          try {
+            fallbackEl.select();
+          } catch (_selErr) {
+            /* ignore in headless or mock DOM */
+          }
+        }
+        setStatus("离线剪贴板受限：已展开下方摘要框，请按 Ctrl+C 复制", true);
+      } else {
+        setStatus("当前离线环境未授予剪贴板权限，请手动导出复核摘要", true);
+      }
+    }
+
+    function tryLegacyExecCommand() {
+      if (
+        typeof document.execCommand !== "function" ||
+        !document.body ||
+        typeof document.body.appendChild !== "function"
+      ) {
+        return false;
+      }
+      var ta = null;
+      try {
+        ta = document.createElement("textarea");
+        ta.value = summaryText;
+        if (typeof ta.setAttribute === "function") {
+          ta.setAttribute("readonly", "readonly");
+        }
+        if (ta.style) {
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          ta.style.left = "-9999px";
+        }
+        document.body.appendChild(ta);
+        if (typeof ta.select === "function") {
+          ta.select();
+        }
+        var ok = !!document.execCommand("copy");
+        if (typeof document.body.removeChild === "function") {
+          document.body.removeChild(ta);
+        }
+        return ok;
+      } catch (_err) {
+        if (ta && document.body && typeof document.body.removeChild === "function") {
+          try {
+            document.body.removeChild(ta);
+          } catch (_rmErr) {
+            /* ignore */
+          }
+        }
+        return false;
+      }
+    }
+
+    copyBtn.addEventListener("click", function () {
+      if (!summaryText) {
+        setStatus("无可复制的 Markdown 复核摘要", true);
+        return;
+      }
+      if (
+        typeof navigator !== "undefined" &&
+        navigator &&
+        navigator.clipboard &&
+        typeof navigator.clipboard.writeText === "function"
+      ) {
+        try {
+          var p = navigator.clipboard.writeText(summaryText);
+          if (p && typeof p.then === "function") {
+            p.then(
+              function () {
+                setStatus("已复制 Markdown 复核摘要（共 " + summaryText.length + " 字）", false);
+              },
+              function () {
+                if (tryLegacyExecCommand()) {
+                  setStatus("已通过兼容模式复制 Markdown 复核摘要", false);
+                } else {
+                  revealFallback();
+                }
+              }
+            );
+            return;
+          }
+          setStatus("已复制 Markdown 复核摘要（共 " + summaryText.length + " 字）", false);
+          return;
+        } catch (_clipErr) {
+          /* fall through to execCommand fallback */
+        }
+      }
+      if (tryLegacyExecCommand()) {
+        setStatus("已通过兼容模式复制 Markdown 复核摘要", false);
+      } else {
+        revealFallback();
+      }
+    });
+  }
+
+  initDecisionSummary();
   initWaveforms();
   initHistograms();
   initTornado();
