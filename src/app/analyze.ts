@@ -81,6 +81,7 @@ import {
   type LoadedManifest,
 } from "../parser/index.js";
 import { compileToNetlist, type CompileResult } from "../spice/compile.js";
+import { SolverPool } from "../spice/solver-pool.js";
 import {
   SpiceSimulationError,
   type SpiceSimulationResult,
@@ -108,6 +109,7 @@ export interface AnalyzeProjectOptions {
   readonly captureWaveforms?: boolean;
   readonly mcSamples?: number;
   readonly concurrency?: number;
+  readonly enableCache?: boolean;
   readonly timeoutMs?: number;
   readonly maxCornerCases?: number;
   readonly maxMonteCarloSamples?: number;
@@ -143,6 +145,7 @@ export interface ProposeFixesOptions {
   readonly maxCornerCases?: number;
   readonly loadRef?: string;
   readonly concurrency?: number;
+  readonly enableCache?: boolean;
   readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
   readonly solverFactory?: () => SpiceSolver;
@@ -1068,59 +1071,6 @@ async function runPreflightGate(input: PreflightGateInput): Promise<PreflightGat
   };
 }
 
-class SolverPool {
-  private readonly concurrency: number;
-  private readonly solverFactory: () => SpiceSolver;
-  private readonly solvers: SpiceSolver[] = [];
-  private readonly idle: SpiceSolver[] = [];
-  private readonly waiters: Array<(solver: SpiceSolver) => void> = [];
-  private disposed = false;
-
-  public constructor(concurrency: number, solverFactory: () => SpiceSolver) {
-    this.concurrency = Math.max(1, Math.floor(concurrency));
-    this.solverFactory = solverFactory;
-  }
-
-  public async acquire(): Promise<SpiceSolver> {
-    if (this.disposed) {
-      throw new Error("SolverPool has already been disposed.");
-    }
-    const available = this.idle.pop();
-    if (available !== undefined) {
-      return available;
-    }
-    if (this.solvers.length < this.concurrency) {
-      const created = this.solverFactory();
-      this.solvers.push(created);
-      return created;
-    }
-    return new Promise<SpiceSolver>((resolveWaiter) => {
-      this.waiters.push(resolveWaiter);
-    });
-  }
-
-  public release(solver: SpiceSolver): void {
-    if (this.disposed) {
-      return;
-    }
-    const nextWaiter = this.waiters.shift();
-    if (nextWaiter !== undefined) {
-      nextWaiter(solver);
-    } else {
-      this.idle.push(solver);
-    }
-  }
-
-  public async dispose(): Promise<void> {
-    this.disposed = true;
-    const toDispose = [...this.solvers];
-    this.solvers.length = 0;
-    this.idle.length = 0;
-    this.waiters.length = 0;
-    await Promise.allSettled(toDispose.map((solver) => solver.dispose()));
-  }
-}
-
 interface ExecutionContext {
   readonly circuitIr: CircuitIR;
   readonly effectiveSpec: SimSpec;
@@ -1136,7 +1086,6 @@ interface ExecutionContext {
     simResult: SpiceSimulationResult,
     compiled: CompileResult
   ) => void;
-  solverCalls: number;
   peakMemoryBytes: number;
   cancelled: boolean;
   cancelDiagEmitted: boolean;
@@ -1234,7 +1183,6 @@ async function executeSinglePlan(
     });
   }
 
-  const solver = await ctx.pool.acquire();
   try {
     if (isRunCancelled(ctx)) {
       recordCancellation(ctx, plan.id);
@@ -1244,9 +1192,8 @@ async function executeSinglePlan(
       });
     }
 
-    ctx.solverCalls += 1;
     const t0 = performance.now();
-    const simResult = await solver.run(compiled.netlist, {
+    const simResult = await ctx.pool.run(compiled.netlist, {
       ...(ctx.timeoutMs !== undefined ? { timeoutMs: ctx.timeoutMs } : {}),
       ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}),
     });
@@ -1341,8 +1288,6 @@ async function executeSinglePlan(
       code: "SOLVER_ERROR",
       message,
     });
-  } finally {
-    ctx.pool.release(solver);
   }
 }
 
@@ -1850,7 +1795,11 @@ export async function analyzeProject(
       createWasmSpiceSolver(
         options.timeoutMs !== undefined ? { defaultTimeoutMs: options.timeoutMs } : undefined
       ));
-  const pool = new SolverPool(concurrency, solverFactory);
+  const pool = new SolverPool({
+    concurrency,
+    solverFactory,
+    ...(options.enableCache !== undefined ? { enableCache: options.enableCache } : {}),
+  });
 
   const waveformCollector =
     options.captureWaveforms === false
@@ -1884,11 +1833,15 @@ export async function analyzeProject(
           },
         }
       : {}),
-    solverCalls: 0,
     peakMemoryBytes: process.memoryUsage().rss,
     cancelled: false,
     cancelDiagEmitted: false,
     hadTimeout: false,
+  };
+
+  const phaseTimingsMs: Record<string, number> = {};
+  const markPhase = (name: string, t0: number): void => {
+    phaseTimingsMs[name] = Math.max(0, Number((performance.now() - t0).toFixed(3)));
   };
 
   const nominalPlan = createNominalPlan(circuitIr, effectiveSpec, {
@@ -1911,16 +1864,20 @@ export async function analyzeProject(
 
   try {
     // 1. Nominal evaluation
+    const tNominal = performance.now();
     nominal = await executeSinglePlan(ctx, nominalPlan);
+    markPhase("nominal", tNominal);
 
     // 2. Corner sweep
     if (cornerExpansion !== undefined && !isRunCancelled(ctx)) {
+      const tCorners = performance.now();
       const cornerCases = await runPlansBatch(ctx, cornerExpansion.plans);
       corners = summarizeCasesToCornerSummary(
         cornerExpansion.planned,
         cornerCases,
         effectiveSpec.limits
       );
+      markPhase("corners", tCorners);
     }
 
     // Stop baseline waveform capture before MC / boundary / sensitivity / fix-candidate sweeps
@@ -1928,6 +1885,7 @@ export async function analyzeProject(
 
     // 3. Monte Carlo batch
     if (mcPlanResult !== undefined && !isRunCancelled(ctx)) {
+      const tMc = performance.now();
       const mcCases = await runPlansBatch(ctx, mcPlanResult.plans);
       monteCarlo = summarizeCasesToMonteCarloSummary(
         {
@@ -1939,6 +1897,7 @@ export async function analyzeProject(
         mcCases,
         effectiveSpec.limits
       );
+      markPhase("monteCarlo", tMc);
     }
 
     // 4. Boundary searches
@@ -1946,6 +1905,7 @@ export async function analyzeProject(
       ...(effectiveSpec.boundarySearch ?? []),
       ...(options.boundarySearches ?? []),
     ];
+    const tBoundary = performance.now();
 
     for (let idx = 0; idx < combinedBoundarySpecs.length; idx++) {
       const bs = combinedBoundarySpecs[idx]!;
@@ -2047,6 +2007,9 @@ export async function analyzeProject(
 
       boundarySearches.push(bsResult);
     }
+    if (combinedBoundarySpecs.length > 0) {
+      markPhase("boundary", tBoundary);
+    }
 
     // 5. OAT + Spearman sensitivity attribution with Top-1 replay confirmation
     const sensitivityComponents = collectSensitivityComponents(circuitIr);
@@ -2056,6 +2019,7 @@ export async function analyzeProject(
       effectiveSpec.limits.length > 0 &&
       !isRunCancelled(ctx)
     ) {
+      const tSensitivity = performance.now();
       const oatRatio = options.oatPerturbationRatio ?? DEFAULT_OAT_PERTURBATION_RATIO;
       const oatPlans: SamplePlan[] = [];
       const oatPlanKeys: string[] = [];
@@ -2207,10 +2171,12 @@ export async function analyzeProject(
             : ranking
         );
       }
+      markPhase("sensitivity", tSensitivity);
     }
 
     // 5b. Multi-dimensional joint analysis (worst-case search, heatmaps, conditional boundaries)
     if (effectiveJointSpec !== undefined && !isRunCancelled(ctx)) {
+      const tJoint = performance.now();
       jointAnalysis = await runJointAnalysisStage({
         circuitIr, effectiveSpec, jointSpec: effectiveJointSpec, nominalPlan, nominal, corners,
         ...(resolvedLoadRef !== undefined ? { resolvedLoadRef } : {}),
@@ -2219,10 +2185,12 @@ export async function analyzeProject(
         runBatch: (plans) => runPlansBatch(ctx, plans),
         ...(options.signal !== undefined ? { signal: options.signal } : {}),
       });
+      markPhase("joint", tJoint);
     }
 
     // 6. Optional read-only Pareto multi-objective optimization or E24/E96 fix proposals
     if (effectiveParetoSpec !== undefined && !isRunCancelled(ctx)) {
+      const tPareto = performance.now();
       fixProposal = await runParetoOptimization({
         sourceIr: gate.sourceIr,
         circuitIr,
@@ -2257,7 +2225,9 @@ export async function analyzeProject(
         diagnostics,
         ...(options.signal !== undefined ? { signal: options.signal } : {}),
       });
+      markPhase("pareto", tPareto);
     } else if (options.proposeFixes === true && !isRunCancelled(ctx)) {
+      const tFix = performance.now();
       const baselineFailedCornerIds =
         corners !== undefined
           ? corners.cases.filter((c) => c.status !== "pass").map((c) => c.id)
@@ -2286,6 +2256,7 @@ export async function analyzeProject(
           : {}),
         baselineFailedCornerIds,
       });
+      markPhase("fix", tFix);
     }
   } finally {
     await pool.dispose();
@@ -2358,6 +2329,7 @@ export async function analyzeProject(
   const explicitHtmlPath = options.htmlPath !== undefined ? resolve(options.htmlPath) : undefined;
   const finalHtmlReportPath = explicitHtmlPath ?? outDirHtmlPath;
 
+  const poolStats = pool.getStats();
   const createdAt = new Date().toISOString();
   const totalDurationMs = Math.max(0, Number((performance.now() - startMs).toFixed(3)));
   const manifest: RunManifest = {
@@ -2380,7 +2352,10 @@ export async function analyzeProject(
         }
       : {}),
     concurrency,
-    totalSolverCalls: ctx.solverCalls,
+    totalSolverCalls: poolStats.solverCalls,
+    cacheHits: poolStats.cacheHits,
+    cacheMisses: poolStats.cacheMisses,
+    ...(Object.keys(phaseTimingsMs).length > 0 ? { phaseTimingsMs } : {}),
     totalDurationMs,
     peakMemoryBytes: Math.max(0, Math.round(ctx.peakMemoryBytes)),
     exportedNetlists,
@@ -2389,7 +2364,7 @@ export async function analyzeProject(
   const result: AnalysisResult = {
     schemaVersion: 1,
     ...decision,
-    solverCalls: ctx.solverCalls,
+    solverCalls: poolStats.solverCalls,
     projectPath,
     ...(circuitIr.project.name ? { projectName: circuitIr.project.name } : {}),
     ...(options.specPath !== undefined ? { specPath: options.specPath } : {}),
@@ -2544,7 +2519,11 @@ export async function proposeFixes(
       createWasmSpiceSolver(
         options.timeoutMs !== undefined ? { defaultTimeoutMs: options.timeoutMs } : undefined
       ));
-  const pool = new SolverPool(concurrency, solverFactory);
+  const pool = new SolverPool({
+    concurrency,
+    solverFactory,
+    ...(options.enableCache !== undefined ? { enableCache: options.enableCache } : {}),
+  });
 
   const ctx: ExecutionContext = {
     circuitIr,
@@ -2555,7 +2534,6 @@ export async function proposeFixes(
     ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
     ...(options.signal !== undefined ? { signal: options.signal } : {}),
     diagnostics,
-    solverCalls: 0,
     peakMemoryBytes: process.memoryUsage().rss,
     cancelled: false,
     cancelDiagEmitted: false,
@@ -2646,7 +2624,7 @@ export async function proposeFixes(
     ok,
     status,
     exitCode,
-    solverCalls: ctx.solverCalls,
+    solverCalls: pool.getStats().solverCalls,
     projectPath,
     ...(options.specPath !== undefined ? { specPath: options.specPath } : {}),
     inputDigest: digests.inputDigest,

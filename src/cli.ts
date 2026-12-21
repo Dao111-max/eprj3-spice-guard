@@ -12,6 +12,7 @@ import {
   explainAnalysisResult,
   findVariable,
   fixProject,
+  getDefaultCliConcurrency,
   isLlmProviderName,
   isParetoObjective,
   probeEdaClient,
@@ -742,7 +743,7 @@ async function runAnalyzeCommand(args: string[]): Promise<number> {
     ...(paretoFlag ? { pareto: true } : {}),
     ...(paretoObjective !== undefined ? { paretoObjective } : {}),
     ...(paretoBudget !== undefined ? { paretoBudget } : {}),
-    ...(concurrency !== undefined ? { concurrency } : {}),
+    concurrency: concurrency ?? getDefaultCliConcurrency(),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
   });
 
@@ -947,7 +948,7 @@ async function runFaultCommand(args: string[]): Promise<number> {
     ...(maxFaults !== undefined ? { maxFaults } : {}),
     ...(outDir !== undefined ? { outDir } : {}),
     ...(htmlPath !== undefined ? { htmlPath } : {}),
-    ...(concurrency !== undefined ? { concurrency } : {}),
+    concurrency: concurrency ?? getDefaultCliConcurrency(),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
   });
 
@@ -1240,7 +1241,7 @@ async function runFixCommand(args: string[]): Promise<number> {
     ...(paretoFlag ? { pareto: true } : {}),
     ...(paretoObjective !== undefined ? { paretoObjective } : {}),
     ...(paretoBudget !== undefined ? { paretoBudget } : {}),
-    ...(concurrency !== undefined ? { concurrency } : {}),
+    concurrency: concurrency ?? getDefaultCliConcurrency(),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     ...(strictPartMatch ? { blockOnFixedPartConflict: true } : {}),
     ...(skipReconcile ? { skipReconcile: true } : {}),

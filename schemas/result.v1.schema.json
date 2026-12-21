@@ -864,6 +864,12 @@
         "monteCarloSeed": { "type": "integer" },
         "concurrency": { "type": "integer", "minimum": 1 },
         "totalSolverCalls": { "type": "integer", "minimum": 0 },
+        "cacheHits": { "type": "integer", "minimum": 0 },
+        "cacheMisses": { "type": "integer", "minimum": 0 },
+        "phaseTimingsMs": {
+          "type": "object",
+          "additionalProperties": { "type": "number", "minimum": 0 }
+        },
         "totalDurationMs": { "type": "number", "minimum": 0 },
         "peakMemoryBytes": { "type": "integer", "minimum": 0 },
         "exportedNetlists": {

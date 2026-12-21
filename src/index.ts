@@ -27,6 +27,15 @@ export {
   type WasmSpiceSolverOptions,
 } from "./spice/wasm-solver.js";
 export {
+  DEFAULT_MAX_CACHE_BYTES,
+  DEFAULT_MAX_CACHE_ENTRIES,
+  SolverPool,
+  computeNetlistCacheKey,
+  getDefaultCliConcurrency,
+  type SolverPoolOptions,
+  type SolverPoolStats,
+} from "./spice/solver-pool.js";
+export {
   NativeNgspiceSolver,
   compareSimulationResults,
   createNativeNgspiceSolver,

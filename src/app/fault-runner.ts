@@ -42,6 +42,7 @@ import { parseEprj3Project } from "../parser/index.js";
 import { writeHtmlReport } from "../render/bundle.js";
 import { renderFaultStandaloneHtml } from "../render/fault-charts.js";
 import { compileToNetlist } from "../spice/compile.js";
+import { SolverPool } from "../spice/solver-pool.js";
 import { SpiceSimulationError, type SpiceSolver } from "../spice/types.js";
 import {
   parseFallbackNumericValue,
@@ -64,55 +65,6 @@ export interface RunFaultInjectionOptions {
   readonly signal?: AbortSignal;
   readonly solverFactory?: () => SpiceSolver;
   readonly componentValueOverrides?: Readonly<Record<string, number>>;
-}
-
-class FaultSolverPool {
-  private readonly concurrency: number;
-  private readonly solverFactory: () => SpiceSolver;
-  private readonly solvers: SpiceSolver[] = [];
-  private readonly idle: SpiceSolver[] = [];
-  private readonly waiters: Array<(solver: SpiceSolver) => void> = [];
-  private disposed = false;
-
-  public constructor(concurrency: number, solverFactory: () => SpiceSolver) {
-    this.concurrency = Math.max(1, Math.floor(concurrency));
-    this.solverFactory = solverFactory;
-  }
-
-  public async acquire(): Promise<SpiceSolver> {
-    if (this.disposed) {
-      throw new Error("FaultSolverPool has already been disposed.");
-    }
-    const available = this.idle.pop();
-    if (available !== undefined) return available;
-    if (this.solvers.length < this.concurrency) {
-      const created = this.solverFactory();
-      this.solvers.push(created);
-      return created;
-    }
-    return new Promise<SpiceSolver>((resolveWaiter) => {
-      this.waiters.push(resolveWaiter);
-    });
-  }
-
-  public release(solver: SpiceSolver): void {
-    if (this.disposed) return;
-    const next = this.waiters.shift();
-    if (next !== undefined) {
-      next(solver);
-    } else {
-      this.idle.push(solver);
-    }
-  }
-
-  public async dispose(): Promise<void> {
-    this.disposed = true;
-    const all = [...this.solvers];
-    this.solvers.length = 0;
-    this.idle.length = 0;
-    this.waiters.length = 0;
-    await Promise.allSettled(all.map((s) => s.dispose()));
-  }
 }
 
 function attachSpecLocation(
@@ -921,7 +873,10 @@ export async function runFaultInjection(
 
   if (simIndices.length > 0 && !cancelled) {
     const concurrency = Math.max(1, options.concurrency ?? 1);
-    const pool = new FaultSolverPool(concurrency, options.solverFactory ?? createWasmSpiceSolver);
+    const pool = new SolverPool({
+      concurrency,
+      solverFactory: options.solverFactory ?? createWasmSpiceSolver,
+    });
 
     const runCompiledEval = async (
       specToUse: SimSpec,
@@ -955,7 +910,6 @@ export async function runFaultInjection(
         });
       }
 
-      const solver = await pool.acquire();
       try {
         if (cancelled || options.signal?.aborted) {
           cancelled = true;
@@ -964,9 +918,8 @@ export async function runFaultInjection(
             message: "Fault injection cancelled before solver run.",
           });
         }
-        solverCalls += 1;
         const t0 = performance.now();
-        const simResult = await solver.run(compiled.netlist, {
+        const simResult = await pool.run(compiled.netlist, {
           ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
           ...(options.signal !== undefined ? { signal: options.signal } : {}),
         });
@@ -1023,8 +976,6 @@ export async function runFaultInjection(
           code: "SOLVER_ERROR",
           message: msg,
         });
-      } finally {
-        pool.release(solver);
       }
     };
 
@@ -1092,6 +1043,7 @@ export async function runFaultInjection(
         await Promise.all(Array.from({ length: workerCount }, () => worker()));
       }
     } finally {
+      solverCalls = pool.getStats().solverCalls;
       await pool.dispose();
     }
   }

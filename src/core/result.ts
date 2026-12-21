@@ -414,6 +414,9 @@ export interface RunManifest {
   readonly monteCarloSeed?: number;
   readonly concurrency: number;
   readonly totalSolverCalls: number;
+  readonly cacheHits?: number;
+  readonly cacheMisses?: number;
+  readonly phaseTimingsMs?: Readonly<Record<string, number>>;
   readonly totalDurationMs: number;
   readonly peakMemoryBytes: number;
   readonly exportedNetlists: readonly RunManifestNetlistRecord[];
