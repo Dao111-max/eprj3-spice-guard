@@ -1,0 +1,62 @@
+{
+  "name": "mosfet-zener-mixed-gnd",
+  "owner_uuid": "00000000000000000000000000000004",
+  "creator_uuid": "00000000000000000000000000000004",
+  "created_at": "2026-12-21 12:00:00",
+  "updated_at": "2026-12-21 12:00:00",
+  "modifier_uuid": "00000000000000000000000000000004",
+  "content": "Stranger Project 2: AO3400 NMOS Low-Side Switch + BZT52C5V1 5.1V Zener Clamp + Split AGND/DGND with 0R Star Tie",
+  "archive": false,
+  "cbb_project": 0,
+  "thumb": "",
+  "ticket": 1,
+  "g_ticket": 1,
+  "boards": [],
+  "block_symbol_attrs_groups": {},
+  "default_sheet": "",
+  "branch_uuid": "",
+  "pcb_count": 0,
+  "format": "folder",
+  "profile": {
+    "boards": {
+      "board-s2": {
+        "uuid": "board-s2",
+        "title": "Board1",
+        "zIndex": 1
+      }
+    },
+    "schematics": {
+      "sch-s2": {
+        "uuid": "sch-s2",
+        "name": "Schematic1",
+        "board": "board-s2",
+        "source": "",
+        "version": "1797800000000",
+        "updateTime": 1797800000000
+      }
+    },
+    "sheets": {
+      "sheet-s2-p1": {
+        "uuid": "sheet-s2-p1",
+        "title": "P1",
+        "schematic_uuid": "sch-s2",
+        "zIndex": 1,
+        "source": "",
+        "version": "1797800000000",
+        "updateTime": 1797800000000
+      }
+    },
+    "pcbs": {},
+    "panels": {},
+    "blockSymbols": {},
+    "owner": {
+      "uuid": "00000000000000000000000000000004"
+    },
+    "simSchematics": {},
+    "simulations": {}
+  },
+  "config": {
+    "defaultSheet": "",
+    "settings": {}
+  }
+}

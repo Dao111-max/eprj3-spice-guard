@@ -4,7 +4,7 @@
 
 > **面向嘉立创 EDA 专业版 `.eprj3` 工程的电路极限边界搜寻、蒙特卡洛良率分析与 CLI 参数修正闭环工具。**  
 > 参赛赛道：**工具生态赛道（插件 / CLI / SDK / 脚本）** ｜ 对标官方选题：**AI 辅助电路仿真** ｜ 报名状态：**已完成官网项目报名（`2026-12-18`）**  
-> `v0.1.0` · 2026-12-20 · Phase 3 多目标 Pareto 自动优化引擎与交互式方案权衡工作台完成，`npm run check` **236/236 通过**（34 个测试文件，Phase 3 新增 21 项单元/集成/E2E 回归）。见[七阶段冲奖路线图](docs/project-plan.md#六七阶段冲奖路线图)及 [Windows 实机对账记录](docs/evidence/e01-eda-local-verification.md)。
+> `v0.1.0` · 2026-12-21 · Phase 4 主动故障注入 FMEA、4 类新增器件宏模型与 4 陌生工程基准及原生 `ngspice` 交叉校准完成，`npm run check` **257/257 通过**（38 个测试文件，Phase 4 新增 4 文件 / 21 项单元与集成回归）。见[七阶段冲奖路线图](docs/project-plan.md#六七阶段冲奖路线图)、[Windows 实机对账记录](docs/evidence/e01-eda-local-verification.md)及[Phase 4 陌生工程基准证据](docs/evidence/phase4-stranger-benchmark.md)。
 > - **W1 基线**：独立 `worker_threads` 隔离的 WASM SPICE 求解核（`doctor` / `sim`，支持硬超时强杀与 `AbortSignal` 取消且主线程 `fetch` 零污染）、`netlist.ts` 参考地 `0` 与外部指令注入校验、Node 20/24 兼容构建链（`tsup@8` + `typescript@5.x`）、GitHub Actions 跨平台 CI，以及 RC 低通/分压器/温漂黄金解析解校准基线；
 > - **W2 静态解析与预检**：`.eprj3` 静态解析器（`CircuitIR`）、`SimSpec` v1 Schema、工程级预检与 Case 3 异常安全拦截（`validate` CLI，退出码 `2`、求解器调用 `0` 次）以及电阻 `tc1`/MLCC 温漂编译器；
 > - **W3 离线批量分析引擎**：Corner 笛卡尔扫描与预算保护、固定种子确定性蒙特卡洛（`uniform` / `gaussian`）及 Yield/P95/`Cpk` 统计、粗扫+二分临界边界搜寻（`<= 1%`）、OAT + Spearman 灵敏度归因与 Top-1 回放确认、E24/E96 标准系列只读 `ChangeSet` 修正推荐、`analyzeProject` / `proposeFixes` SDK、`analyze` CLI（`0/1/2/3` 退出码与 `--out` 可复现产物包）及 `schemas/result.v1.schema.json`；
@@ -13,6 +13,7 @@
 > - **W6 / PR 5** 已接入 `spec`、`explain` 和 `analyze --explain`。默认全程离线。八家厂商的真实调用均待补测，进度见 [L01 矩阵](docs/evidence/t6-llm-matrix.md)。
 > - **Phase 2 多维联合极限边界引擎（`2026-12-20`）**：新增 `SimSpec.jointAnalysis` / `AnalysisResult.jointAnalysis` 契约与 `src/analysis/joint-*.ts`、`src/app/joint-runner.ts`、`src/render/joint-charts.ts`；支持自适应灵敏度引导多维最坏工况搜索、标称-最坏射线二分安全半径 `α*`、2D 裕量/失效热力图（支持 `nominal` / `worst-tolerance` 背景）与多条件临界边界曲线，以及 `analyze --joint` / `--no-joint` / `--joint-budget <n>` CLI 选项与零外网离线 HTML 第 5 节“多维极限边界与安全工作区”交互图表。
 > - **Phase 3 多目标 Pareto 自动优化引擎与交互式方案权衡工作台（`2026-12-20`）**：新增 `SimSpec.fix.pareto` / `FixProposal.pareto` 契约（`src/core/pareto.ts`）、透明离线参考成本模型（`src/fixer/cost-model.ts`，`offline-reference-estimate-v1`，非实时电商报价，支持 `costOverrides` 自定义覆盖）、多目标非支配 Pareto 求解与物理介质守卫（`src/fixer/pareto.ts`、`src/app/pareto-runner.ts`）、交互式 Pareto 散点图与方案 A/B/C 权衡联动工作台（`src/render/pareto-charts.ts`、`assets/report/workbench.js`）、确定性中文权衡解读（`src/llm/fallback.ts`）以及 `analyze` / `fix` 的 `--pareto`、`--objective <balanced|min-cost|max-margin|min-changes>`、`--pareto-budget <n>` CLI 参数（未传 `--pareto` 100% 兼容）。
+> - **Phase 4 主动故障注入 FMEA、陌生工程基准与原生 `ngspice` 交叉校准（`2026-12-21`）**：① **FMEA 故障注入与规格盲区自证**：新增 `spice-guard fault` CLI、`runFaultInjection` / `generateAutoFaultCases` / `renderFaultHtmlSection` / `renderFaultStandaloneHtml` SDK 与 `schemas/fault-injection.v1.schema.json`，旗舰自证 Case 1 `R10` 开路在旧规格下逃逸（`blindspot`）而在补齐 `led3-*` 限值的新规格下 100% 检出；② **4 类新器件模型 + 4 陌生 `.eprj3` 工程基准**：新增 `NMOS`/`PMOS`/`ZENER`/`LDO_3PIN`（外置模型增至 **12 类**）与 `examples/04-stranger-bench/` 4 个陌生工程，`lceda-pro 4.1.128` 实机 `format validate` 5/5 **0 Error**、Protel2 对账 **4/4 零差异**，并实战暴露修复 `transformLocalPoint`（旋转+镜像顺序）与 `pareto.ts`（稀疏数组空洞）2 个真实缺陷；③ **原生 `ngspice` 独立交叉校准**：新增 `NativeNgspiceSolver`（支持 `NGSPICE_BIN`/`PATH`）、`doctor --json` 非致命 `nativeNgspice` 探测、`scripts/verify-native-ngspice.mjs` 与 `.github/workflows/regression.yml`。
 
 ---
 
@@ -42,7 +43,7 @@ npm test
 npm run check
 
 # CLI 子命令（本地构建后亦可通过 node dist/cli.js <subcommand> 直接调用）：
-# 1. 探测本机 SPICE WASM 求解器及可选 lceda-pro 客户端状态（W1+W5 已可用；无客户端仍退出 0）
+# 1. 探测本机 SPICE WASM 求解器、可选 lceda-pro 客户端与原生 ngspice（nativeNgspice）状态（W1+W5+Phase 4 已可用；无桌面端或无原生 ngspice 仍退出 0）
 #    spice-guard doctor [--json]
 # 2. 直接运行标准 SPICE 网表（.cir / .sp，W1 已可用）
 #    spice-guard sim <netlist.cir> [--json] [--timeout <ms>]
@@ -50,15 +51,20 @@ npm run check
 #    spice-guard validate <eprj3> [--spec <json>] [--json]
 # 4. 离线批量分析（Corner、蒙特卡洛、二分边界、多维联合搜索/热力图/条件边界曲线、灵敏度、只读 E24/E96 与多目标 Pareto 修正推荐、--out 复现包及离线单文件 HTML 报告，W3+W5+Phase 2/3 已可用）
 #    spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--joint] [--no-joint] [--joint-budget <n>] [--propose-fixes] [--pareto] [--objective <balanced|min-cost|max-margin|min-changes>] [--pareto-budget <n>] [--concurrency <n>] [--timeout <ms>] [--explain] [--provider <id|auto|offline>]
-# 5. 安全写回隔离副本并复验对比（默认只读预览输出 ChangeSet；支持 --pareto 多目标方案选择；需同时指定 --out-project 与 --confirm/--yes 才经 lceda-pro 写回并强校验复验；无客户端自动降级只读预览，W5+Phase 3 已可用）
+# 5. 主动故障注入与 SimSpec 功能盲区审计（FMEA：开路/短路/漂移/供电/负载故障 + 0 求解预检变异，全程只读，Phase 4 已可用）
+#    spice-guard fault <eprj3> --spec <json> [--auto] [--no-auto] [--max-faults <n>] [--out <dir>] [--html <file>] [--concurrency <n>] [--timeout <ms>] [--json]
+#    退出码：0 全部检出或预检拦截（无盲区） | 1 存在逃逸盲区（blindspot） | 2 工程或规格预检拒绝（0 求解） | 3 求解器异常或执行未完成
+# 6. 安全写回隔离副本并复验对比（默认只读预览输出 ChangeSet；支持 --pareto 多目标方案选择；需同时指定 --out-project 与 --confirm/--yes 才经 lceda-pro 写回并强校验复验；无客户端自动降级只读预览，W5+Phase 3 已可用）
 #    spice-guard fix <eprj3> --spec <json> [--out-project <copy>] [--confirm|--yes] [--verify] [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--pareto] [--objective <balanced|min-cost|max-margin|min-changes>] [--pareto-budget <n>] [--concurrency <n>] [--strict-part-match] [--skip-reconcile] [--headless] [--timeout <ms>]
 #    退出码：0 预览成功或复验通过 | 1 无可行解或复验未达标 | 2 输入/路径/漂移/对账护栏拦截 | 3 EDA 桥接/超时/未完成
 #
 # SDK 公开函数（import { ... } from "eprj3-spice-guard"）：
-#   validateProject / analyzeProject / proposeFixes / computeParetoFrontier / estimateBomDeltaCost / runParetoOptimization / reconcileProjectNetlists / applyToCopy / fixProject / renderHtmlReport / writeHtmlReport / probeEdaClient
+#   validateProject / analyzeProject / proposeFixes / computeParetoFrontier / estimateBomDeltaCost / runParetoOptimization / runFaultInjection / generateAutoFaultCases / renderFaultHtmlSection / renderFaultStandaloneHtml / NativeNgspiceSolver / probeNativeNgspice / compareSimulationResults / reconcileProjectNetlists / applyToCopy / fixProject / renderHtmlReport / writeHtmlReport / probeEdaClient
 #
 # 本地受控 Windows 实机 E01 闭环验证（需本机安装 lceda-pro >= 4.1.118；原 examples/ 全程只读）：
 #   node scripts/verify-eda-local.mjs --mc-samples 200 --write-evidence
+# 原生 ngspice 独立交叉校准（自动探测 NGSPICE_BIN / PATH；无原生二进制时不强报错，传 --require-native 则强制校验）：
+#   node scripts/verify-native-ngspice.mjs [--require-native] [--out-json out/native-cross-cal.json] [--out-md out/native-cross-cal.md]
 ```
 
 ---
@@ -177,6 +183,22 @@ node scripts/verify-llm-matrix.mjs --online --write-evidence
 
 - CLI 与工作台使用：`spice-guard analyze <eprj3> --spec <json> --pareto [--objective <balanced|min-cost|max-margin|min-changes>] [--pareto-budget <n>] [--html report.html]`（及 `spice-guard fix ... --pareto --objective <...>`；目标另支持 `max-yield`）输出零外网离线 HTML Pareto 交互权衡工作台（散点图悬停/点击与方案 A/B/C 权衡表联动切换 `ChangeSet` 与 BOM 采购规格预览）；未传 `--pareto` 且规格未启用时 100% 兼容原有单目标输出与 5/6 节报告布局。
 
+### Phase 4 主动故障注入 FMEA、陌生工程基准与原生 `ngspice` 交叉校准（2026-12-21）
+
+- **旗舰 FMEA 自证（Case 1 555 呼吸灯 & Case 2 TL431，真实 WASM）**：对 Case 1 注入 7 项关键支路故障（`R10`/`LED3`/`R9`/`R8`/`R6` 开路、`C5` 短路 + 删参考地预检变异），在缺少 `led3-*` 限值的**旧规格**下 `R10`、`LED3`、`R9`、`R8` 4 项驱动支路开路全部逃逸（`status="blindspot"`, `exitCode=1`, `2` 检出 / `4` 逃逸 / `1` 预检拦截，`blindspotWarnings` 精准指向 `R10` 并建议补充 `SimSpec.limits`）；在补齐 `led3-peak` 与 `led3-modulation` 的**新规格**下检出率升至 **`100%`**（`6/6` 电学故障检出 + `1/1` 预检拦截，`R10` 开路同时触发 `led3-peak` 与 `led3-modulation`，原件 SHA-256 零变动）。Case 2 TL431 同步验证 `R_TOP`/`R_BOT` 开路与漂移、重载与欠压 `5/5` 全检出 + `2/2` 预检变异（删地 / 注入未建模 IC）在 `0` 求解下拦截。
+- **4 类新增内置器件宏模型（总计 12 类外置模型资产）**：新增 `NMOS`（`SG_NMOS_GENERIC`，覆盖 `2N7002`/`AO3400`/`SI2302`/`BSS138`）、`PMOS`（`SG_PMOS_GENERIC`，覆盖 `AO3401`/`SI2301`/`BSS84`）、`ZENER`（`SG_ZENER_5V1`，5.1 V 真实击穿与实测 `+89.3 mV` 正温漂，优先于通用二极管匹配）与 `LDO_3PIN`（`SG_LDO_3V3`，覆盖 `AMS1117-3.3`/`XC6206P332`/`ME6211C33`，真实稳压、KCL 守恒与压差跌落，且显式拒配 `AMS1117-5.0` 等非 3.3 V 变体）。
+- **4 个陌生 `.eprj3` 工程全链路实测（`examples/04-stranger-bench/`，本地 `lceda-pro 4.1.128` 实机对账，完整证据见 [phase4-stranger-benchmark.md](docs/evidence/phase4-stranger-benchmark.md)）**：
+
+| 陌生工程 | `format validate` | `lceda-pro` Protel2 对账 | 模型覆盖 | 仿真与分析结论 | `spice-guard fault --auto` 实测 |
+|---|---|---|---|---|---|
+| **1. `01-multisheet-ldo-opamp`**（跨页 LDO + 旋转镜像运放） | **PASS**（2 页均 `0 err`） | **PASS**（`11/6`, `0` 差异） | `11/11` (100%) | **PASS**（`80` 次求解）：`VDD_3V3=3.297 V`, `VOUT=2.198 V`, 角点 `6/6`, MC `40/40`, 边界精准定位 LDO 掉压 `Vin ≈ 4.21 V` | `62.5%`（`5` 检出 / `3` 逃逸 / `2` 预检拦截，`exitCode=1`），如实暴露缺输入过压与负载电流限值 3 项盲区 |
+| **2. `02-mosfet-zener-mixed-gnd`**（NMOS + 稳压管 + 独立 `AGND`/`DGND`） | **PASS**（`0 err`） | **PASS**（`9/7`, `0` 差异，0 地别名） | `9/9` (100%) | **PASS**（`63` 次求解）：NMOS 关断 `12.0 V`/导通 `9.16 mV`, Zener 稳压 `5.093 V`, 0 Ω 星形跨接压降 `6.9 µV` | `50.0%`（`5` 检出 / `5` 逃逸 / `2` 预检拦截，`exitCode=1`），如实暴露缺电流/开关斜率/纹波探针 5 项盲区 |
+| **3. `03-dual-opamp-8pin`**（8 脚 LM358 滤波 + 缓冲） | **PASS**（`0 err`） | **PASS**（`9/8`, `0` 差异） | `9/9` (100%) | **失效检出 + Pareto 修复**（`556` 次求解）：角点 `6/12`, 联合最坏 `1292.3 Hz` (`α=0.293`), Pareto 推荐 `R1: 14.3kΩ → 18 kΩ`（`ΔBOM=$0`, 全角通过） | `60.0%`（`6` 检出 / `4` 逃逸 / `2` 预检拦截，`exitCode=1`）：6/6 信号支路开短路全检出，如实暴露纯 `.ac` 无法覆供电/摆幅 |
+| **4. `04-unmodeled-mcu-reject`**（LDO + 未建模 `STM32F103C8T6`） | **PASS**（`0 err`） | **PASS**（`12/9`, `0` 差异） | `11/12` (`U2` 缺) | **100% 诚实拒绝**（`exitCode=2`, `solverCalls=0`）：报 `UNMODELED_COMPONENT` 并给出 8 脚 `.subckt` 模板 | **预检拒绝**（`exitCode=2`, `solverCalls=0`, `UNMODELED_COMPONENT`，原件只读） |
+
+- **陌生工程实战暴露并修复 2 项真实缺陷**：① 通过 Project 1 真机 `SCH_SourcePin.getGeometry` 与 Protel2 对账发现 `src/parser/topology.ts`（`transformLocalPoint`）在旋转+镜像组合下变换顺序颠倒，修正为“先逆时针旋转、后水平镜像”后 4/4 工程对账归零差异；② 修复 `src/fixer/pareto.ts` 在 `allowedDielectricsByRef` 包含当前介质时 `capSpecsByTier` 稀疏空洞导致的迭代崩溃。
+- **原生 `ngspice` 独立交叉校准**：新增 `NativeNgspiceSolver`（通过 `NGSPICE_BIN` / `PATH` 发现，支持原始二进制 `.raw` 解析与跨后端波形比对 `compareSimulationResults`）、`doctor --json` 非致命 `nativeNgspice` 探测字段、`scripts/verify-native-ngspice.mjs` 交叉校准基准脚本，以及每周定时/手动触发安装 `apt ngspice` 的 `.github/workflows/regression.yml`。
+
 ---
 
 ## 四、仓库目录结构
@@ -187,45 +209,49 @@ node scripts/verify-llm-matrix.mjs --online --write-evidence
 eprj3-spice-guard/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml                       # Ubuntu/Windows × Node 20/24 持续集成工作流
+│       ├── ci.yml                       # Ubuntu/Windows × Node 20/24 持续集成工作流
+│       └── regression.yml               # 手动/每周定时：Ubuntu 安装原生 ngspice 并执行 WASM vs 原生交叉校准
 ├── assets/
-│   ├── models/                          # 外置 SPICE 宏模型资产（SG_NE555/SG_TL431/SG_OPAMP/二极管/BJT + manifest）
+│   ├── models/                          # 外置 12 类 SPICE 宏模型资产（NE555/TL431/OPAMP/二极管/BJT/NMOS/PMOS/ZENER/LDO_3PIN + manifest）
 │   └── report/                          # 离线单文件 HTML 报告内联样式与交互工作台脚本（零外网依赖）
 ├── schemas/
 │   ├── sim-spec.v1.schema.json          # SimSpec v1 JSON Schema
-│   └── result.v1.schema.json            # AnalysisResult v1 JSON Schema（含波形、复现网表与诊断码）
+│   ├── result.v1.schema.json            # AnalysisResult v1 JSON Schema（含波形、复现网表、可选 faultInjection 与诊断码）
+│   └── fault-injection.v1.schema.json   # FaultInjectionReport v1 JSON Schema（Phase 4）
 ├── scripts/
 │   ├── prepare-assets.mjs               # 构建后复制 assets/ 与 schemas/ 至 dist/ 并校验完整性与零外网
 │   ├── run-tests.mjs                    # 跨平台自动化测试发现与执行脚本
 │   ├── verify-eda-local.mjs             # E01 本地受控 Windows 实机 lceda-pro 闭环验证与脱敏留证脚本
-│   └── verify-llm-matrix.mjs            # L01 默认离线，显式 --online 实测
+│   ├── verify-llm-matrix.mjs            # L01 默认离线，显式 --online 实测
+│   └── verify-native-ngspice.mjs        # WASM ngspice vs 原生 ngspice 独立交叉校准脚本（Phase 4）
 ├── src/
-│   ├── cli.ts                           # doctor / sim / validate / analyze / fix / spec / explain
+│   ├── cli.ts                           # doctor / sim / validate / analyze / fault / fix / spec / explain
 │   ├── llm/                             # 厂商协议、离线规则、转译校验与结果解读
-│   ├── index.ts                         # SDK 公开入口（validate/analyze/proposeFixes/fix/reconcile/render 等）
-│   ├── core/                            # CircuitIR、SimSpec（含 joint-analysis.ts / pareto.ts）、AnalysisResult/FixProjectResult 与诊断码契约
+│   ├── index.ts                         # SDK 公开入口（validate/analyze/proposeFixes/fault/fix/reconcile/render/native-solver 等）
+│   ├── core/                            # CircuitIR、SimSpec（含 joint-analysis.ts / pareto.ts / fault-injection.ts）、Result 与诊断码契约
 │   ├── parser/                          # .eprj3 清单、DOCHEAD 记录流、拓扑重建与 EDA/SPICE 单位解析
-│   ├── spice/                           # 网表安全校验、外置宏模型加载、温漂编译器、预检、WASM Worker 求解核
-│   ├── analysis/                        # Corner/MC 抽样、Yield/P95/Cpk、二分边界、OAT/Spearman 归因、多维联合搜索（joint-*.ts）
+│   ├── spice/                           # 网表安全校验、12 类宏模型加载、温漂编译、预检、WASM Worker 与 native-solver.ts
+│   ├── analysis/                        # Corner/MC 抽样、Yield/P95/Cpk、二分边界、灵敏度、多维联合（joint-*.ts）与 fault-injection.ts
 │   ├── fixer/                           # E24/E96 标准系列表、离线参考成本模型（cost-model.ts）、Pareto 求解（pareto.ts）与只读 ChangeSet 构建
 │   ├── cli-bridge/                      # lceda-pro CLI 适配器、双向网表对账与隔离副本安全写回
-│   ├── render/                          # 单文件离线 HTML 交互波形/直方图/龙卷风图、多维联合图表（joint-charts.ts）与 Pareto 权衡工作台（pareto-charts.ts）
-│   └── app/                             # validate.ts、analyze.ts、joint-runner.ts、pareto-runner.ts、analysis-status.ts、fix-evaluator.ts 与 fix.ts
+│   ├── render/                          # 离线 HTML 交互波形/直方图/龙卷风图、joint-charts.ts、pareto-charts.ts 与 fault-charts.ts
+│   └── app/                             # validate.ts、analyze.ts、joint-runner.ts、pareto-runner.ts、fault-runner.ts、analysis-status.ts、fix-evaluator.ts 与 fix.ts
 ├── examples/
 │   ├── 01-555-breathing/                # Case 1：555 呼吸灯自包含 .eprj3 工程、SimSpec 与参考指标
 │   ├── 02-active-filter-ref/            # Case 2：二阶有源滤波 + TL431 稳压基准自包含 .eprj3 工程与双 SimSpec
-│   └── 03-invalid-guards/               # Case 3：缺模型 IC / 缺参考地 / 损坏 DOCHEAD 异常样本
-├── tests/                               # 共 34 个测试文件 / 236 项自动化测试
+│   ├── 03-invalid-guards/               # Case 3：缺模型 IC / 缺参考地 / 损坏 DOCHEAD 异常样本
+│   └── 04-stranger-bench/               # Phase 4：4 个全新陌生 .eprj3 工程基准（跨页 LDO+运放 / NMOS+Zener 分离地 / 8 脚 LM358 / 未建模 MCU 诚实拒绝）
+├── tests/                               # 共 38 个测试文件 / 257 项自动化测试
 │   ├── fixtures/                        # rc-lowpass / divider-load 黄金解析解校准网表
 │   ├── helpers/                         # golden-projects.ts（内存中黄金工程构造辅助）
-│   ├── unit/                            # 单元测试 15 个文件 / 146 项（含 fixer-pareto 7、analysis-joint 14、core-contracts 18、render 16、L01 离线回归等）
-│   ├── integration/                     # 集成测试 11 个文件 / 42 项（含 pareto-optimization 5、joint-multidim 5、analyze-golden 5、models-macro 6 等）
+│   ├── unit/                            # 单元测试 17 个文件 / 160 项（含 fault-injection 6、native-solver 7、render 17、fixer-pareto 7、analysis-joint 14、L01 离线回归等）
+│   ├── integration/                     # 集成测试 13 个文件 / 49 项（含 stranger-projects 5、fault-injection 2、pareto-optimization 5、joint-multidim 5、models-macro 6 等）
 │   ├── e2e/                             # 端到端测试 5 个文件 / 26 项（含 report-html 6、llm-cli 7 等）
 │   ├── golden-calibration.test.ts       # RC/分压器黄金校准与电阻/二极管温漂测试（5/5）
 │   ├── netlist.test.ts                  # 网表结构、参考地 0 与指令注入拦截测试（10/10）
 │   └── wasm-spice.test.ts               # WASM Worker 求解、并发隔离与超时/取消恢复测试（7/7）
 ├── docs/
-│   ├── evidence/                        # E01 实机证据与三份 HTML 对比报告、L01 矩阵
+│   ├── evidence/                        # E01 实机证据与三份 HTML 对比报告、L01 矩阵、Phase 4 陌生工程基准证据（.md/.json）
 │   └── project-plan.md                  # 架构契约、验收案例、CI/CD 与七阶段冲奖路线图
 ├── package.json                         # ESM、CLI、SDK、Node >=20 与 npm 脚本
 ├── package-lock.json                    # 依赖版本锁文件

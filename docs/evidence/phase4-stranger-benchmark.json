@@ -1,0 +1,237 @@
+{
+  "schemaVersion": 1,
+  "executedAt": "2026-12-21T07:05:00Z",
+  "environment": {
+    "nodeVersion": "v24.21.0",
+    "platform": "win32",
+    "arch": "x64",
+    "spiceEngine": "eecircuit-engine (ngspice WASM)"
+  },
+  "edaDoctor": {
+    "available": true,
+    "executable": "<EDA_INSTALL>/lceda-pro/lceda-pro.exe",
+    "distribution": "lceda-pro",
+    "edition": "mainland",
+    "version": "4.1.128.eafc08c8",
+    "versionSupported": true,
+    "connected": true,
+    "bridgeVersion": "4.1.128.eafc08c8",
+    "versionMatch": true,
+    "mode": "HALF_OFFLINE",
+    "warnings": []
+  },
+  "newBuiltInModels": [
+    {
+      "id": "NMOS",
+      "spiceModelName": "SG_NMOS_GENERIC",
+      "file": "assets/models/sg-nmos-generic.subckt",
+      "ports": ["D", "G", "S"],
+      "calibration": { "vgs0p5V_vdV": 5.000, "vgs5V_vdV": 0.00381, "rdsOnAt5V_ohm": 0.076, "bodyDiodeVf_V": 0.687 }
+    },
+    {
+      "id": "PMOS",
+      "spiceModelName": "SG_PMOS_GENERIC",
+      "file": "assets/models/sg-pmos-generic.subckt",
+      "ports": ["D", "G", "S"],
+      "calibration": { "vsg0V_vdV": 0.000005, "vsg5V_vdV": 4.9949, "rdsOnAt5V_ohm": 0.103 }
+    },
+    {
+      "id": "ZENER",
+      "spiceModelName": "SG_ZENER_5V1",
+      "file": "assets/models/sg-zener-5v1.subckt",
+      "ports": ["A", "K"],
+      "calibration": { "vf25C_V": 0.721, "vzNeg20C_V": 5.033, "vz25C_V": 5.102, "vz85C_V": 5.191, "drift25To85C_mV": 89.27 }
+    },
+    {
+      "id": "LDO_3PIN",
+      "spiceModelName": "SG_LDO_3V3",
+      "file": "assets/models/sg-ldo-3v3.subckt",
+      "ports": ["IN", "GND", "OUT"],
+      "calibration": { "voutAt5V_25C_V": 3.297, "voutAt5V_85C_V": 3.281, "voutAt4p4V_V": 3.289, "voutAt3p6V_dropout_V": 2.594, "iinAt5V_100Ohm_mA": 37.30 }
+    }
+  ],
+  "bugsDiscoveredAndFixed": [
+    {
+      "file": "src/parser/topology.ts",
+      "symbol": "transformLocalPoint",
+      "discoveredBy": "01-multisheet-ldo-opamp live lceda-pro Protel2 reconciliation on C2 (rotation=90, isMirror=true)",
+      "rootCause": "Static parser previously applied horizontal mirror BEFORE counter-clockwise rotation; empirical verification against JLCEDA Pro 4.1.128 SCH_SourcePin.getGeometry and Protel2 export proved EasyEDA Pro applies CCW rotation FIRST and horizontal mirror SECOND.",
+      "resolution": "Updated transformLocalPoint to rotate CCW first then apply mirror; updated parser unit test U02 and re-verified 0 mismatches across all 4 stranger projects."
+    },
+    {
+      "file": "src/fixer/pareto.ts",
+      "symbol": "generateUpgradeAndMultiChangeCandidateSpecs",
+      "discoveredBy": "03-dual-opamp-8pin Pareto optimization with allowedDielectricsByRef: [\"X7R\", \"C0G\"]",
+      "rootCause": "Skipping unchanged uIdx=0 (already X7R) left a sparse undefined hole at capSpecsByTier[0], causing TypeError: tier is not iterable.",
+      "resolution": "Added guard `if (!tier) continue;` before iterating capSpecsByTier."
+    }
+  ],
+  "projects": [
+    {
+      "id": "01-multisheet-ldo-opamp",
+      "label": "Project 1 · 2-Sheet AMS1117-3.3 LDO + Mirrored MCP6001 2x Amplifier",
+      "project": "examples/04-stranger-bench/01-multisheet-ldo-opamp/project/multisheet-ldo-opamp.eprj3",
+      "spec": "examples/04-stranger-bench/01-multisheet-ldo-opamp/spec/sim-spec.json",
+      "parse": { "ok": true, "sheets": 2, "components": 11, "nets": 6, "unconnectedPins": 0 },
+      "formatValidate": {
+        "ok": true, "errorCount": 0, "warningCount": 0, "infoCount": 2,
+        "files": [
+          { "file": "examples/04-stranger-bench/01-multisheet-ldo-opamp/project/sch/Schematic1/P1.esch2", "ok": true, "errorCount": 0, "warningCount": 0, "infoCount": 1 },
+          { "file": "examples/04-stranger-bench/01-multisheet-ldo-opamp/project/sch/Schematic1/P2.esch2", "ok": true, "errorCount": 0, "warningCount": 0, "infoCount": 1 }
+        ]
+      },
+      "reconcile": { "ok": true, "normalFormat": "Protel2", "comparedComponentCount": 11, "comparedNetCount": 6, "groundAliases": [], "mismatches": 0, "ngspiceExported": false, "ngspiceNote": "Standard non-simulation PCB schematic; Protel2 normal netlist reconciled 100%." },
+      "modelCoverage": { "totalComponents": 11, "modeledComponents": 11, "coverageRatio": 1.0, "modelsUsed": ["LDO_3PIN", "OPAMP_5PIN", "R", "C"] },
+      "manualSimSpecInterventions": ["Declared 5.0 V input source V_IN_5V on VIN_5V/GND", "Specified .op analysis, +/-1% resistor MC/corners, and supplyScale [0.65, 1.05] LDO dropout boundary search"],
+      "validate": { "ok": true, "exitCode": 0, "solverCalls": 0 },
+      "analyze": {
+        "ok": true, "status": "pass", "exitCode": 0, "solverCalls": 80,
+        "nominal": { "status": "pass", "vdd3v3_V": 3.2972, "voutAmp_V": 2.1977 },
+        "corners": { "passed": 6, "planned": 6, "worstMargin": 0.0782 },
+        "monteCarlo": { "passed": 40, "planned": 40, "worstMargin": 0.0864 },
+        "boundarySearch": { "id": "ldo-dropout-vin-min", "status": "found", "supplyScaleRange": [0.840625, 0.84375], "vinRangeV": [4.203, 4.219], "evaluationsUsed": 13 }
+      },
+      "faultCoverage": {
+        "command": "node dist/cli.js fault examples/04-stranger-bench/01-multisheet-ldo-opamp/project/multisheet-ldo-opamp.eprj3 --spec examples/04-stranger-bench/01-multisheet-ldo-opamp/spec/sim-spec.json --auto --json",
+        "status": "blindspot",
+        "exitCode": 1,
+        "readOnlyGuaranteed": true,
+        "solverCalls": 9,
+        "totalFaults": 10,
+        "detectedCount": 5,
+        "escapedCount": 3,
+        "blockedPreflightCount": 2,
+        "solverErrorCount": 0,
+        "detectionRate": 0.625,
+        "detectedFaultIds": ["open-R_F", "open-R_G", "drift-R_F-2x", "supply-under-0.7x", "short-R_F"],
+        "escapedFaultIds": ["load-R_PWR_LOAD-0.2x", "supply-over-1.3x", "open-R_OUT_LOAD"],
+        "blockedPreflightIds": ["preflight-drop-ground", "preflight-unmodeled-ic"],
+        "blindspotWarnings": [
+          "[R_PWR_LOAD / load-fault] (load-R_PWR_LOAD-0.2x) LDO 负载重载 5x 逃逸：规格未设输入/负载电流或功耗上限",
+          "[V_IN_5V / supply-fault] (supply-over-1.3x) 输入过压 1.3x 逃逸：压差内稳压输出正常但未设输入功耗/过压限值",
+          "[R_OUT_LOAD / open] (open-R_OUT_LOAD) 输出负载开路逃逸：规格仅测空载电压未设负载支路电流探针"
+        ]
+      }
+    },
+    {
+      "id": "02-mosfet-zener-mixed-gnd",
+      "label": "Project 2 · AO3400 NMOS + BZT52C5V1 Zener + Split AGND/DGND (0R Star Tie)",
+      "project": "examples/04-stranger-bench/02-mosfet-zener-mixed-gnd/project/mosfet-zener-mixed-gnd.eprj3",
+      "spec": "examples/04-stranger-bench/02-mosfet-zener-mixed-gnd/spec/sim-spec.json",
+      "parse": { "ok": true, "sheets": 1, "components": 9, "nets": 7, "unconnectedPins": 0 },
+      "formatValidate": {
+        "ok": true, "errorCount": 0, "warningCount": 0, "infoCount": 1,
+        "files": [{ "file": "examples/04-stranger-bench/02-mosfet-zener-mixed-gnd/project/sch/Schematic1/P1.esch2", "ok": true, "errorCount": 0, "warningCount": 0, "infoCount": 1 }]
+      },
+      "reconcile": { "ok": true, "normalFormat": "Protel2", "comparedComponentCount": 9, "comparedNetCount": 7, "groundAliases": [], "mismatches": 0, "ngspiceExported": false, "ngspiceNote": "AGND and DGND verified as two distinct physical nets (0 ground aliases applied)." },
+      "modelCoverage": { "totalComponents": 9, "modeledComponents": 9, "coverageRatio": 1.0, "modelsUsed": ["NMOS", "ZENER", "R", "C"] },
+      "manualSimSpecInterventions": ["Set ground: \"DGND\" with NO AGND alias to enforce non-folding", "Declared 12 V V_BUS and 0->5 V pulsed V_CTRL for 2 ms .tran switching + Zener clamp check"],
+      "validate": { "ok": true, "exitCode": 0, "solverCalls": 0 },
+      "analyze": {
+        "ok": true, "status": "pass", "exitCode": 0, "solverCalls": 63,
+        "nominal": { "status": "pass", "nmosOffDrain_V": 12.0000, "nmosOnDrain_V": 0.0092, "zenerClampAvg_V": 5.0933, "agndTieDropMax_V": 0.0000069 },
+        "corners": { "passed": 6, "planned": 6, "worstMargin": 0.0080 },
+        "monteCarlo": { "passed": 40, "planned": 40, "worstMargin": 0.0091 }
+      },
+      "faultCoverage": {
+        "command": "node dist/cli.js fault examples/04-stranger-bench/02-mosfet-zener-mixed-gnd/project/mosfet-zener-mixed-gnd.eprj3 --spec examples/04-stranger-bench/02-mosfet-zener-mixed-gnd/spec/sim-spec.json --auto --json",
+        "status": "blindspot",
+        "exitCode": 1,
+        "readOnlyGuaranteed": true,
+        "solverCalls": 11,
+        "totalFaults": 12,
+        "detectedCount": 5,
+        "escapedCount": 5,
+        "blockedPreflightCount": 2,
+        "solverErrorCount": 0,
+        "detectionRate": 0.5,
+        "detectedFaultIds": ["open-R_ZLIM", "open-R_GATE", "supply-under-0.7x", "short-C_CLAMP", "supply-over-1.3x"],
+        "escapedFaultIds": ["open-R_SENSE_LOAD", "open-R_PD", "drift-R_GATE-2x", "load-R_LOAD-0.2x", "open-C_CLAMP"],
+        "blockedPreflightIds": ["preflight-drop-ground", "preflight-unmodeled-ic"],
+        "blindspotWarnings": [
+          "[R_SENSE_LOAD / open] (open-R_SENSE_LOAD) 采样负载电阻开路逃逸：需补充支路电流探针",
+          "[R_PD / open] (open-R_PD) 栅极下拉电阻开路逃逸：驱动源强拉低掩盖下拉失效，需测栅极高阻态/关断斜率",
+          "[R_GATE / drift] (drift-R_GATE-2x) 栅极电阻 2x 漂移逃逸：未设开关边沿时间限值",
+          "[R_LOAD / load-fault] (load-R_LOAD-0.2x) 漏极负载 0.2x 重载逃逸：需补充漏极电流或导通压降更严上限",
+          "[C_CLAMP / open] (open-C_CLAMP) 钳位滤波电容开路逃逸：直流激励下仅稳压管起效，需补充纹波/瞬态过冲限值"
+        ]
+      }
+    },
+    {
+      "id": "03-dual-opamp-8pin",
+      "label": "Project 3 · LM358DR 8-Pin Dual Op-Amp Active Filter + 2x Buffer",
+      "project": "examples/04-stranger-bench/03-dual-opamp-8pin/project/dual-opamp-8pin.eprj3",
+      "spec": "examples/04-stranger-bench/03-dual-opamp-8pin/spec/sim-spec.json",
+      "parse": { "ok": true, "sheets": 1, "components": 9, "nets": 8, "unconnectedPins": 0 },
+      "formatValidate": {
+        "ok": true, "errorCount": 0, "warningCount": 0, "infoCount": 1,
+        "files": [{ "file": "examples/04-stranger-bench/03-dual-opamp-8pin/project/sch/Schematic1/P1.esch2", "ok": true, "errorCount": 0, "warningCount": 0, "infoCount": 1 }]
+      },
+      "reconcile": { "ok": true, "normalFormat": "Protel2", "comparedComponentCount": 9, "comparedNetCount": 8, "groundAliases": [], "mismatches": 0, "ngspiceExported": false },
+      "modelCoverage": { "totalComponents": 9, "modeledComponents": 9, "coverageRatio": 1.0, "modelsUsed": ["OPAMP_DUAL_8PIN", "R", "C"] },
+      "manualSimSpecInterventions": ["Declared 9 V V_CC and AC stimulus V_IN (dcOffset 2.25 V)", "Configured .ac sweep, joint worst-case search (48 evals), and E24 + C0G Pareto optimization (24 evals)"],
+      "validate": { "ok": true, "exitCode": 0, "solverCalls": 0 },
+      "analyze": {
+        "ok": false, "status": "fail", "exitCode": 1, "solverCalls": 556,
+        "nominal": { "status": "pass", "cutoffHz": 1066.18, "passbandGainDb": 6.0068 },
+        "corners": { "passed": 6, "planned": 12, "worstMargin": -156.73 },
+        "monteCarlo": { "passed": 32, "planned": 40, "worstMargin": -58.39 },
+        "jointWorstCase": { "status": "converged", "worstCutoffHz": 1292.33, "evaluationsUsed": 41, "fullSpace": 96, "safetyRadiusAlpha": 0.2930 },
+        "pareto": { "evaluatedCandidates": 24, "feasibleCount": 9, "frontierCount": 1, "recommendedChange": "R1: 14.3kΩ -> 18 kΩ", "passesAllCorners": true, "worstMargin": 0.4957, "bomDeltaUsd": 0 }
+      },
+      "faultCoverage": {
+        "command": "node dist/cli.js fault examples/04-stranger-bench/03-dual-opamp-8pin/project/dual-opamp-8pin.eprj3 --spec examples/04-stranger-bench/03-dual-opamp-8pin/spec/sim-spec.json --auto --json",
+        "status": "blindspot",
+        "exitCode": 1,
+        "readOnlyGuaranteed": true,
+        "solverCalls": 11,
+        "totalFaults": 12,
+        "detectedCount": 6,
+        "escapedCount": 4,
+        "blockedPreflightCount": 2,
+        "solverErrorCount": 0,
+        "detectionRate": 0.6,
+        "detectedFaultIds": ["open-R2", "open-R1", "open-C2", "short-C2", "open-R_FB1", "open-R_FB2"],
+        "escapedFaultIds": ["drift-R2-2x", "load-R_OUT-0.2x", "supply-under-0.7x", "supply-over-1.3x"],
+        "blockedPreflightIds": ["preflight-drop-ground", "preflight-unmodeled-ic"],
+        "blindspotWarnings": [
+          "[R2 / drift] (drift-R2-2x) 电阻 R2 2x 漂移逃逸：标称工况下截止频率仍未越过当前宽窗口",
+          "[R_OUT / load-fault] (load-R_OUT-0.2x) 输出负载重载逃逸：线性 .ac 小信号未检出输出驱动电流极限，需配 .tran 摆幅/电流限值",
+          "[V_CC / supply-fault] (supply-under-0.7x) 电源欠压 0.7x 逃逸：线性 .ac 小信号对供电裕量不敏感，需配 .op/.tran 直流工作点限值",
+          "[V_CC / supply-fault] (supply-over-1.3x) 电源过压 1.3x 逃逸：需补充供电功耗/过压限值"
+        ]
+      }
+    },
+    {
+      "id": "04-unmodeled-mcu-reject",
+      "label": "Project 4 · AMS1117-3.3 + Unmodeled STM32F103C8T6 MCU (Honest Rejection)",
+      "project": "examples/04-stranger-bench/04-unmodeled-mcu-reject/project/unmodeled-mcu-reject.eprj3",
+      "spec": "examples/04-stranger-bench/04-unmodeled-mcu-reject/spec/sim-spec.json",
+      "parse": { "ok": true, "sheets": 1, "components": 12, "nets": 9, "unconnectedPins": 0 },
+      "formatValidate": {
+        "ok": true, "errorCount": 0, "warningCount": 0, "infoCount": 1,
+        "files": [{ "file": "examples/04-stranger-bench/04-unmodeled-mcu-reject/project/sch/Schematic1/P1.esch2", "ok": true, "errorCount": 0, "warningCount": 0, "infoCount": 1 }]
+      },
+      "reconcile": { "ok": true, "normalFormat": "Protel2", "comparedComponentCount": 12, "comparedNetCount": 9, "groundAliases": [], "mismatches": 0, "ngspiceExported": false },
+      "modelCoverage": { "totalComponents": 12, "modeledComponents": 11, "unmodeledComponents": ["U2 (STM32F103C8T6)"], "coverageRatio": 0.9167 },
+      "manualSimSpecInterventions": ["Declared 5 V V_BUS and VDD_3V3 / ADC_IN limits without providing a fake STM32 substitution (intentional honesty test)"],
+      "validate": { "ok": false, "exitCode": 2, "solverCalls": 0, "errorCodes": ["UNMODELED_COMPONENT"], "missingRef": "U2", "missingDevice": "STM32F103C8T6", "missingPinCount": 8 },
+      "analyze": { "ok": false, "status": "invalid", "exitCode": 2, "solverCalls": 0, "rejectionReason": "UNMODELED_COMPONENT: U2 (STM32F103C8T6) has no built-in SPICE model or SimSpec substitution; emitted 8-pin .subckt STM32F103C8T6 template with 0 solver calls." },
+      "faultCoverage": {
+        "command": "node dist/cli.js fault examples/04-stranger-bench/04-unmodeled-mcu-reject/project/unmodeled-mcu-reject.eprj3 --spec examples/04-stranger-bench/04-unmodeled-mcu-reject/spec/sim-spec.json --auto --json",
+        "status": "invalid",
+        "exitCode": 2,
+        "readOnlyGuaranteed": true,
+        "solverCalls": 0,
+        "totalFaults": 0,
+        "detectedCount": 0,
+        "escapedCount": 0,
+        "blockedPreflightCount": 0,
+        "solverErrorCount": 0,
+        "detectionRate": null,
+        "errorCodes": ["UNMODELED_COMPONENT"],
+        "blindspotWarnings": []
+      }
+    }
+  ]
+}

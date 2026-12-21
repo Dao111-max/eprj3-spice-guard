@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "ground": "GND",
+  "analysis": {
+    "kind": "op"
+  },
+  "sources": [
+    {
+      "name": "V_BUS",
+      "kind": "voltage",
+      "posNet": "VBUS_5V",
+      "negNet": "GND",
+      "waveform": {
+        "kind": "dc",
+        "value": 5
+      }
+    }
+  ],
+  "limits": [
+    {
+      "id": "vdd-3v3",
+      "probe": "v(VDD_3V3)",
+      "minV": 3.2,
+      "maxV": 3.4,
+      "unit": "V",
+      "description": "3.3V MCU supply rail"
+    },
+    {
+      "id": "adc-mid",
+      "probe": "v(ADC_IN)",
+      "minV": 1.5,
+      "maxV": 1.8,
+      "unit": "V",
+      "description": "MCU ADC mid-rail bias"
+    }
+  ]
+}

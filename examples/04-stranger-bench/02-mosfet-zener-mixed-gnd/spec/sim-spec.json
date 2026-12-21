@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "ground": "DGND",
+  "analysis": {
+    "kind": "tran",
+    "stepS": 0.00001,
+    "stopS": 0.002,
+    "uic": false
+  },
+  "sources": [
+    {
+      "name": "V_BUS",
+      "kind": "voltage",
+      "posNet": "V_BUS",
+      "negNet": "DGND",
+      "waveform": {
+        "kind": "dc",
+        "value": 12
+      }
+    },
+    {
+      "name": "V_CTRL",
+      "kind": "voltage",
+      "posNet": "V_CTRL",
+      "negNet": "DGND",
+      "waveform": {
+        "kind": "pulse",
+        "initial": 0,
+        "pulsed": 5,
+        "delayS": 0.0005,
+        "riseS": 0.00001,
+        "fallS": 0.00001,
+        "widthS": 0.0008,
+        "periodS": 0.002
+      }
+    }
+  ],
+  "tolerances": [
+    {
+      "ref": "R_ZLIM",
+      "distribution": "uniform",
+      "relativeHalfWidth": 0.01,
+      "source": "schematic"
+    },
+    {
+      "ref": "R_LOAD",
+      "distribution": "uniform",
+      "relativeHalfWidth": 0.01,
+      "source": "schematic"
+    },
+    {
+      "ref": "R_SENSE_LOAD",
+      "distribution": "uniform",
+      "relativeHalfWidth": 0.01,
+      "source": "schematic"
+    },
+    {
+      "ref": "C_CLAMP",
+      "distribution": "uniform",
+      "relativeHalfWidth": 0.1,
+      "source": "schematic"
+    }
+  ],
+  "corners": {
+    "temperatureC": [
+      -20,
+      25,
+      85
+    ],
+    "supplyScale": [
+      0.9,
+      1.1
+    ]
+  },
+  "monteCarlo": {
+    "seed": 20261221,
+    "samples": 40,
+    "temperatureC": 25,
+    "vary": [
+      {
+        "ref": "R_ZLIM",
+        "distribution": "uniform",
+        "relativeHalfWidth": 0.01,
+        "source": "schematic"
+      },
+      {
+        "ref": "R_LOAD",
+        "distribution": "uniform",
+        "relativeHalfWidth": 0.01,
+        "source": "schematic"
+      },
+      {
+        "ref": "R_SENSE_LOAD",
+        "distribution": "uniform",
+        "relativeHalfWidth": 0.01,
+        "source": "schematic"
+      },
+      {
+        "ref": "C_CLAMP",
+        "distribution": "uniform",
+        "relativeHalfWidth": 0.1,
+        "source": "schematic"
+      }
+    ]
+  },
+  "limits": [
+    {
+      "id": "nmos-off-drain",
+      "probe": "v(V_DRAIN)",
+      "atS": 0.0003,
+      "minV": 10.5,
+      "maxV": 13.5,
+      "unit": "V",
+      "description": "AO3400 OFF drain voltage tracks V_BUS"
+    },
+    {
+      "id": "nmos-on-drain",
+      "probe": "v(V_DRAIN)",
+      "atS": 0.001,
+      "minV": 0,
+      "maxV": 0.15,
+      "unit": "V",
+      "description": "AO3400 ON low-side Vds saturation (< 150 mV)"
+    },
+    {
+      "id": "zener-clamp-5v1",
+      "probe": "v(V_CLAMP)",
+      "metric": "avg",
+      "windowStartS": 0.0005,
+      "windowEndS": 0.0019,
+      "min": 4.9,
+      "max": 5.3,
+      "unit": "V",
+      "description": "BZT52C5V1 5.1V overvoltage clamp across -20C..85C"
+    },
+    {
+      "id": "agnd-tie-drop",
+      "probe": "v(AGND)",
+      "metric": "max",
+      "windowStartS": 0.0005,
+      "windowEndS": 0.0019,
+      "min": -0.01,
+      "max": 0.01,
+      "unit": "V",
+      "description": "Explicit physical AGND tied to DGND via 0R star jumper R_TIE"
+    }
+  ]
+}

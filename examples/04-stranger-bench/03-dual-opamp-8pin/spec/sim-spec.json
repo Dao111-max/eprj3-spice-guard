@@ -1,0 +1,201 @@
+{
+  "schemaVersion": 1,
+  "ground": "GND",
+  "analysis": {
+    "kind": "ac",
+    "sweep": "dec",
+    "points": 40,
+    "startHz": 10,
+    "stopHz": 100000
+  },
+  "sources": [
+    {
+      "name": "V_CC",
+      "kind": "voltage",
+      "posNet": "VCC_9V",
+      "negNet": "GND",
+      "waveform": {
+        "kind": "dc",
+        "value": 9
+      }
+    },
+    {
+      "name": "V_IN",
+      "kind": "voltage",
+      "posNet": "VIN_AC",
+      "negNet": "GND",
+      "waveform": {
+        "kind": "ac",
+        "magnitude": 1,
+        "phaseDeg": 0,
+        "dcOffset": 2.25
+      }
+    }
+  ],
+  "tolerances": [
+    {
+      "ref": "R1",
+      "distribution": "uniform",
+      "relativeHalfWidth": 0.01,
+      "source": "schematic"
+    },
+    {
+      "ref": "R2",
+      "distribution": "uniform",
+      "relativeHalfWidth": 0.01,
+      "source": "schematic"
+    },
+    {
+      "ref": "C1",
+      "distribution": "uniform",
+      "relativeHalfWidth": 0.1,
+      "source": "schematic"
+    },
+    {
+      "ref": "C2",
+      "distribution": "uniform",
+      "relativeHalfWidth": 0.1,
+      "source": "schematic"
+    },
+    {
+      "ref": "R_FB1",
+      "distribution": "uniform",
+      "relativeHalfWidth": 0.01,
+      "source": "schematic"
+    },
+    {
+      "ref": "R_FB2",
+      "distribution": "uniform",
+      "relativeHalfWidth": 0.01,
+      "source": "schematic"
+    }
+  ],
+  "corners": {
+    "temperatureC": [
+      -20,
+      25,
+      85
+    ],
+    "supplyScale": [
+      0.9,
+      1.1
+    ],
+    "componentExtrema": [
+      {
+        "ref": "C2",
+        "values": [
+          9e-9,
+          1.1e-8
+        ]
+      }
+    ]
+  },
+  "monteCarlo": {
+    "seed": 20261221,
+    "samples": 40,
+    "temperatureC": 25,
+    "vary": [
+      {
+        "ref": "R1",
+        "distribution": "uniform",
+        "relativeHalfWidth": 0.01,
+        "source": "schematic"
+      },
+      {
+        "ref": "R2",
+        "distribution": "uniform",
+        "relativeHalfWidth": 0.01,
+        "source": "schematic"
+      },
+      {
+        "ref": "C1",
+        "distribution": "uniform",
+        "relativeHalfWidth": 0.1,
+        "source": "schematic"
+      },
+      {
+        "ref": "C2",
+        "distribution": "uniform",
+        "relativeHalfWidth": 0.1,
+        "source": "schematic"
+      }
+    ]
+  },
+  "jointAnalysis": {
+    "worstCaseSearch": {
+      "enabled": true,
+      "includeEnvironment": true,
+      "includeTolerances": true,
+      "refs": [
+        "R1",
+        "R2",
+        "C1",
+        "C2"
+      ],
+      "topK": 3,
+      "maxEvaluations": 48,
+      "findNearestFailure": true,
+      "radiusMaxEvaluations": 12,
+      "limitId": "dual-cutoff-hz"
+    }
+  },
+  "fix": {
+    "allowedRefs": [
+      "R1",
+      "R2"
+    ],
+    "series": "E24",
+    "maxNeighbors": 10,
+    "maxChanges": 1,
+    "boundsByRef": {
+      "R1": {
+        "min": 10000,
+        "max": 30000
+      },
+      "R2": {
+        "min": 4700,
+        "max": 15000
+      }
+    },
+    "pareto": {
+      "enabled": true,
+      "preferredObjective": "balanced",
+      "evaluationMode": "corners",
+      "allowToleranceUpgrade": true,
+      "allowDielectricUpgrade": true,
+      "allowedDielectricsByRef": {
+        "C1": [
+          "X7R",
+          "C0G"
+        ],
+        "C2": [
+          "X7R",
+          "C0G"
+        ]
+      },
+      "maxChanges": 1,
+      "maxEvaluations": 24
+    }
+  },
+  "limits": [
+    {
+      "id": "dual-cutoff-hz",
+      "probe": "v(VOUT_BUF)",
+      "metric": "cutoff-hz",
+      "min": 750,
+      "max": 1120,
+      "unit": "Hz",
+      "description": "Two-stage LM358 filter -3 dB cutoff window across -20C..85C"
+    },
+    {
+      "id": "dual-passband-gain",
+      "probe": "v(VOUT_BUF)",
+      "metric": "gain-db",
+      "atHz": 50,
+      "min": 5.5,
+      "max": 6.5,
+      "unit": "dB",
+      "description": "Stage 2 non-inverting buffer passband gain (+6.02 dB +/- 0.5 dB)"
+    }
+  ]
+}
