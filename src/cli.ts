@@ -1,7 +1,16 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { extname, join, resolve } from "node:path";
+import {
+  MeasurementCompareInputError,
+  compareWithMeasurements,
+  formatMeasurementCompareMarkdown,
+  parseMeasuredMetricsJson,
+  parseMeasuredWaveformCsv,
+  type MeasuredInput,
+  type MeasurementCompareResult,
+} from "./analysis/measurement-compare.js";
 import { explanationMarkdown, runLlmCommand } from "./llm/cli.js";
 import {
   PARETO_OBJECTIVES,
@@ -63,6 +72,7 @@ Usage:
   spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--joint] [--no-joint] [--joint-budget <n>] [--propose-fixes] [--pareto] [--objective <balanced|min-cost|max-margin|min-changes>] [--pareto-budget <n>] [--concurrency <n>] [--timeout <ms>] [--explain] [--provider <id|auto|offline>]
   spice-guard fault <eprj3> --spec <json> [--auto] [--no-auto] [--max-faults <n>] [--out <dir>] [--html <file>] [--concurrency <n>] [--timeout <ms>] [--json]
   spice-guard fix <eprj3> --spec <json> [--out-project <copy>] [--confirm|--yes] [--verify] [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--pareto] [--objective <balanced|min-cost|max-margin|min-changes>] [--pareto-budget <n>] [--concurrency <n>] [--strict-part-match] [--skip-reconcile] [--headless] [--timeout <ms>]
+  spice-guard compare <result.json> --measured <json|csv> [--probe <name>] [--out <dir>] [--json]
   spice-guard --help | -h
   spice-guard --version | -v`);
 }
@@ -1453,6 +1463,282 @@ async function runSimCommand(args: string[]): Promise<number> {
   }
 }
 
+function isAnalysisResultLike(value: unknown): value is AnalysisResult {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const obj = value as Record<string, unknown>;
+  if (obj.schemaVersion !== 1 || typeof obj.projectPath !== "string") {
+    return false;
+  }
+  const hasSimPayload =
+    obj.nominal !== undefined ||
+    obj.corners !== undefined ||
+    obj.monteCarlo !== undefined ||
+    Array.isArray(obj.waveforms);
+  return hasSimPayload && Array.isArray(obj.sensitivity);
+}
+
+function printCompareResultHuman(
+  report: MeasurementCompareResult,
+  artifacts?: { readonly outDir: string; readonly resultJsonPath: string; readonly summaryMdPath: string }
+): void {
+  const badge =
+    report.overallStatus === "pass"
+      ? "[PASS]"
+      : report.overallStatus === "pass-with-uncertainty"
+        ? "[PASS-UNCERTAINTY]"
+        : report.overallStatus === "drift-warning"
+          ? "[DRIFT-WARNING]"
+          : report.overallStatus === "mismatch"
+            ? "[MISMATCH]"
+            : "[UNMATCHED]";
+
+  console.log(
+    `${badge} Measurement Compare (${report.overallStatus}, mode=${report.mode}) | project=${report.projectPath} | exitCode=${report.exitCode}`
+  );
+  console.log(
+    `  Summary: total=${report.summary.total}, matched=${report.summary.matched}, withinUncertainty=${report.summary.withinUncertainty}, driftWarning=${report.summary.driftWarning}, mismatch=${report.summary.mismatch}, unmatched=${report.summary.unmatched}`
+  );
+
+  for (const item of report.metrics) {
+    const unitSuffix = item.unit ? ` ${item.unit}` : "";
+    const relStr =
+      item.relErrorPct === null
+        ? "n/a"
+        : item.relErrorPct !== undefined
+          ? `${item.relErrorPct.toFixed(2)}%`
+          : "n/a";
+    const bandStr =
+      item.simMin !== undefined && item.simMax !== undefined
+        ? `[${formatNum(item.simMin)}, ${formatNum(item.simMax)}]${unitSuffix}`
+        : "n/a";
+    console.log(
+      `  [${item.status.toUpperCase()}] ${item.limitId ?? item.itemId}: measured=${formatNum(
+        item.measuredValue
+      )}${unitSuffix}${item.uncertainty > 0 ? ` +/- ${formatNum(item.uncertainty)}` : ""} | simNom=${formatNum(
+        item.simulatedNominal
+      )}${unitSuffix} | band=${bandStr} | relErr=${relStr}`
+    );
+    if (item.reason) {
+      console.log(`    Reason: ${item.reason}`);
+    }
+  }
+
+  if (report.waveform) {
+    const wf = report.waveform;
+    const yU = wf.yUnit ? ` ${wf.yUnit}` : "";
+    const containStr =
+      wf.envelopeContainmentPct !== null && wf.envelopeContainmentPct !== undefined
+        ? `${wf.envelopeContainmentPct.toFixed(1)}%`
+        : "n/a";
+    const relRmseStr =
+      wf.relRmsePct === null
+        ? "n/a"
+        : wf.relRmsePct !== undefined
+          ? `${wf.relRmsePct.toFixed(2)}%`
+          : "n/a";
+    console.log(
+      `  [${wf.status.toUpperCase()}] waveform ${wf.probe} (${wf.analysis ?? "unknown"}): overlap=${
+        wf.overlapPoints
+      }/${wf.measuredPointCount} pts | rmse=${formatNum(wf.rmse)}${yU} (${relRmseStr}) | maxAbsErr=${formatNum(
+        wf.maxAbsError
+      )}${yU} | meanBias=${formatNum(wf.meanBias)}${yU} | containment=${containStr}`
+    );
+    if (wf.reason) {
+      console.log(`    Reason: ${wf.reason}`);
+    }
+  }
+
+  if (report.calibrationHints.length > 0) {
+    console.log(`  Calibration Hints (${report.calibrationHints.length}):`);
+    for (const hint of report.calibrationHints) {
+      console.log(`    - ${hint}`);
+    }
+  }
+
+  if (artifacts) {
+    console.log(`  Output Bundle: ${artifacts.outDir}`);
+    console.log(`    JSON: ${artifacts.resultJsonPath}`);
+    console.log(`    Summary: ${artifacts.summaryMdPath}`);
+  }
+}
+
+async function runCompareCommand(args: string[]): Promise<number> {
+  const usageHint =
+    "Usage: spice-guard compare <result.json> --measured <json|csv> [--probe <name>] [--out <dir>] [--json]";
+
+  let asJson = false;
+  let resultPath: string | undefined;
+  let measuredPath: string | undefined;
+  let probe: string | undefined;
+  let outDir: string | undefined;
+  let usageError: string | undefined;
+
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
+    if (token === undefined) continue;
+    if (token === "--json") {
+      asJson = true;
+    } else if (token === "--measured") {
+      const next = args[++i];
+      if (!next || next.startsWith("-")) {
+        usageError = "Missing <json|csv> path after --measured.";
+      } else {
+        measuredPath = next;
+      }
+    } else if (token === "--probe") {
+      const next = args[++i];
+      if (!next || next.startsWith("-")) {
+        usageError = "Missing <name> after --probe.";
+      } else {
+        probe = next;
+      }
+    } else if (token === "--out") {
+      const next = args[++i];
+      if (!next || next.startsWith("-")) {
+        usageError = "Missing <dir> path after --out.";
+      } else {
+        outDir = next;
+      }
+    } else if (token.startsWith("-")) {
+      usageError = `Unknown option: ${token}`;
+    } else if (!resultPath) {
+      resultPath = token;
+    } else {
+      usageError = `Unexpected argument: ${token}`;
+    }
+  }
+
+  if (!usageError && !resultPath) {
+    usageError = `Missing <result.json>. ${usageHint}`;
+  }
+  if (!usageError && !measuredPath) {
+    usageError = `Missing --measured <json|csv>. ${usageHint}`;
+  }
+
+  const emitInvalid = (message: string): number => {
+    if (asJson) {
+      console.log(
+        JSON.stringify(
+          {
+            schemaVersion: 1,
+            ok: false,
+            exitCode: 2,
+            error: message,
+            usage: usageHint,
+          },
+          null,
+          2
+        )
+      );
+    } else {
+      console.error(`[INVALID] ${message}`);
+    }
+    return 2;
+  };
+
+  if (usageError) {
+    return emitInvalid(usageError);
+  }
+
+  const resolvedResultPath = resolve(resultPath!);
+  const resolvedMeasuredPath = resolve(measuredPath!);
+
+  let rawResultText: string;
+  try {
+    rawResultText = await readFile(resolvedResultPath, "utf8");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return emitInvalid(`Failed to read analysis result "${resolvedResultPath}": ${message}`);
+  }
+
+  let parsedResultJson: unknown;
+  try {
+    parsedResultJson = JSON.parse(rawResultText.replace(/^\uFEFF/, ""));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return emitInvalid(`Invalid JSON in analysis result "${resolvedResultPath}": ${message}`);
+  }
+
+  if (!isAnalysisResultLike(parsedResultJson)) {
+    return emitInvalid(
+      `File "${resolvedResultPath}" is not a valid SpiceGuard AnalysisResult v1 JSON document.`
+    );
+  }
+
+  let rawMeasuredText: string;
+  try {
+    rawMeasuredText = await readFile(resolvedMeasuredPath, "utf8");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return emitInvalid(`Failed to read measured input "${resolvedMeasuredPath}": ${message}`);
+  }
+
+  let measuredInput: MeasuredInput;
+  try {
+    const ext = extname(resolvedMeasuredPath).toLowerCase();
+    const trimmed = rawMeasuredText.replace(/^\uFEFF/, "").trimStart();
+    if (ext === ".csv" || ext === ".tsv") {
+      measuredInput = parseMeasuredWaveformCsv(rawMeasuredText);
+    } else if (ext === ".json") {
+      measuredInput = parseMeasuredMetricsJson(rawMeasuredText);
+    } else if (trimmed.startsWith("{")) {
+      measuredInput = parseMeasuredMetricsJson(rawMeasuredText);
+    } else {
+      measuredInput = parseMeasuredWaveformCsv(rawMeasuredText);
+    }
+  } catch (error) {
+    const message =
+      error instanceof MeasurementCompareInputError || error instanceof Error
+        ? error.message
+        : String(error);
+    return emitInvalid(`Invalid measured input "${resolvedMeasuredPath}": ${message}`);
+  }
+
+  const compareResult = compareWithMeasurements(
+    parsedResultJson,
+    measuredInput,
+    probe !== undefined ? { probe } : undefined
+  );
+
+  let artifacts:
+    | { readonly outDir: string; readonly resultJsonPath: string; readonly summaryMdPath: string }
+    | undefined;
+  if (outDir !== undefined) {
+    const resolvedOutDir = resolve(outDir);
+    const resultJsonPath = join(resolvedOutDir, "compare-result.json");
+    const summaryMdPath = join(resolvedOutDir, "compare-summary.md");
+    try {
+      await mkdir(resolvedOutDir, { recursive: true });
+      await writeFile(resultJsonPath, `${JSON.stringify(compareResult, null, 2)}\n`, "utf8");
+      await writeFile(summaryMdPath, formatMeasurementCompareMarkdown(compareResult), "utf8");
+      artifacts = {
+        outDir: resolvedOutDir,
+        resultJsonPath,
+        summaryMdPath,
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return emitInvalid(`Failed to write comparison output to "${resolvedOutDir}": ${message}`);
+    }
+  }
+
+  if (asJson) {
+    console.log(
+      JSON.stringify(
+        artifacts !== undefined ? { ...compareResult, ...artifacts } : compareResult,
+        null,
+        2
+      )
+    );
+  } else {
+    printCompareResultHuman(compareResult, artifacts);
+  }
+
+  return compareResult.exitCode;
+}
+
 async function main(): Promise<void> {
   const [, , command, ...rest] = process.argv;
 
@@ -1500,6 +1786,11 @@ async function main(): Promise<void> {
 
   if (command === "fix") {
     process.exitCode = await runFixCommand(rest);
+    return;
+  }
+
+  if (command === "compare") {
+    process.exitCode = await runCompareCommand(rest);
     return;
   }
 

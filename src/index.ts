@@ -126,3 +126,28 @@ export {
 
 // Stage 6 read-only intent translation and grounded analysis explanations
 export * from "./llm/index.js";
+
+// Phase 5 hardware measurement comparison API
+export {
+  MEASUREMENT_COMPARE_ITEM_STATUSES,
+  MEASUREMENT_COMPARE_OVERALL_STATUSES,
+  MeasurementCompareInputError,
+  compareWithMeasurements,
+  formatMeasurementCompareMarkdown,
+  isMeasuredWaveformInput,
+  parseMeasuredMetricsJson,
+  parseMeasuredWaveformCsv,
+  type MeasuredInput,
+  type MeasuredMetricItem,
+  type MeasuredMetricsInput,
+  type MeasuredWaveformInput,
+  type MeasuredWaveformPoint,
+  type MeasurementCompareItemStatus,
+  type MeasurementCompareOptions,
+  type MeasurementCompareOverallStatus,
+  type MeasurementCompareResult,
+  type MeasurementCompareSummary,
+  type MeasurementInputMetadata,
+  type MetricCompareItemResult,
+  type WaveformCompareResult,
+} from "./analysis/measurement-compare.js";
