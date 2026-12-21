@@ -17,8 +17,8 @@ jobs:
         node-version: [20, 24]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm
@@ -34,3 +34,5 @@ jobs:
         run: node dist/cli.js doctor --json
       - name: Dry-run package
         run: npm pack --dry-run
+      - name: Run E03 clean-install smoke gate
+        run: npm run verify:e03
