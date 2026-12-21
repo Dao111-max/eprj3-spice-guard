@@ -1,6 +1,6 @@
 # Phase 5 · 性能优化（SolverPool / 受限 LRU 缓存 / CLI 智能默认并发）与 E03 干净安装实测证据
 
-> **文档结构说明**：本文件第 1 节记录 **Phase 5 Part A**（共享 `SolverPool`、会话级只读受限 LRU 网表缓存与 CLI 默认并发）的真实 WASM 实测基准数据；**第 2 节（npm 包瘦身与 E03 独立干净安装烟雾门禁）将在 Part B 合并阶段补充追加**。
+> **文档结构说明**：本文件第 1 节记录 **Phase 5 Part A**（共享 `SolverPool`、会话级只读受限 LRU 网表缓存与 CLI 默认并发）的真实 WASM 实测基准数据；第 2 节记录在集成提交 `8a5c6d2`（Part A+B+C+D 已合入）上实测的 **npm 包瘦身、`npm run verify:e03` 干净安装烟雾门禁与 Part D 10 基准 WASM 校验结果**。
 
 ---
 
@@ -68,6 +68,60 @@
 
 ---
 
-## 2. Part B · npm 包瘦身与 E03 独立干净安装烟雾门禁（待 Part B 合并后补充）
+## 2. 集成版 npm 包瘦身、E03 独立干净安装烟雾门禁与 10 基准 WASM 校验（`8a5c6d2` 实测）
 
-> 注：本节由后续合入阶段整合 Part B 的 `npm pack --dry-run` 前后明细与 `npm run verify:e03` 实测结果。
+### 2.1 `npm pack --dry-run` 分发包瘦身前后对比（真实实测）
+
+- **执行日期**：`2026-12-21` ｜ **运行环境**：Node.js `v24.21.0`（`win32/x64`）
+- **瘦身手段**：在 `package.json` 中收紧 `files` 白名单为 `["dist/*.js", "dist/*.d.ts", "assets/", "schemas/"]`（自动附带 `package.json`、`README.md`、`LICENSE`），保持源码构建 `tsup.config.ts` 的本地调试 sourcemap 与 `prepare-assets.mjs` 本地 `dist/` 资产复制不变，仅在 npm 分发 tarball 中剔除全部 4 个 `dist/*.map`、15 个重复 `dist/assets/**` 与 3 个重复 `dist/schemas/**`。
+
+| 阶段 / 提交 | 文件数 | 压缩包体积 (`packedBytes`) | 相对 `1c9d36f` | 解压体积 (`unpackedBytes`) | 相对 `1c9d36f` | 打包内容摘要 |
+|---|---:|---:|---:|---:|---:|---|
+| **Baseline（Phase 4 瘦身前）** `1c9d36f` | `48` | `1,037,687 B` (`1.04 MB`) | `基线` | `5,418,820 B` (`5.42 MB`) | `基线` | 含 4 个 `dist/*.map`、15 个重复 `dist/assets/**`、3 个重复 `dist/schemas/**` |
+| **Part B 独立瘦身验证** `840307f` | `26` | `398,482 B` (`398.5 kB`) | **`-61.6%`** | `1,887,277 B` (`1.89 MB`) | **`-65.2%`** | 仅保留 `dist/*.{js,d.ts}`、根目录 `assets/`、`schemas/`、`README.md`、`LICENSE`、`package.json` |
+| **Phase 5 集成基线（A+B+C+D 合入）** `8a5c6d2` | **`26`** (`-45.8%`) | **`429,722 B`** (`429.7 kB`) | **`-58.6%`** | **`2,023,327 B`** (`2.02 MB`) | **`-62.7%`** | 合入 `SolverPool`、中文决策工作台与 `compare` 后仍保持 `26` 文件（0 `.map`、0 重复 `dist/assets` 与 `dist/schemas`） |
+
+> 注：集成版 `8a5c6d2` 中 26 个入包文件逐项核对如下：`LICENSE`（`1,088 B`）、`README.md`（`37,689 B`）、`package.json`（`1,186 B`）、5 个编译入口与声明（`dist/cli.js`、`dist/index.js`、`dist/worker.js`、`dist/chunk-3HWSJMAJ.js`、`dist/index.d.ts`）、13 个模型资产（`assets/models/manifest.json` + 12 类宏模型）、2 个离线报告资产（`assets/report/styles.css`、`assets/report/workbench.js`）、3 个 JSON Schema（`sim-spec.v1`、`result.v1`、`fault-injection.v1`）。在 Part E 更新根目录 `README.md`（`37,689 B → 44,884 B`，`docs/*` 与 `CHANGELOG.md` 不入 npm 包）后，完整 A+B+C+D+E 树的 `npm pack --dry-run` 保持 **`26` 文件**、压缩包 **`432,236 B`**（`-58.3%` vs `1c9d36f`）、解压 **`2,030,522 B`**（`-62.5%` vs `1c9d36f`）。
+
+---
+
+### 2.2 集成版 `npm run verify:e03` 中文+空格隔离目录干净安装实测（`8a5c6d2`）
+
+- **执行命令**：`npm run verify:e03`（`node scripts/verify-pack-e03.mjs`）
+- **退出码**：**`0`** ｜ **脚本内耗时**：**`37.63 s`**（`37,630 ms`，外层 Stopwatch `38,240 ms`）
+- **隔离工作目录**：仓库根目录外临时路径 `SpiceGuard E03 干净测试-1797860191982-3108ce87`（同时含中文字符与空格），`installMode: "prefer-offline"`，安装结束后自动清理且仓库根目录 **0 个 `.tgz` 残留**。
+
+| 验证环节 | 实测结果（`8a5c6d2`） | 关键断言与跨模块协同观察 |
+|---|---|---|
+| **Tarball 结构与 bin 垫片** | `eprj3-spice-guard-0.1.0.tgz`（`26` 文件 / `429,722 B` / 解压 `2,023,327 B`） | 0 `.map`、0 `dist/assets`、0 `dist/schemas`、`dist/cli.js` 含 `#!/usr/bin/env node`、`node_modules/.bin/spice-guard.cmd` 存在 |
+| **CLI `--version` & `doctor --json`** | `0.1.0`；`ok=true`，`vOutAt5ms = 4.966426 V`（`75` pts） | 脱离源码仓库后 WASM Worker 正常启动与自检 |
+| **CLI `validate`（Case 1 & Case 3）** | Case 1 退出 `0`（`solverCalls=0`）；Case 3 退出 `2`（`solverCalls=0`, `UNMODELED_COMPONENT`） | 异常样本严格 0 求解拦截 |
+| **CLI `analyze --joint --pareto --mc-samples 16 --concurrency 2 --html --json`** | 退出 `1`（`status="fail"`, `completeness="complete"`），**`541` 次求解**，离线 HTML **`481,450 B`** | 较 Part B 独立运行（`546` 次 / `463,190 B`）同时体现 **Part A 缓存节省 5 次重复求解**与 **Part C 一页纸中文决策卡**，且含 `0` 条 `http(s)://` 外链 |
+| **CLI `fault --auto --max-faults 6 --concurrency 2 --json`** | 退出 `1`（`status="blindspot"`），`6` 项故障 / `5` 次求解，`readOnlyGuaranteed=true` | 隔离复制的 Case 1 工程只读无篡改 |
+| **外部 ESM SDK 全量加载与运行** | `dist/worker.js`（`75` pts）、`12` 类模型 + `manifest.json` 均解析自已安装 `node_modules/.../assets/models`、2 份报告资产（0 外链）、3 份 JSON Schema 解析通过；`analyzeProject` `68` 次求解（较无缓存 `73` 节省 5 次）、`runFaultInjection` `3` 故障/`4` 求解、`renderHtmlReport` **`419,339 B`**（`0` 外链） | 证明 `assets/` 与 `schemas/` 零回指源码仓库，单份安装目录完全自包含 |
+
+---
+
+### 2.3 Part D · 10 基准 WASM-only 本机校验与远端 CI 待触发状态（`8a5c6d2`）
+
+- **执行命令**：`node scripts/verify-native-ngspice.mjs --wasm-only`（调用编译后的 `dist/index.js`，退出码 **`0`**）
+- **本机 `doctor --json` 环境探针**：`Node v24.21.0`，`eecircuit-engine (ngspice WASM)` `vOutAt5ms=4.966426 V`（`75` pts, `23.49 ms`）；`lceda-pro 4.1.128.eafc08c8` 已连通（`HALF_OFFLINE`, 0 warnings）；`nativeNgspice.available = false`（本机 Windows 未安装原生 `ngspice` 二进制）。
+- **10/10 WASM 基准与 18/18 工程指标实测明细**（全部 `missingVars = 0`）：
+
+| # | 基准 ID | 分析类型 | WASM 采样点 | 缺失变量 | 工程指标校验 | WASM-only 结论 |
+|---:|---|---|---:|---:|---:|---|
+| 1 | `golden-rc-tran` | `.tran` | `522` | `0` | `0/0` | **PASS** |
+| 2 | `golden-rc-ac` | `.ac` | `81` | `0` | `0/0` | **PASS** |
+| 3 | `golden-divider-dc` | `.dc` | `1` | `0` | `0/0` | **PASS** |
+| 4 | `golden-divider-op` | `.op` | `1` | `0` | `0/0` | **PASS** |
+| 5 | `case1-555-breathing` | `.tran` | `2,017` | `0` | `5/5` | **PASS** |
+| 6 | `case2-active-filter-ac` | `.ac` | `401` | `0` | `2/2` | **PASS** |
+| 7 | `case2-tl431-tran` | `.tran` | `170` | `0` | `3/3` | **PASS** |
+| 8 | `stranger-01-multisheet-ldo-opamp` | `.op` | `1` | `0` | `2/2` | **PASS** |
+| 9 | `stranger-02-mosfet-zener-mixed-gnd` | `.tran` | `248` | `0` | `4/4` | **PASS** |
+| 10 | `stranger-03-dual-opamp-8pin` | `.ac` | `161` | `0` | `2/2` | **PASS** |
+
+- **远端 CI 与原生 `ngspice` 交叉校准状态（诚实边界）**：
+  - `.github/workflows/ci.yml`（Ubuntu/Windows × Node 20/24 四矩阵 + `npm run verify:e03`，Actions `@v6` Node 24 运行时）与 `.github/workflows/regression.yml`（Ubuntu 安装 `apt ngspice` 执行上述 10/10 基准 `--require-native` 双求解器交叉校准）均已在本地准备就绪；
+  - 遵循“本地提交先行、严禁擅自推送远端”原则，上述远端 CI 4/4 运行与 Ubuntu 原生 `ngspice` 10/10 交叉校准工件将在获得用户授权执行 `git push` 及触发 `regression.yml` 后完成远端留证。
+
