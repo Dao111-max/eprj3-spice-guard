@@ -57,6 +57,14 @@ export {
 } from "./pareto-charts.js";
 
 export {
+  hasFaultInjectionContent,
+  renderFaultHtmlSection,
+  renderFaultStandaloneHtml,
+  renderFaultSummarySvg,
+  type RenderFaultStandaloneHtmlOptions,
+} from "./fault-charts.js";
+
+export {
   buildReportPayload,
   renderHtmlReport,
   type CompactSweepStats,

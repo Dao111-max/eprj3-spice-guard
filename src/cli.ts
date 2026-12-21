@@ -15,11 +15,15 @@ import {
   isLlmProviderName,
   isParetoObjective,
   probeEdaClient,
+  probeNativeNgspice,
+  runFaultInjection,
   validateProject,
   type AnalysisResult,
   type Diagnostic,
   type EdaDoctorStatus,
+  type FaultInjectionReport,
   type FixProjectResult,
+  type NativeNgspiceDoctorStatus,
   type ParetoObjective,
   type ParetoOptimizationResult,
   type SpiceSimulationResult,
@@ -56,6 +60,7 @@ Usage:
   spice-guard spec <eprj3> --prompt <text> [--provider <id|auto|offline>] [--model <name>] [--base-url <url>] [--strict-online] [--out <sim-spec.json>] [--json]
   spice-guard explain <result.json> [--provider <id|auto|offline>] [--model <name>] [--base-url <url>] [--strict-online] [--out <file.md>] [--json]
   spice-guard analyze <eprj3> --spec <json> [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--joint] [--no-joint] [--joint-budget <n>] [--propose-fixes] [--pareto] [--objective <balanced|min-cost|max-margin|min-changes>] [--pareto-budget <n>] [--concurrency <n>] [--timeout <ms>] [--explain] [--provider <id|auto|offline>]
+  spice-guard fault <eprj3> --spec <json> [--auto] [--no-auto] [--max-faults <n>] [--out <dir>] [--html <file>] [--concurrency <n>] [--timeout <ms>] [--json]
   spice-guard fix <eprj3> --spec <json> [--out-project <copy>] [--confirm|--yes] [--verify] [--out <dir>] [--html <file>] [--json] [--mc-samples <n>] [--pareto] [--objective <balanced|min-cost|max-margin|min-changes>] [--pareto-budget <n>] [--concurrency <n>] [--strict-part-match] [--skip-reconcile] [--headless] [--timeout <ms>]
   spice-guard --help | -h
   spice-guard --version | -v`);
@@ -752,6 +757,209 @@ async function runAnalyzeCommand(args: string[]): Promise<number> {
   return result.exitCode;
 }
 
+function printFaultReportHuman(report: FaultInjectionReport): void {
+  const badge =
+    report.status === "pass"
+      ? "[PASS]"
+      : report.status === "blindspot"
+        ? "[BLINDSPOT]"
+        : report.status === "invalid"
+          ? "[INVALID]"
+          : "[INCOMPLETE]";
+  const rateStr =
+    report.detectionRate !== null ? `${(report.detectionRate * 100).toFixed(1)}%` : "n/a";
+
+  console.log(
+    `${badge} Fault Injection (${report.status}) | project=${report.projectPath}${
+      report.specPath ? ` | spec=${report.specPath}` : ""
+    } | exitCode=${report.exitCode} | solverCalls=${report.solverCalls}`
+  );
+  console.log(
+    `  Summary: total=${report.totalFaults}, detected=${report.detectedCount}, escaped=${report.escapedCount}, blockedPreflight=${report.blockedPreflightCount}, solverError=${report.solverErrorCount}, detectionRate=${rateStr}, readOnly=${String(
+      report.readOnlyGuaranteed
+    )}`
+  );
+
+  if (report.blindspotWarnings.length > 0) {
+    console.log(`  Blindspot Warnings (${report.blindspotWarnings.length}):`);
+    for (const warning of report.blindspotWarnings) {
+      console.log(`    ! ${warning}`);
+    }
+  }
+
+  for (const c of report.cases) {
+    const triggered =
+      c.triggeredLimitIds.length > 0 ? ` | triggered=[${c.triggeredLimitIds.join(", ")}]` : "";
+    console.log(
+      `  [${c.outcome.toUpperCase()}] ${c.faultId} (${c.category}, ${c.targetRef}, ${c.severity}): ${c.description}${triggered}`
+    );
+  }
+
+  if (report.outDir !== undefined) {
+    console.log(`  Output Bundle: ${report.outDir}`);
+  }
+  if (report.htmlReportPath !== undefined) {
+    console.log(`  HTML Report: ${report.htmlReportPath}`);
+  }
+  if (report.diagnostics.length > 0) {
+    console.log("Diagnostics:");
+    for (const diag of report.diagnostics) {
+      console.log(formatDiagnosticLine(diag));
+      if (diag.suggestion !== undefined) {
+        console.log(`    Suggestion: ${diag.suggestion}`);
+      }
+    }
+  }
+}
+
+async function runFaultCommand(args: string[]): Promise<number> {
+  const usageHint =
+    "Usage: spice-guard fault <eprj3> --spec <json> [--auto] [--no-auto] [--max-faults <n>] [--out <dir>] [--html <file>] [--concurrency <n>] [--timeout <ms>] [--json]";
+
+  let asJson = false;
+  let specPath: string | undefined;
+  let autoFlag = false;
+  let noAutoFlag = false;
+  let maxFaults: number | undefined;
+  let outDir: string | undefined;
+  let htmlPath: string | undefined;
+  let concurrency: number | undefined;
+  let timeoutMs: number | undefined;
+  let projectPath: string | undefined;
+  let usageError: string | undefined;
+
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
+    if (token === undefined) continue;
+    if (token === "--json") {
+      asJson = true;
+    } else if (token === "--auto") {
+      autoFlag = true;
+    } else if (token === "--no-auto") {
+      noAutoFlag = true;
+    } else if (token === "--spec") {
+      const next = args[++i];
+      if (!next || next.startsWith("-")) {
+        usageError = "Missing <json> path after --spec.";
+      } else {
+        specPath = next;
+      }
+    } else if (token === "--max-faults") {
+      const next = args[++i];
+      const parsed = next !== undefined ? Number(next) : Number.NaN;
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        usageError = `Invalid --max-faults value (expected positive integer >= 1): ${
+          next ?? "(missing)"
+        }`;
+      } else {
+        maxFaults = parsed;
+      }
+    } else if (token === "--out") {
+      const next = args[++i];
+      if (!next || next.startsWith("-")) {
+        usageError = "Missing <dir> path after --out.";
+      } else {
+        outDir = next;
+      }
+    } else if (token === "--html") {
+      const next = args[++i];
+      if (!next || next.startsWith("-")) {
+        usageError = "Missing <file> path after --html.";
+      } else {
+        htmlPath = next;
+      }
+    } else if (token === "--concurrency") {
+      const next = args[++i];
+      const parsed = next !== undefined ? Number(next) : Number.NaN;
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        usageError = `Invalid --concurrency value (expected positive integer >= 1): ${
+          next ?? "(missing)"
+        }`;
+      } else {
+        concurrency = parsed;
+      }
+    } else if (token === "--timeout") {
+      const next = args[++i];
+      const parsed = next !== undefined ? Number(next) : Number.NaN;
+      if (!Number.isFinite(parsed) || parsed <= 0) {
+        usageError = `Invalid --timeout value (expected finite number > 0): ${
+          next ?? "(missing)"
+        }`;
+      } else {
+        timeoutMs = parsed;
+      }
+    } else if (token.startsWith("-")) {
+      usageError = `Unknown option: ${token}`;
+    } else if (!projectPath) {
+      projectPath = token;
+    } else {
+      usageError = `Unexpected argument: ${token}`;
+    }
+  }
+
+  if (!usageError && autoFlag && noAutoFlag) {
+    usageError = "Cannot combine --auto and --no-auto.";
+  }
+
+  if (!usageError && !projectPath) {
+    usageError = `Missing <eprj3>. ${usageHint}`;
+  }
+
+  if (usageError) {
+    const diag = createDiagnostic({
+      code: "INVALID_SPEC_SCHEMA",
+      severity: "error",
+      stage: "spec",
+      message: usageError,
+      suggestion: usageHint,
+    });
+    const errorReport: FaultInjectionReport = {
+      schemaVersion: 1,
+      ok: false,
+      status: "invalid",
+      exitCode: 2,
+      solverCalls: 0,
+      projectPath: projectPath || "(missing)",
+      ...(specPath !== undefined ? { specPath } : {}),
+      autoGenerated: !noAutoFlag,
+      totalFaults: 0,
+      detectedCount: 0,
+      escapedCount: 0,
+      solverErrorCount: 0,
+      blockedPreflightCount: 0,
+      detectionRate: null,
+      blindspotWarnings: [],
+      cases: [],
+      diagnostics: [diag],
+      readOnlyGuaranteed: true,
+    };
+    if (asJson) {
+      console.log(JSON.stringify(errorReport, null, 2));
+    } else {
+      console.error(`[INVALID] ${usageError}`);
+    }
+    return 2;
+  }
+
+  const report = await runFaultInjection(projectPath!, {
+    ...(specPath !== undefined ? { specPath } : {}),
+    ...(autoFlag ? { auto: true } : noAutoFlag ? { auto: false } : {}),
+    ...(maxFaults !== undefined ? { maxFaults } : {}),
+    ...(outDir !== undefined ? { outDir } : {}),
+    ...(htmlPath !== undefined ? { htmlPath } : {}),
+    ...(concurrency !== undefined ? { concurrency } : {}),
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+  });
+
+  if (asJson) {
+    console.log(JSON.stringify(report, null, 2));
+  } else {
+    printFaultReportHuman(report);
+  }
+
+  return report.exitCode;
+}
+
 function printFixResultHuman(result: FixProjectResult): void {
   const badge =
     result.status === "pass"
@@ -1099,6 +1307,16 @@ async function runDoctor(args: string[]): Promise<number> {
       };
     }
 
+    let nativeNgspice: NativeNgspiceDoctorStatus;
+    try {
+      nativeNgspice = await probeNativeNgspice();
+    } catch (err) {
+      nativeNgspice = {
+        available: false,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+
     const payload = {
       ok: true,
       nodeVersion: process.version,
@@ -1110,6 +1328,7 @@ async function runDoctor(args: string[]): Promise<number> {
         durationMs: result.durationMs,
       },
       eda,
+      nativeNgspice,
     };
 
     if (asJson) {
@@ -1127,6 +1346,15 @@ async function runDoctor(args: string[]): Promise<number> {
       } else {
         console.log(
           `[INFO] Optional EDA CLI not available (${eda.error ?? "offline mode ready — WASM simulation & HTML reports work without desktop client"})`
+        );
+      }
+      if (nativeNgspice.available) {
+        console.log(
+          `[OK] Native ngspice (${nativeNgspice.version ?? "unknown"}) | executable=${nativeNgspice.executable ?? "ngspice"} | source=${nativeNgspice.source ?? "path"}`
+        );
+      } else {
+        console.log(
+          `[INFO] Optional native ngspice not available (${nativeNgspice.error ?? "WASM ngspice remains the primary offline solver"})`
         );
       }
     }
@@ -1261,6 +1489,11 @@ async function main(): Promise<void> {
 
   if (command === "analyze") {
     process.exitCode = await runAnalyzeCommand(rest);
+    return;
+  }
+
+  if (command === "fault") {
+    process.exitCode = await runFaultCommand(rest);
     return;
   }
 

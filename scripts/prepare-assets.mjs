@@ -56,7 +56,11 @@ for (const reportFile of requiredReportAssets) {
   }
 }
 
-const requiredSchemas = ["sim-spec.v1.schema.json", "result.v1.schema.json"];
+const requiredSchemas = [
+  "sim-spec.v1.schema.json",
+  "result.v1.schema.json",
+  "fault-injection.v1.schema.json",
+];
 for (const schemaFile of requiredSchemas) {
   const target = path.join(schemasDestDir, schemaFile);
   if (!existsSync(target)) {

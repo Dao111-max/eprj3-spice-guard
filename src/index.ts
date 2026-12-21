@@ -26,6 +26,20 @@ export {
   createWasmSpiceSolver,
   type WasmSpiceSolverOptions,
 } from "./spice/wasm-solver.js";
+export {
+  NativeNgspiceSolver,
+  compareSimulationResults,
+  createNativeNgspiceSolver,
+  parseNgspiceRawFile,
+  probeNativeNgspice,
+  type CompareSimulationOptions,
+  type NativeNgspiceDoctorStatus,
+  type NativeNgspiceSolverOptions,
+  type ParseNgspiceRawFileMeta,
+  type ProbeNativeNgspiceOptions,
+  type SimulationComparisonSummary,
+  type SimulationComparisonVariable,
+} from "./spice/native-solver.js";
 
 // Stage 1 core domain contracts, diagnostics, CircuitIR, SimSpec, and ValidationReport
 export * from "./core/index.js";
@@ -75,6 +89,11 @@ export {
   type ParetoRunnerParams,
   type PlanCompileOverrides,
 } from "./app/pareto-runner.js";
+export {
+  mutateCircuitIrForPreflightGuard,
+  runFaultInjection,
+  type RunFaultInjectionOptions,
+} from "./app/fault-runner.js";
 
 // Stage 5 offline single-file HTML report workbench & waveform utilities
 export * from "./render/index.js";

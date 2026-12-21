@@ -8,6 +8,7 @@ import type {
   ChangeSet,
   ChangeSetEntry,
   Diagnostic,
+  FaultInjectionReport,
   FixProposal,
   FormatValidateSummary,
   JointAnalysisResult,
@@ -34,12 +35,14 @@ import {
 } from "./charts.js";
 import { hasJointAnalysisContent, renderJointAnalysisSection } from "./joint-charts.js";
 import { hasParetoContent, renderParetoSection } from "./pareto-charts.js";
+import { hasFaultInjectionContent, renderFaultHtmlSection } from "./fault-charts.js";
 
 export interface RenderHtmlReportOptions {
   readonly title?: string;
   readonly comparison?: ReportFixComparison;
   readonly componentMetaByRef?: Readonly<Record<string, ReportComponentMeta>>;
   readonly extraNetlists?: readonly ReproducibleNetlist[];
+  readonly faultInjection?: FaultInjectionReport;
 }
 
 export interface CompactSweepStats {
@@ -95,6 +98,7 @@ export interface ReportPayload {
   readonly sensitivity: readonly SensitivityRanking[];
   readonly jointAnalysis?: JointAnalysisResult;
   readonly fixProposal?: FixProposal;
+  readonly faultInjection?: FaultInjectionReport;
   readonly manifest?: RunManifest;
   readonly diagnostics: readonly Diagnostic[];
   readonly missingModelTemplates: readonly MissingModelTemplate[];
@@ -300,6 +304,9 @@ export function buildReportPayload(
     sensitivity: result.sensitivity,
     ...(result.jointAnalysis !== undefined ? { jointAnalysis: result.jointAnalysis } : {}),
     ...(result.fixProposal !== undefined ? { fixProposal: result.fixProposal } : {}),
+    ...((options.faultInjection ?? result.faultInjection) !== undefined
+      ? { faultInjection: options.faultInjection ?? result.faultInjection }
+      : {}),
     ...(result.manifest !== undefined ? { manifest: result.manifest } : {}),
     diagnostics: combinedDiagnostics,
     missingModelTemplates: result.missingModelTemplates,
@@ -990,9 +997,11 @@ export function renderHtmlReport(
   const cmp = payload.comparison;
   const hasJoint = hasJointAnalysisContent(payload.jointAnalysis);
   const hasPareto = hasParetoContent(payload.fixProposal?.pareto);
+  const hasFault = hasFaultInjectionContent(payload.faultInjection);
   let nextSectionNumber = 5;
   const jointSectionNumber = hasJoint ? nextSectionNumber++ : undefined;
   const paretoSectionNumber = hasPareto ? nextSectionNumber++ : undefined;
+  const faultSectionNumber = hasFault ? nextSectionNumber++ : undefined;
   const artifactsSectionNumber = nextSectionNumber;
   const jointNavLink =
     jointSectionNumber !== undefined
@@ -1001,6 +1010,10 @@ export function renderHtmlReport(
   const paretoNavLink =
     paretoSectionNumber !== undefined
       ? `\n      <a href="#pareto">${paretoSectionNumber}. 多目标 Pareto 权衡</a>`
+      : "";
+  const faultNavLink =
+    faultSectionNumber !== undefined
+      ? `\n      <a href="#fmea">${faultSectionNumber}. 故障注入 FMEA</a>`
       : "";
   const headerHtml = `<header class="sg-header">
     <div class="sg-header-top">
@@ -1024,7 +1037,7 @@ export function renderHtmlReport(
       <a href="#overview">1. Overview</a>
       <a href="#waveforms">2. Waveforms</a>
       <a href="#montecarlo">3. Monte Carlo</a>
-      <a href="#sensitivity">4. Sensitivity</a>${jointNavLink}${paretoNavLink}
+      <a href="#sensitivity">4. Sensitivity</a>${jointNavLink}${paretoNavLink}${faultNavLink}
       <a href="#artifacts">${artifactsSectionNumber}. ChangeSet & .cir</a>
     </nav>
   </header>`;
@@ -1034,12 +1047,16 @@ export function renderHtmlReport(
     hasPareto && paretoSectionNumber !== undefined
       ? `\n    ${renderParetoSection(payload.fixProposal!.pareto!, paretoSectionNumber, payload.componentMetaByRef)}`
       : "";
+  const faultSectionHtml =
+    hasFault && faultSectionNumber !== undefined
+      ? `\n    ${renderFaultHtmlSection(payload.faultInjection!, faultSectionNumber)}`
+      : "";
   const bodyHtml = `<main class="sg-page">
     ${headerHtml}
     ${renderOverviewSection(payload)}
     ${renderWaveformSection(payload)}
     ${renderMonteCarloSection(payload)}
-    ${renderSensitivitySection(payload)}${jointSectionHtml}${paretoSectionHtml}
+    ${renderSensitivitySection(payload)}${jointSectionHtml}${paretoSectionHtml}${faultSectionHtml}
     ${renderArtifactsSection(payload, artifactsSectionNumber)}
     <footer class="sg-footer">Generated offline by SpiceGuard (${escapeHtml(payload.generatedAt)}) · Zero external network dependencies</footer>
   </main>`;

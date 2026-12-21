@@ -203,3 +203,28 @@ export {
   type ParetoTc1UpgradeSource,
   type ParetoValueOnlyDiagnosis,
 } from "./pareto.js";
+
+export {
+  FAULT_CATEGORIES,
+  FAULT_OUTCOMES,
+  FAULT_PREFLIGHT_MUTATIONS,
+  FAULT_REPORT_STATUSES,
+  FAULT_SEVERITIES,
+  isFaultCategory,
+  isFaultOutcome,
+  isFaultPreflightMutation,
+  isFaultReportStatus,
+  isFaultSeverity,
+  validateFaultCaseSpecs,
+  type FaultCaseResult,
+  type FaultCaseSpec,
+  type FaultCaseSpecValidationResult,
+  type FaultCategory,
+  type FaultInjectionReport,
+  type FaultMetricDelta,
+  type FaultOutcome,
+  type FaultPreflightMutation,
+  type FaultReportExitCode,
+  type FaultReportStatus,
+  type FaultSeverity,
+} from "./fault-injection.js";

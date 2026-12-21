@@ -102,3 +102,23 @@ export {
   type JointWorstCaseSearchOptions,
   type ResolvedJointHeatmapAxis,
 } from "./joint-search.js";
+
+export {
+  DEFAULT_DRIFT_FACTOR,
+  DEFAULT_LOAD_FAULT_RATIO,
+  DEFAULT_MAX_AUTO_FAULTS,
+  DEFAULT_OPEN_CAPACITANCE_F,
+  DEFAULT_OPEN_RESISTANCE_OHM,
+  DEFAULT_SHORT_RESISTANCE_OHM,
+  DEFAULT_SUPPLY_OVER_SCALE,
+  DEFAULT_SUPPLY_UNDER_SCALE,
+  buildBlindspotRecommendation,
+  evaluateFaultOutcome,
+  generateAutoFaultCases,
+  resolveDefaultFaultSeverity,
+  resolveFaultDescription,
+  resolveFaultTargetRef,
+  summarizeFaultInjectionReport,
+  type AutoFaultGenerationOptions,
+  type SummarizeFaultReportInput,
+} from "./fault-injection.js";

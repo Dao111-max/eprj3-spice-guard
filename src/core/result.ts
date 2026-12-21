@@ -5,6 +5,7 @@ import type {
   ProvenanceSource,
 } from "./circuit-ir.js";
 import type { Diagnostic, SourceLocation } from "./diagnostic.js";
+import type { FaultInjectionReport } from "./fault-injection.js";
 import type { JointAnalysisResult } from "./joint-analysis.js";
 import type { ParetoOptimizationResult } from "./pareto.js";
 import type { LimitMetric } from "./sim-spec.js";
@@ -542,6 +543,7 @@ export interface AnalysisResult {
   readonly sensitivity: readonly SensitivityRanking[];
   readonly jointAnalysis?: JointAnalysisResult;
   readonly fixProposal?: FixProposal;
+  readonly faultInjection?: FaultInjectionReport;
   readonly waveforms?: readonly ProbeWaveformBundle[];
   readonly reproducibleNetlists?: readonly ReproducibleNetlist[];
   readonly componentMetaByRef?: Readonly<Record<string, ReportComponentMeta>>;
