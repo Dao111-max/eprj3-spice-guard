@@ -95,10 +95,10 @@ Phase 5 Part A 引入共享 `SolverPool` 与会话级 `Float64Array` 受限 LRU 
 
 ## 6. 远端 CI、原生 `ngspice` 交叉校准与硬件实测状态（诚实边界）
 
-| 验证项 | 本地验证状态（`2026-12-21`） | 远端 / 实验室待完成项 |
+| 验证项 | 本地验证状态（`2026-12-21`） | 远端 CI / 实验室验证状态（`2026-12-22`） |
 |---|---|---|
-| **主 CI 四矩阵**（`.github/workflows/ci.yml`） | 已升级至 `actions/checkout@v6` + `actions/setup-node@v6`（Node 24 运行时）并集成 `npm run verify:e03`；本机 `typecheck` + `build` + `280/280` 测试 + `doctor` + `pack` + `verify:e03` 全部退出 `0` | 待用户授权执行 `git push` 后触发 GitHub Actions Ubuntu/Windows × Node 20/24 四矩阵远端验证 |
-| **10 基准原生 `ngspice` 交叉校准**（`.github/workflows/regression.yml`） | 本机 Windows 无原生 `ngspice`；已通过 `node scripts/verify-native-ngspice.mjs --wasm-only` 验证全部 **10/10 WASM 基准、0 缺失变量、18/18 工程指标通过**（退出码 `0`） | 待用户授权推送后手动触发（或等待每周定时）`regression.yml` 在 Ubuntu 上安装 `apt ngspice` 执行 `--require-native` 10/10 双求解器校准并归档工件 |
+| **主 CI 四矩阵**（`.github/workflows/ci.yml`） | 已升级至 `actions/checkout@v6` + `actions/setup-node@v6`（Node 24 运行时）并集成 `npm run verify:e03`；本机 `typecheck` + `build` + `280/280` 测试 + `doctor` + `pack` + `verify:e03` 全部退出 `0` | ✅ **已远端验证 4/4 全绿（0 弃用告警）**：Run `#51036017430`（`bafbf4d`），`windows-latest`/`ubuntu-latest` × Node `20`/`24` 全部通过含 `verify:e03` |
+| **10 基准原生 `ngspice` 交叉校准**（`.github/workflows/regression.yml`） | 本机 Windows 无原生 `ngspice`；已通过 `node scripts/verify-native-ngspice.mjs --wasm-only` 验证全部 **10/10 WASM 基准、0 缺失变量、18/18 工程指标通过**（退出码 `0`） | ✅ **已远端验证 10/10 PASS**：Run `#51036020330`（Ubuntu + `ngspice-45.2` + Node `v24.24.0`，`25 s`），18/18 工程指标最大相对误差 `1.329e-11`，已归档至 [native-ngspice-cross-calibration.md](evidence/native-ngspice-cross-calibration.md) / [JSON](evidence/native-ngspice-cross-calibration.json) |
 | **实验室硬件实测对标**（`spice-guard compare`） | 已交付对标引擎、CLI 与[硬件实测对标规范](hardware-validation.md)（测试仅使用显式标记 `syntheticFixture: true` 的合成夹具，零伪造硬件读数） | 待在实验室完成 Case 1 / Case 2 样板实测后，按规范导出 JSON / CSV 并运行 `spice-guard compare` 归档真实数据 |
 | **L01 多模型真实厂商矩阵** | 离线基线与模拟协议回归通过（见 [t6-llm-matrix.md](evidence/t6-llm-matrix.md)） | 待授权 API Key 后执行 `node scripts/verify-llm-matrix.mjs --online --write-evidence` |
 

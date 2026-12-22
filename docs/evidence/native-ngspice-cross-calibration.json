@@ -1,0 +1,1022 @@
+{
+  "schemaVersion": 1,
+  "ciProvenance": {
+    "workflow": ".github/workflows/regression.yml",
+    "runId": 51036020330,
+    "jobId": 157571912824,
+    "commit": "bafbf4db69f2aa815a41e8335cb4f73f3e32bd4f",
+    "runnerOs": "ubuntu-latest",
+    "mainCiRunId": 51036017430
+  },
+  "status": "passed",
+  "ok": true,
+  "executedAt": "2026-12-22T10:38:04.553Z",
+  "environment": {
+    "nodeVersion": "v24.24.0",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "sdkSource": "dist/index.js",
+  "nativeNgspice": {
+    "available": true,
+    "executable": "/usr/bin/ngspice",
+    "version": "ngspice-45.2",
+    "source": "path"
+  },
+  "wasmInitInfo": "Warning: can't find the initialization file spinit.\n\n******\n** ngspice-45.2 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2025, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Sat Oct 24 23:49:49 UTC 2026\n******\n",
+  "summary": {
+    "total": 10,
+    "passed": 10,
+    "failed": 0
+  },
+  "benchmarks": [
+    {
+      "id": "golden-rc-tran",
+      "label": "Golden RC Step Transient (.tran)",
+      "analysis": "tran",
+      "passed": true,
+      "wasm": {
+        "numVariables": 4,
+        "numPoints": 522,
+        "durationMs": 25.26
+      },
+      "native": {
+        "numVariables": 4,
+        "numPoints": 522,
+        "durationMs": 19.99
+      },
+      "comparison": {
+        "passed": true,
+        "analysis": "tran",
+        "dataType": "real",
+        "absTolerance": 0.005,
+        "relTolerance": 0.01,
+        "axisName": "time",
+        "overlapRange": [
+          1e-8,
+          0.005
+        ],
+        "comparedCount": 2,
+        "failedCount": 0,
+        "maxAbsError": 2.3092638912203256e-14,
+        "maxRelError": 4.678515172781139e-15,
+        "variables": [
+          {
+            "name": "v(in)",
+            "type": "voltage",
+            "pointCount": 522,
+            "maxAbsError": 6.661338147750939e-16,
+            "maxRelError": 5.942279857156786e-16,
+            "rmsError": 3.6641734124106035e-17,
+            "worstAxisValue": 2.2420142800000005e-7,
+            "passed": true
+          },
+          {
+            "name": "v(out)",
+            "type": "voltage",
+            "pointCount": 522,
+            "maxAbsError": 2.3092638912203256e-14,
+            "maxRelError": 4.678515172781139e-15,
+            "rmsError": 7.75860523862758e-15,
+            "worstAxisValue": 0.004357065688170487,
+            "passed": true
+          }
+        ],
+        "missingVariables": []
+      }
+    },
+    {
+      "id": "golden-rc-ac",
+      "label": "Golden RC Low-Pass AC (.ac)",
+      "analysis": "ac",
+      "passed": true,
+      "wasm": {
+        "numVariables": 4,
+        "numPoints": 81,
+        "durationMs": 5.24
+      },
+      "native": {
+        "numVariables": 4,
+        "numPoints": 81,
+        "durationMs": 14.16
+      },
+      "comparison": {
+        "passed": true,
+        "analysis": "ac",
+        "dataType": "complex",
+        "absTolerance": 0.0001,
+        "relTolerance": 0.001,
+        "axisName": "frequency",
+        "overlapRange": [
+          10,
+          99999.99999999932
+        ],
+        "comparedCount": 2,
+        "failedCount": 0,
+        "maxAbsError": 4.335559509131368e-16,
+        "maxRelError": 2.1173449190083187e-15,
+        "variables": [
+          {
+            "name": "v(in)",
+            "type": "voltage",
+            "pointCount": 81,
+            "maxAbsError": 0,
+            "maxRelError": 0,
+            "rmsError": 0,
+            "worstAxisValue": 10,
+            "passed": true
+          },
+          {
+            "name": "v(out)",
+            "type": "voltage",
+            "pointCount": 81,
+            "maxAbsError": 4.335559509131368e-16,
+            "maxRelError": 2.1173449190083187e-15,
+            "rmsError": 8.714504588612419e-17,
+            "worstAxisValue": 446.68359215096194,
+            "passed": true
+          }
+        ],
+        "missingVariables": []
+      }
+    },
+    {
+      "id": "golden-divider-dc",
+      "label": "Golden Voltage Divider (.dc)",
+      "analysis": "dc",
+      "passed": true,
+      "wasm": {
+        "numVariables": 4,
+        "numPoints": 1,
+        "durationMs": 1.81
+      },
+      "native": {
+        "numVariables": 4,
+        "numPoints": 1,
+        "durationMs": 13.3
+      },
+      "comparison": {
+        "passed": true,
+        "analysis": "dc",
+        "dataType": "real",
+        "absTolerance": 0.000001,
+        "relTolerance": 0.00001,
+        "comparedCount": 3,
+        "failedCount": 0,
+        "maxAbsError": 0,
+        "maxRelError": 0,
+        "variables": [
+          {
+            "name": "v(in)",
+            "type": "voltage",
+            "pointCount": 1,
+            "maxAbsError": 0,
+            "maxRelError": 0,
+            "rmsError": 0,
+            "passed": true
+          },
+          {
+            "name": "v(out)",
+            "type": "voltage",
+            "pointCount": 1,
+            "maxAbsError": 0,
+            "maxRelError": 0,
+            "rmsError": 0,
+            "passed": true
+          },
+          {
+            "name": "i(v1)",
+            "type": "current",
+            "pointCount": 1,
+            "maxAbsError": 0,
+            "maxRelError": 0,
+            "rmsError": 0,
+            "passed": true
+          }
+        ],
+        "missingVariables": []
+      }
+    },
+    {
+      "id": "golden-divider-op",
+      "label": "Golden Voltage Divider (.op)",
+      "analysis": "op",
+      "passed": true,
+      "wasm": {
+        "numVariables": 3,
+        "numPoints": 1,
+        "durationMs": 1.36
+      },
+      "native": {
+        "numVariables": 3,
+        "numPoints": 1,
+        "durationMs": 12.47
+      },
+      "comparison": {
+        "passed": true,
+        "analysis": "op",
+        "dataType": "real",
+        "absTolerance": 0.000001,
+        "relTolerance": 0.00001,
+        "comparedCount": 3,
+        "failedCount": 0,
+        "maxAbsError": 0,
+        "maxRelError": 0,
+        "variables": [
+          {
+            "name": "v(in)",
+            "type": "voltage",
+            "pointCount": 1,
+            "maxAbsError": 0,
+            "maxRelError": 0,
+            "rmsError": 0,
+            "passed": true
+          },
+          {
+            "name": "v(out)",
+            "type": "voltage",
+            "pointCount": 1,
+            "maxAbsError": 0,
+            "maxRelError": 0,
+            "rmsError": 0,
+            "passed": true
+          },
+          {
+            "name": "i(v1)",
+            "type": "current",
+            "pointCount": 1,
+            "maxAbsError": 0,
+            "maxRelError": 0,
+            "rmsError": 0,
+            "passed": true
+          }
+        ],
+        "missingVariables": []
+      }
+    },
+    {
+      "id": "case1-555-breathing",
+      "label": "Case 1 - 555 Breathing LED Nominal (.tran)",
+      "analysis": "tran",
+      "passed": true,
+      "wasm": {
+        "numVariables": 38,
+        "numPoints": 2017,
+        "durationMs": 161.03
+      },
+      "native": {
+        "numVariables": 38,
+        "numPoints": 2017,
+        "durationMs": 67.19
+      },
+      "comparison": {
+        "passed": true,
+        "analysis": "tran",
+        "dataType": "real",
+        "absTolerance": 0.001,
+        "relTolerance": 0.01,
+        "axisName": "time",
+        "overlapRange": [
+          0.0001,
+          20
+        ],
+        "comparedCount": 3,
+        "failedCount": 0,
+        "maxAbsError": 1.3322676295501878e-15,
+        "maxRelError": 5.409142940448853e-16,
+        "variables": [
+          {
+            "name": "v(vbat)",
+            "type": "voltage",
+            "pointCount": 2017,
+            "maxAbsError": 0,
+            "maxRelError": 0,
+            "rmsError": 0,
+            "worstAxisValue": 0.0001,
+            "passed": true
+          },
+          {
+            "name": "v(vdd_sw)",
+            "type": "voltage",
+            "pointCount": 2017,
+            "maxAbsError": 1.3322676295501878e-15,
+            "maxRelError": 3.6007325790669394e-16,
+            "rmsError": 3.5487483494679577e-16,
+            "worstAxisValue": 0.6316206451905484,
+            "passed": true
+          },
+          {
+            "name": "v(cont_555)",
+            "type": "voltage",
+            "pointCount": 2017,
+            "maxAbsError": 1.3322676295501878e-15,
+            "maxRelError": 5.409142940448853e-16,
+            "rmsError": 3.5418535530784744e-16,
+            "worstAxisValue": 0.00039184155804089277,
+            "passed": true
+          }
+        ],
+        "missingVariables": []
+      },
+      "diagnosticWaveformComparison": {
+        "passed": true,
+        "analysis": "tran",
+        "dataType": "real",
+        "absTolerance": 0.001,
+        "relTolerance": 0.01,
+        "axisName": "time",
+        "overlapRange": [
+          0.0001,
+          20
+        ],
+        "comparedCount": 3,
+        "failedCount": 0,
+        "maxAbsError": 1.3145040611561853e-12,
+        "maxRelError": 6.567335650992101e-10,
+        "variables": [
+          {
+            "name": "v(out_555)",
+            "type": "voltage",
+            "pointCount": 2017,
+            "maxAbsError": 1.3145040611561853e-12,
+            "maxRelError": 6.567335650992101e-10,
+            "rmsError": 6.384838956587803e-14,
+            "worstAxisValue": 19.351620645190778,
+            "passed": true
+          },
+          {
+            "name": "v(v_ramp)",
+            "type": "voltage",
+            "pointCount": 2017,
+            "maxAbsError": 5.1958437552457326e-14,
+            "maxRelError": 3.3908565198642235e-14,
+            "rmsError": 2.4538969998358647e-14,
+            "worstAxisValue": 17.411620645190474,
+            "passed": true
+          },
+          {
+            "name": "i(@d_led3[id])",
+            "type": "current",
+            "pointCount": 2017,
+            "maxAbsError": 4.5814047000547475e-15,
+            "maxRelError": 1.5984363507110192e-12,
+            "rmsError": 1.008513704689773e-15,
+            "worstAxisValue": 11.661620645190345,
+            "passed": true
+          }
+        ],
+        "missingVariables": []
+      },
+      "metricComparisons": [
+        {
+          "id": "breathing-period",
+          "probe": "v(OUT_555)",
+          "metric": "period",
+          "unit": "s",
+          "wasmValue": 3.0749999998842616,
+          "nativeValue": 3.0749999998842625,
+          "absError": 8.881784197001252e-16,
+          "relError": 2.8883851048245688e-16,
+          "absTolerance": 0.001,
+          "relTolerance": 0.02,
+          "passed": true
+        },
+        {
+          "id": "breathing-duty",
+          "probe": "v(OUT_555)",
+          "metric": "duty-cycle",
+          "unit": "ratio",
+          "wasmValue": 0.5154458765734167,
+          "nativeValue": 0.5154458765734158,
+          "absError": 8.881784197001252e-16,
+          "relError": 1.7231264426918333e-15,
+          "absTolerance": 0.001,
+          "relTolerance": 0.02,
+          "passed": true
+        },
+        {
+          "id": "ramp-peak-to-peak",
+          "probe": "v(V_RAMP)",
+          "metric": "peak-to-peak",
+          "unit": "V",
+          "wasmValue": 1.2300773655558275,
+          "nativeValue": 1.230077365555808,
+          "absError": 1.9539925233402755e-14,
+          "relError": 1.5885118920608193e-14,
+          "absTolerance": 0.001,
+          "relTolerance": 0.02,
+          "passed": true
+        },
+        {
+          "id": "led3-peak",
+          "probe": "i(LED3)",
+          "metric": "max",
+          "unit": "A",
+          "wasmValue": 0.009195178655161056,
+          "nativeValue": 0.009195178655162364,
+          "absError": 1.3079815008865125e-15,
+          "relError": 1.422464478330033e-13,
+          "absTolerance": 0.001,
+          "relTolerance": 0.02,
+          "passed": true
+        },
+        {
+          "id": "led3-modulation",
+          "probe": "i(LED3)",
+          "metric": "peak-to-peak",
+          "unit": "A",
+          "wasmValue": 0.008899626941350368,
+          "nativeValue": 0.008899626941351092,
+          "absError": 7.233796894823286e-16,
+          "relError": 8.128202387015651e-14,
+          "absTolerance": 0.001,
+          "relTolerance": 0.02,
+          "passed": true
+        }
+      ]
+    },
+    {
+      "id": "case2-active-filter-ac",
+      "label": "Case 2 - Sallen-Key Active Filter Nominal (.ac)",
+      "analysis": "ac",
+      "passed": true,
+      "wasm": {
+        "numVariables": 18,
+        "numPoints": 401,
+        "durationMs": 23.6
+      },
+      "native": {
+        "numVariables": 18,
+        "numPoints": 401,
+        "durationMs": 39.18
+      },
+      "comparison": {
+        "passed": true,
+        "analysis": "ac",
+        "dataType": "complex",
+        "absTolerance": 0.0001,
+        "relTolerance": 0.001,
+        "axisName": "frequency",
+        "overlapRange": [
+          1,
+          100000.0000000023
+        ],
+        "comparedCount": 4,
+        "failedCount": 0,
+        "maxAbsError": 2.304909633394375e-14,
+        "maxRelError": 3.3442913250817036e-13,
+        "variables": [
+          {
+            "name": "v(vin_flt)",
+            "type": "voltage",
+            "pointCount": 401,
+            "maxAbsError": 0,
+            "maxRelError": 0,
+            "rmsError": 0,
+            "worstAxisValue": 1,
+            "passed": true
+          },
+          {
+            "name": "v(flt_mid)",
+            "type": "voltage",
+            "pointCount": 401,
+            "maxAbsError": 1.4113375874265712e-14,
+            "maxRelError": 3.3442913250817036e-13,
+            "rmsError": 4.615807767430623e-15,
+            "worstAxisValue": 707.945784384147,
+            "passed": true
+          },
+          {
+            "name": "v(flt_inp)",
+            "type": "voltage",
+            "pointCount": 401,
+            "maxAbsError": 1.3572448096078699e-14,
+            "maxRelError": 3.2060474950835314e-13,
+            "rmsError": 4.319764008830336e-15,
+            "worstAxisValue": 668.3439175686232,
+            "passed": true
+          },
+          {
+            "name": "v(vout_flt)",
+            "type": "voltage",
+            "pointCount": 401,
+            "maxAbsError": 2.304909633394375e-14,
+            "maxRelError": 2.8516553783920613e-14,
+            "rmsError": 1.0875641914486404e-14,
+            "worstAxisValue": 668.3439175686232,
+            "passed": true
+          }
+        ],
+        "missingVariables": []
+      },
+      "metricComparisons": [
+        {
+          "id": "filter-cutoff-hz",
+          "probe": "v(VOUT_FLT)",
+          "metric": "cutoff-hz",
+          "unit": "Hz",
+          "wasmValue": 1065.703731337996,
+          "nativeValue": 1065.7037313380133,
+          "absError": 1.7280399333685637e-11,
+          "relError": 1.6215012508204334e-14,
+          "absTolerance": 0.01,
+          "relTolerance": 0.01,
+          "passed": true
+        },
+        {
+          "id": "filter-passband-gain",
+          "probe": "v(VOUT_FLT)",
+          "metric": "gain-db",
+          "unit": "dB",
+          "wasmValue": -0.0026388298343130007,
+          "nativeValue": -0.002638829834213725,
+          "absError": 9.92756224449387e-14,
+          "relError": 9.92756224449387e-12,
+          "absTolerance": 0.01,
+          "relTolerance": 0.01,
+          "passed": true
+        }
+      ]
+    },
+    {
+      "id": "case2-tl431-tran",
+      "label": "Case 2 - TL431 Reference Load Step Nominal (.tran)",
+      "analysis": "tran",
+      "passed": true,
+      "wasm": {
+        "numVariables": 18,
+        "numPoints": 170,
+        "durationMs": 33.6
+      },
+      "native": {
+        "numVariables": 18,
+        "numPoints": 170,
+        "durationMs": 29.65
+      },
+      "comparison": {
+        "passed": true,
+        "analysis": "tran",
+        "dataType": "real",
+        "absTolerance": 0.002,
+        "relTolerance": 0.01,
+        "axisName": "time",
+        "overlapRange": [
+          0,
+          0.003
+        ],
+        "comparedCount": 3,
+        "failedCount": 0,
+        "maxAbsError": 5.506706202140776e-13,
+        "maxRelError": 1.1119870292676652e-13,
+        "variables": [
+          {
+            "name": "v(vcc)",
+            "type": "voltage",
+            "pointCount": 170,
+            "maxAbsError": 0,
+            "maxRelError": 0,
+            "rmsError": 0,
+            "worstAxisValue": 0,
+            "passed": true
+          },
+          {
+            "name": "v(vout_ref)",
+            "type": "voltage",
+            "pointCount": 170,
+            "maxAbsError": 5.506706202140776e-13,
+            "maxRelError": 1.1119870292676652e-13,
+            "rmsError": 1.742540045300183e-13,
+            "worstAxisValue": 0,
+            "passed": true
+          },
+          {
+            "name": "v(vref_fb)",
+            "type": "voltage",
+            "pointCount": 170,
+            "maxAbsError": 4.707345624410664e-14,
+            "maxRelError": 1.8857474922829623e-14,
+            "rmsError": 1.1963190612882316e-14,
+            "worstAxisValue": 2.0000000000000004e-7,
+            "passed": true
+          }
+        ],
+        "missingVariables": []
+      },
+      "metricComparisons": [
+        {
+          "id": "vref-steady-avg",
+          "probe": "v(VOUT_REF)",
+          "metric": "avg",
+          "unit": "V",
+          "wasmValue": 4.951802976029794,
+          "nativeValue": 4.951802976029818,
+          "absError": 2.398081733190338e-14,
+          "relError": 4.842845615624731e-15,
+          "absTolerance": 0.002,
+          "relTolerance": 0.01,
+          "passed": true
+        },
+        {
+          "id": "vref-loadstep-min",
+          "probe": "v(VOUT_REF)",
+          "metric": "min",
+          "unit": "V",
+          "wasmValue": 4.951285895357887,
+          "nativeValue": 4.951285895357875,
+          "absError": 1.1546319456101628e-14,
+          "relError": 2.331983993678685e-15,
+          "absTolerance": 0.002,
+          "relTolerance": 0.01,
+          "passed": true
+        },
+        {
+          "id": "vref-loadstep-max",
+          "probe": "v(VOUT_REF)",
+          "metric": "max",
+          "unit": "V",
+          "wasmValue": 4.952139281062789,
+          "nativeValue": 4.952139281062602,
+          "absError": 1.865174681370263e-13,
+          "relError": 3.766401903320405e-14,
+          "absTolerance": 0.002,
+          "relTolerance": 0.01,
+          "passed": true
+        }
+      ]
+    },
+    {
+      "id": "stranger-01-multisheet-ldo-opamp",
+      "label": "Stranger 01 - Multi-Sheet LDO + OpAmp Nominal (.op)",
+      "analysis": "op",
+      "passed": true,
+      "wasm": {
+        "numVariables": 17,
+        "numPoints": 1,
+        "durationMs": 8.44
+      },
+      "native": {
+        "numVariables": 17,
+        "numPoints": 1,
+        "durationMs": 21.61
+      },
+      "comparison": {
+        "passed": true,
+        "analysis": "op",
+        "dataType": "real",
+        "absTolerance": 0.0001,
+        "relTolerance": 0.001,
+        "comparedCount": 5,
+        "failedCount": 0,
+        "maxAbsError": 2.921218822393712e-11,
+        "maxRelError": 1.3292240391541136e-11,
+        "variables": [
+          {
+            "name": "v(vin_5v)",
+            "type": "voltage",
+            "pointCount": 1,
+            "maxAbsError": 0,
+            "maxRelError": 0,
+            "rmsError": 0,
+            "passed": true
+          },
+          {
+            "name": "v(vdd_3v3)",
+            "type": "voltage",
+            "pointCount": 1,
+            "maxAbsError": 8.881784197001252e-16,
+            "maxRelError": 2.693751810254789e-16,
+            "rmsError": 8.881784197001252e-16,
+            "passed": true
+          },
+          {
+            "name": "v(vin_sig)",
+            "type": "voltage",
+            "pointCount": 1,
+            "maxAbsError": 2.6645352591003757e-15,
+            "maxRelError": 2.4255079241751428e-15,
+            "rmsError": 2.6645352591003757e-15,
+            "passed": true
+          },
+          {
+            "name": "v(v_fb)",
+            "type": "voltage",
+            "pointCount": 1,
+            "maxAbsError": 1.9095836023552692e-14,
+            "maxRelError": 1.7384200021169482e-14,
+            "rmsError": 1.9095836023552692e-14,
+            "passed": true
+          },
+          {
+            "name": "v(vout_amp)",
+            "type": "voltage",
+            "pointCount": 1,
+            "maxAbsError": 2.921218822393712e-11,
+            "maxRelError": 1.3292240391541136e-11,
+            "rmsError": 2.921218822393712e-11,
+            "passed": true
+          }
+        ],
+        "missingVariables": []
+      },
+      "metricComparisons": [
+        {
+          "id": "ldo-vout-3v3",
+          "probe": "v(VDD_3V3)",
+          "metric": "value",
+          "unit": "V",
+          "wasmValue": 3.2971798527204212,
+          "nativeValue": 3.297179852720422,
+          "absError": 8.881784197001252e-16,
+          "relError": 2.693751810254789e-16,
+          "absTolerance": 0.0001,
+          "relTolerance": 0.001,
+          "passed": true
+        },
+        {
+          "id": "amp-vout-2x",
+          "probe": "v(VOUT_AMP)",
+          "metric": "value",
+          "unit": "V",
+          "wasmValue": 2.197687324593306,
+          "nativeValue": 2.197687324564094,
+          "absError": 2.921218822393712e-11,
+          "relError": 1.3292240391541136e-11,
+          "absTolerance": 0.0001,
+          "relTolerance": 0.001,
+          "passed": true
+        }
+      ]
+    },
+    {
+      "id": "stranger-02-mosfet-zener-mixed-gnd",
+      "label": "Stranger 02 - NMOS + Zener + Split AGND/DGND Nominal (.tran)",
+      "analysis": "tran",
+      "passed": true,
+      "wasm": {
+        "numVariables": 15,
+        "numPoints": 248,
+        "durationMs": 7.07
+      },
+      "native": {
+        "numVariables": 15,
+        "numPoints": 248,
+        "durationMs": 20.42
+      },
+      "comparison": {
+        "passed": true,
+        "analysis": "tran",
+        "dataType": "real",
+        "absTolerance": 0.005,
+        "relTolerance": 0.01,
+        "axisName": "time",
+        "overlapRange": [
+          0,
+          0.002
+        ],
+        "comparedCount": 4,
+        "failedCount": 0,
+        "maxAbsError": 1.0902390101819037e-13,
+        "maxRelError": 1.0931228075363039e-13,
+        "variables": [
+          {
+            "name": "v(v_bus)",
+            "type": "voltage",
+            "pointCount": 248,
+            "maxAbsError": 0,
+            "maxRelError": 0,
+            "rmsError": 0,
+            "worstAxisValue": 0,
+            "passed": true
+          },
+          {
+            "name": "v(v_ctrl)",
+            "type": "voltage",
+            "pointCount": 248,
+            "maxAbsError": 1.0902390101819037e-13,
+            "maxRelError": 1.0931228075363039e-13,
+            "rmsError": 6.923226786637226e-15,
+            "worstAxisValue": 0.0013180052762550274,
+            "passed": true
+          },
+          {
+            "name": "v(v_clamp)",
+            "type": "voltage",
+            "pointCount": 248,
+            "maxAbsError": 7.105427357601002e-15,
+            "maxRelError": 1.3950498897287725e-15,
+            "rmsError": 1.2122588523285035e-15,
+            "worstAxisValue": 0.0013205058663366162,
+            "passed": true
+          },
+          {
+            "name": "v(agnd)",
+            "type": "voltage",
+            "pointCount": 248,
+            "maxAbsError": 3.459028446702386e-17,
+            "maxRelError": 6.9180568934047726e-15,
+            "rmsError": 3.147788481218908e-18,
+            "worstAxisValue": 0.0013201340460582342,
+            "passed": true
+          }
+        ],
+        "missingVariables": []
+      },
+      "diagnosticWaveformComparison": {
+        "passed": true,
+        "analysis": "tran",
+        "dataType": "real",
+        "absTolerance": 0.005,
+        "relTolerance": 0.01,
+        "axisName": "time",
+        "overlapRange": [
+          0,
+          0.002
+        ],
+        "comparedCount": 1,
+        "failedCount": 0,
+        "maxAbsError": 1.0686562745831907e-11,
+        "maxRelError": 8.905477869456812e-13,
+        "variables": [
+          {
+            "name": "v(v_drain)",
+            "type": "voltage",
+            "pointCount": 248,
+            "maxAbsError": 1.0686562745831907e-11,
+            "maxRelError": 8.905477869456812e-13,
+            "rmsError": 3.168236412866671e-12,
+            "worstAxisValue": 0.0013203340621645624,
+            "passed": true
+          }
+        ],
+        "missingVariables": []
+      },
+      "metricComparisons": [
+        {
+          "id": "nmos-off-drain",
+          "probe": "v(V_DRAIN)",
+          "metric": "value",
+          "unit": "V",
+          "wasmValue": 11.999987996611173,
+          "nativeValue": 11.99998799661508,
+          "absError": 3.906208689841151e-12,
+          "relError": 3.2551771642973925e-13,
+          "absTolerance": 0.002,
+          "relTolerance": 0.01,
+          "passed": true
+        },
+        {
+          "id": "nmos-on-drain",
+          "probe": "v(V_DRAIN)",
+          "metric": "value",
+          "unit": "V",
+          "wasmValue": 0.009158564029092316,
+          "nativeValue": 0.009158564029092323,
+          "absError": 6.938893903907228e-18,
+          "relError": 7.576399402641864e-16,
+          "absTolerance": 0.002,
+          "relTolerance": 0.01,
+          "passed": true
+        },
+        {
+          "id": "zener-clamp-5v1",
+          "probe": "v(V_CLAMP)",
+          "metric": "avg",
+          "unit": "V",
+          "wasmValue": 5.093314160242995,
+          "nativeValue": 5.093314160242995,
+          "absError": 0,
+          "relError": 0,
+          "absTolerance": 0.002,
+          "relTolerance": 0.01,
+          "passed": true
+        },
+        {
+          "id": "agnd-tie-drop",
+          "probe": "v(AGND)",
+          "metric": "max",
+          "unit": "V",
+          "wasmValue": 0.000006906685839780541,
+          "nativeValue": 0.000006906685839776356,
+          "absError": 4.185189792383498e-18,
+          "relError": 2.092594896191749e-15,
+          "absTolerance": 0.002,
+          "relTolerance": 0.01,
+          "passed": true
+        }
+      ]
+    },
+    {
+      "id": "stranger-03-dual-opamp-8pin",
+      "label": "Stranger 03 - Dual OpAmp 8-Pin Active Filter + Buffer Nominal (.ac)",
+      "analysis": "ac",
+      "passed": true,
+      "wasm": {
+        "numVariables": 17,
+        "numPoints": 161,
+        "durationMs": 7.41
+      },
+      "native": {
+        "numVariables": 17,
+        "numPoints": 161,
+        "durationMs": 20.76
+      },
+      "comparison": {
+        "passed": true,
+        "analysis": "ac",
+        "dataType": "complex",
+        "absTolerance": 0.0001,
+        "relTolerance": 0.001,
+        "axisName": "frequency",
+        "overlapRange": [
+          10,
+          100000.0000000001
+        ],
+        "comparedCount": 5,
+        "failedCount": 0,
+        "maxAbsError": 8.377793261225907e-14,
+        "maxRelError": 4.759906662552822e-14,
+        "variables": [
+          {
+            "name": "v(vin_ac)",
+            "type": "voltage",
+            "pointCount": 161,
+            "maxAbsError": 0,
+            "maxRelError": 0,
+            "rmsError": 0,
+            "worstAxisValue": 10,
+            "passed": true
+          },
+          {
+            "name": "v(flt_mid)",
+            "type": "voltage",
+            "pointCount": 161,
+            "maxAbsError": 7.056687937132856e-15,
+            "maxRelError": 4.112201883762915e-14,
+            "rmsError": 2.5519150708127582e-15,
+            "worstAxisValue": 707.9457843841382,
+            "passed": true
+          },
+          {
+            "name": "v(flt_inpa)",
+            "type": "voltage",
+            "pointCount": 161,
+            "maxAbsError": 6.640952867059983e-15,
+            "maxRelError": 4.047370696536481e-14,
+            "rmsError": 2.3661005014381146e-15,
+            "worstAxisValue": 749.8942093324561,
+            "passed": true
+          },
+          {
+            "name": "v(vout_stg1)",
+            "type": "voltage",
+            "pointCount": 161,
+            "maxAbsError": 1.1389935954777105e-14,
+            "maxRelError": 1.807181702321388e-14,
+            "rmsError": 5.3642276690270075e-15,
+            "worstAxisValue": 707.9457843841382,
+            "passed": true
+          },
+          {
+            "name": "v(vout_buf)",
+            "type": "voltage",
+            "pointCount": 161,
+            "maxAbsError": 8.377793261225907e-14,
+            "maxRelError": 4.759906662552822e-14,
+            "rmsError": 5.753617118815589e-14,
+            "worstAxisValue": 630.9573444801935,
+            "passed": true
+          }
+        ],
+        "missingVariables": []
+      },
+      "metricComparisons": [
+        {
+          "id": "dual-cutoff-hz",
+          "probe": "v(VOUT_BUF)",
+          "metric": "cutoff-hz",
+          "unit": "Hz",
+          "wasmValue": 1066.1811675037504,
+          "nativeValue": 1066.1811675037582,
+          "absError": 7.73070496506989e-12,
+          "relError": 7.250836162459881e-15,
+          "absTolerance": 0.01,
+          "relTolerance": 0.01,
+          "passed": true
+        },
+        {
+          "id": "dual-passband-gain",
+          "probe": "v(VOUT_BUF)",
+          "metric": "gain-db",
+          "unit": "dB",
+          "wasmValue": 6.0067525026859,
+          "nativeValue": 6.006752502686241,
+          "absError": 3.410605131648481e-13,
+          "relError": 5.6779518219261406e-14,
+          "absTolerance": 0.01,
+          "relTolerance": 0.01,
+          "passed": true
+        }
+      ]
+    }
+  ]
+}

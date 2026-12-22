@@ -121,7 +121,7 @@
 | 9 | `stranger-02-mosfet-zener-mixed-gnd` | `.tran` | `248` | `0` | `4/4` | **PASS** |
 | 10 | `stranger-03-dual-opamp-8pin` | `.ac` | `161` | `0` | `2/2` | **PASS** |
 
-- **远端 CI 与原生 `ngspice` 交叉校准状态（诚实边界）**：
-  - `.github/workflows/ci.yml`（Ubuntu/Windows × Node 20/24 四矩阵 + `npm run verify:e03`，Actions `@v6` Node 24 运行时）与 `.github/workflows/regression.yml`（Ubuntu 安装 `apt ngspice` 执行上述 10/10 基准 `--require-native` 双求解器交叉校准）均已在本地准备就绪；
-  - 遵循“本地提交先行、严禁擅自推送远端”原则，上述远端 CI 4/4 运行与 Ubuntu 原生 `ngspice` 10/10 交叉校准工件将在获得用户授权执行 `git push` 及触发 `regression.yml` 后完成远端留证。
+- **远端 CI 与原生 `ngspice` 交叉校准实测结论（已推送验证通过，`2026-12-22`）**：
+  - **主 CI 四矩阵（`.github/workflows/ci.yml`，Run `#51036017430`，提交 `bafbf4d`）**：**4/4 全绿、0 项 Node 20 弃用告警**——`verify (windows-latest, 24)` (`8m43s`)、`verify (windows-latest, 20)` (`6m31s`)、`verify (ubuntu-latest, 24)` (`8m10s`)、`verify (ubuntu-latest, 20)` (`7m32s`)，四平台均完整跑通 `npm run check`（280/280）与 `npm run verify:e03` 中文+空格隔离安装冒烟；
+  - **10 基准原生 `ngspice` 交叉校准（`.github/workflows/regression.yml`，Run `#51036020330`，Job `157571912824`，`ubuntu-latest` + `ngspice-45.2` + Node `v24.24.0`）**：**10/10 基准全部 PASS（25s）、18/18 工程指标全部 PASS**，全量跨后端最大相对误差 **`1.329e-11`**（11–16 位有效数字吻合），脱敏完整校准报告已归档至 [native-ngspice-cross-calibration.md](native-ngspice-cross-calibration.md) 与 [native-ngspice-cross-calibration.json](native-ngspice-cross-calibration.json)。
 

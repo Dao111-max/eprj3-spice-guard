@@ -400,10 +400,10 @@ Phase 5 围绕“性能、干净分发、中文决策体验、硬件实测对标
 3. **Part C · 中文 HTML 一页纸工程决策总览卡与打印优化**：
    - 新增 `src/render/decision-summary.ts` 4 卡片决策总览与离线一键复制 Markdown 摘要；全工作台统一工程中文标题/KPI/图表并优化 `@media print` 省墨分页，经无头 Edge 实图与 13 页 PDF 核查通过（0 外链、0 Console/CSP 报错、严格 XSS 转义）。
 4. **Part D · 10 基准交叉校准扩展与硬件实测对标闭环**：
-   - `scripts/verify-native-ngspice.mjs` 扩至 **10 基准 / 18 工程指标**，新增 `--wasm-only` 预检并在本机 **10/10（18/18 指标）**通过；新增 `src/analysis/measurement-compare.ts`、`spice-guard compare`（JSON/CSV 对标）与 [docs/hardware-validation.md](hardware-validation.md)（严禁编造实测读数）。
-5. **Part E · 开源产品化文档与证据整合**：
+   - `scripts/verify-native-ngspice.mjs` 扩至 **10 基准 / 18 工程指标**，远端 `.github/workflows/regression.yml`（Run `#51036020330`，Ubuntu + `ngspice-45.2` + Node `v24.24.0`）实测 **10/10、18/18 全部 PASS**（跨后端最大相对误差 `1.329e-11`），脱敏报告归档至 [native-ngspice-cross-calibration.md](evidence/native-ngspice-cross-calibration.md) 与 [JSON](evidence/native-ngspice-cross-calibration.json)；新增 `src/analysis/measurement-compare.ts`、`spice-guard compare`（JSON/CSV 对标）与 [docs/hardware-validation.md](hardware-validation.md)（严禁编造实测读数）。
+5. **Part E · 开源产品化文档与全量远端 CI 收口**：
    - 补齐 [docs/cli.md](cli.md)、[docs/testing.md](testing.md)、[CHANGELOG.md](../CHANGELOG.md) 与 [phase5-performance-e03.md](evidence/phase5-performance-e03.md) 第 2 节，同步更新 [README.md](../README.md) 与本规划文档。
-   - **远端 CI 待授权声明**：本地全部门禁（`typecheck` / `build` / `280/280` 测试 / `doctor` / `npm pack` / `verify:e03` / 10 基准 `--wasm-only`）均已通过；主 CI 4/4 与 `regression.yml` 10/10 Ubuntu 原生 `ngspice` 远端运行将在获得用户推送授权后触发并留证。
+   - **远端 CI 全绿核验（`2026-12-22`）**：主 CI `.github/workflows/ci.yml`（Run `#51036017430`，提交 `bafbf4d`，Ubuntu/Windows × Node 20/24 含 `npm run verify:e03` 与 Actions `@v6`）**4/4 全绿、0 项 Node 20 弃用告警**；`.github/workflows/regression.yml`（Run `#51036020330`）**10/10 全绿**。
 
 ### 原七周排期（留档）
 
